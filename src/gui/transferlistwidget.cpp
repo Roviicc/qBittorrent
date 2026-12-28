@@ -64,6 +64,7 @@
 #include "mainwindow.h"
 #include "optionsdialog.h"
 #include "previewselectdialog.h"
+#include "setlocationdialog.h"
 #include "speedlimitdialog.h"
 #include "torrentcategorydialog.h"
 #include "torrentcontentlayoutdialog.h"
@@ -400,31 +401,29 @@ void TransferListWidget::setSelectedTorrentsLocation()
     if (torrents.isEmpty())
         return;
 
-    const Path oldLocation = torrents[0]->savePath();
+    // The selection can change while the dialog is open
+    QList<BitTorrent::TorrentID> torrentIDs;
+    torrentIDs.reserve(torrents.size());
+    for (const BitTorrent::Torrent *torrent : torrents)
+        torrentIDs.append(torrent->id());
 
-    auto *fileDialog = new QFileDialog(this, tr("Choose save path"), oldLocation.data());
-    fileDialog->setAttribute(Qt::WA_DeleteOnClose);
-    fileDialog->setFileMode(QFileDialog::Directory);
-    fileDialog->setOptions(QFileDialog::DontConfirmOverwrite | QFileDialog::ShowDirsOnly | QFileDialog::HideNameFilterDetails);
-    connect(fileDialog, &QDialog::accepted, this, [this, fileDialog]()
+    auto *dialog = new SetLocationDialog(torrents.first()->savePath()
+            , ((torrents.size() == 1) ? torrents.first()->name() : tr("%1 torrents").arg(torrents.size())), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [dialog, torrentIDs]
     {
-        const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents();
-        if (torrents.isEmpty())
-            return;
-
-        const Path newLocation {fileDialog->selectedFiles().constFirst()};
-        if (!newLocation.exists())
-            return;
-
-        // Actually move storage
-        for (BitTorrent::Torrent *const torrent : torrents)
+        const Path newLocation = dialog->location();
+        for (const BitTorrent::TorrentID &id : torrentIDs)
         {
-            torrent->setAutoTMMEnabled(false);
-            torrent->setSavePath(newLocation);
+            if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(id))
+            {
+                // Actually move storage
+                torrent->setAutoTMMEnabled(false);
+                torrent->setSavePath(newLocation);
+            }
         }
     });
-
-    fileDialog->open();
+    dialog->open();
 }
 
 void TransferListWidget::pauseSession()
@@ -1626,6 +1625,22 @@ void TransferListWidget::applyAnnounceStatusFilter(const std::optional<BitTorren
     m_sortFilterModel->setAnnounceStatusFilter(announceStatus);
 }
 
+bool TransferListWidget::selectTorrent(BitTorrent::Torrent *torrent)
+{
+    for (int row = 0; row < m_sortFilterModel->rowCount(); ++row)
+    {
+        const QModelIndex index = m_sortFilterModel->index(row, TransferListModel::TR_NAME);
+        if (m_listModel->torrentHandle(mapToSource(index)) != torrent)
+            continue;
+
+        selectionModel()->setCurrentIndex(index, (QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows));
+        scrollTo(index);
+        setFocus();
+        return true;
+    }
+    return false;
+}
+
 void TransferListWidget::applyFilter(const QString &name, const TransferListModel::Column &type)
 {
     m_sortFilterModel->setFilterKeyColumn(type);
@@ -1729,8 +1744,7 @@ void TransferListWidget::dropEvent(QDropEvent *event)
     // Download torrents
     if (!torrentFiles.isEmpty())
     {
-        for (const QString &file : asConst(torrentFiles))
-            app()->addTorrentManager()->addTorrent(file);
+        app()->addTorrentManager()->addTorrents(torrentFiles);
 
         return;
     }

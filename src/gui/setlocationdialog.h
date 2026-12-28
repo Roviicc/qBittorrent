@@ -1,7 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2023  Vladimir Golovnev <glassez@yandex.ru>
- * Copyright (C) 2016  The Qt Company Ltd.
+ * Copyright (C) 2026  Roviicc
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -29,36 +28,31 @@
 
 #pragma once
 
-#include <QLayout>
-#include <QRect>
-#include <QStyle>
+#include <QDialog>
 
-class FlowLayout final : public QLayout
+#include "base/path.h"
+
+class DialogFrame;
+
+namespace Ui
 {
-public:
-    explicit FlowLayout(QWidget *parent, int margin = -1, int hSpacing = -1, int vSpacing = -1);
-    explicit FlowLayout(int margin = -1, int hSpacing = -1, int vSpacing = -1);
-    ~FlowLayout() override;
+    class SetLocationDialog;
+}
 
-    void addItem(QLayoutItem *item) override;
-    int horizontalSpacing() const;
-    int verticalSpacing() const;
-    Qt::Orientations expandingDirections() const override;
-    bool hasHeightForWidth() const override;
-    int heightForWidth(int) const override;
-    int count() const override;
-    QLayoutItem *itemAt(int index) const override;
-    QSize minimumSize() const override;
-    void setGeometry(const QRect &rect) override;
-    QSize sizeHint() const override;
-    QLayoutItem *takeAt(int index) override;
+class SetLocationDialog final : public QDialog
+{
+    Q_OBJECT
+    Q_DISABLE_COPY_MOVE(SetLocationDialog)
+
+public:
+    SetLocationDialog(const Path &currentLocation, const QString &subtitle, QWidget *parent);
+    ~SetLocationDialog() override;
+
+    Path location() const;
 
 private:
-    int doLayout(const QRect &rect, bool testOnly) const;
-    int smartSpacing(QStyle::PixelMetric pm) const;
-    void applyItemsGeometry(const QHash<QLayoutItem *, QPoint> &items, int lineHeight) const;
+    void accept() override;
+    void updateOkButton();
 
-    QList<QLayoutItem *> m_itemList;
-    int m_hSpace;
-    int m_vSpace;
+    Ui::SetLocationDialog *m_ui = nullptr;
 };

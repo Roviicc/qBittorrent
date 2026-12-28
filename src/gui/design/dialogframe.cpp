@@ -451,15 +451,15 @@ void DialogFrame::insertBanner(QWidget *widget)
 {
     // The holder follows the banner, so a hidden banner leaves no gap
     const bool isShown = !widget->isHidden();
-    m_banner = widget;
-    m_bannerHolder = new QWidget;
-    auto *layout = new QVBoxLayout(m_bannerHolder);
+    m_banners.append(widget);
+    auto *holder = new QWidget;
+    auto *layout = new QVBoxLayout(holder);
     layout->setContentsMargins(20, 12, 20, 12);
     layout->addWidget(widget);
-    m_bannerHolder->setVisible(isShown);
+    holder->setVisible(isShown);
     widget->setVisible(isShown);
     widget->installEventFilter(this);
-    m_surfaceLayout->insertWidget(m_surfaceLayout->indexOf(m_body), m_bannerHolder);
+    m_surfaceLayout->insertWidget(m_surfaceLayout->indexOf(m_body), holder);
 }
 
 void DialogFrame::addFooterWidget(QWidget *widget)
@@ -522,10 +522,10 @@ Qt::Edges DialogFrame::resizeEdges(const QPoint &pos) const
 
 bool DialogFrame::eventFilter(QObject *object, QEvent *event)
 {
-    if (object == m_banner)
+    if (m_banners.contains(object))
     {
         if ((event->type() == QEvent::ShowToParent) || (event->type() == QEvent::HideToParent))
-            m_bannerHolder->setVisible(event->type() == QEvent::ShowToParent);
+            static_cast<QWidget *>(object)->parentWidget()->setVisible(event->type() == QEvent::ShowToParent);
         return QObject::eventFilter(object, event);
     }
 

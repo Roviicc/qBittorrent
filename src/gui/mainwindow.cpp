@@ -1454,6 +1454,18 @@ void MainWindow::createKeyboardShortcuts()
 }
 
 // Keyboard shortcuts slots
+void MainWindow::showTorrent(BitTorrent::Torrent *torrent)
+{
+    displayTransferTab();
+    if (m_transferListWidget->selectTorrent(torrent))
+        return;
+
+    // A filter hides it
+    m_columnFilterEdit->clear();
+    m_transferListFiltersWidget->showAll();
+    m_transferListWidget->selectTorrent(torrent);
+}
+
 void MainWindow::displayTransferTab()
 {
     m_pages->setCurrentWidget(m_transfersPage);
@@ -1678,14 +1690,14 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
         if (mimeData->hasText())
         {
             const QStringList lines = mimeData->text().split(u'\n', Qt::SkipEmptyParts);
+            QStringList links;
             for (QString line : lines)
             {
                 line = line.trimmed();
-                if (!Utils::Misc::isTorrentLink(line))
-                    continue;
-
-                app()->addTorrentManager()->addTorrent(line);
+                if (Utils::Misc::isTorrentLink(line))
+                    links.append(line);
             }
+            app()->addTorrentManager()->addTorrents(links);
 
             return;
         }
@@ -1866,8 +1878,7 @@ bool MainWindow::openTorrentFiles()
     if (pathsList.isEmpty())
         return false;
 
-    for (const QString &file : pathsList)
-        app()->addTorrentManager()->addTorrent(file);
+    app()->addTorrentManager()->addTorrents(pathsList);
 
     // Save last dir to remember it
     const Path topDir {pathsList.at(0)};
@@ -2005,8 +2016,7 @@ void MainWindow::reloadTorrentStats(const QList<BitTorrent::Torrent *> &torrents
 
 void MainWindow::downloadFromURLList(const QStringList &urlList)
 {
-    for (const QString &url : urlList)
-        app()->addTorrentManager()->addTorrent(url);
+    app()->addTorrentManager()->addTorrents(urlList);
 }
 
 void MainWindow::populateDesktopIntegrationMenu()
@@ -2199,22 +2209,20 @@ void MainWindow::handleUpdateCheckFinished(ProgramUpdater *updater, const bool i
             return;
         }
 
-        const QString msg {tr("A new version is available.") + u"<br/>"
-            + tr("Do you want to download %1?").arg(newVersion.toString()) + u"<br/><br/>"
-            + u"<a href=\"https://www.qbittorrent.org/news\">%1</a>"_s.arg(tr("Open changelog..."))};
-        auto *msgBox = new QMessageBox {QMessageBox::Question, tr("qBittorrent Update Available"), msg
-            , (QMessageBox::Yes | QMessageBox::No), this};
+        auto *msgBox = new QMessageBox {QMessageBox::Question, tr("qBittorrent Update Available")
+            , (tr("A new version is available.") + u' ' + tr("Do you want to download %1?").arg(newVersion.toString()))
+            , QMessageBox::No, this};
         msgBox->setAttribute(Qt::WA_DeleteOnClose);
         msgBox->setAttribute(Qt::WA_ShowWithoutActivating);
-        msgBox->setDefaultButton(QMessageBox::Yes);
         msgBox->setWindowModality(Qt::NonModal);
-        connect(msgBox, &QMessageBox::buttonClicked, this, [msgBox, updater](QAbstractButton *button)
-        {
-            if (msgBox->buttonRole(button) == QMessageBox::YesRole)
-            {
-                updater->updateProgram();
-            }
-        });
+        QPushButton *downloadButton = msgBox->addButton(tr("Download"), QMessageBox::AcceptRole);
+        msgBox->setDefaultButton(downloadButton);
+        connect(downloadButton, &QAbstractButton::clicked, updater, &ProgramUpdater::updateProgram);
+        QPushButton *changelogButton = msgBox->addButton(tr("Open changelog..."), QMessageBox::HelpRole);
+        changelogButton->setIcon(Design::icon(u"external-link"_s, Design::Token::TextPrimary));
+        // The question stays open
+        changelogButton->disconnect(msgBox);
+        connect(changelogButton, &QAbstractButton::clicked, msgBox, [] { QDesktopServices::openUrl(QUrl(u"https://www.qbittorrent.org/news"_s)); });
         connect(msgBox, &QDialog::finished, this, cleanup);
         msgBox->show();
     }

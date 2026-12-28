@@ -52,6 +52,7 @@ public:
 
     // Without torrents there is nothing to group, so only the statuses are shown
     void setSimplified(bool value);
+    void showAll();
 
 private:
     TransferListWidget *m_transferList = nullptr;

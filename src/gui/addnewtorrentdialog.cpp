@@ -307,6 +307,70 @@ bool AddNewTorrentDialog::isDoNotDeleteTorrentChecked() const
     return m_ui->doNotDeleteTorrentCheckBox->isChecked();
 }
 
+void AddNewTorrentDialog::setReviewMode()
+{
+    m_isReviewMode = true;
+    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("OK"));
+    m_ui->checkBoxNeverShow->hide();
+    m_ui->doNotDeleteTorrentCheckBox->hide();
+}
+
+void AddNewTorrentDialog::setExistingTorrent(const BitTorrent::Torrent *torrent, const bool canMerge)
+{
+    m_isExistingTorrent = true;
+    setMetadataProgressIndicator(false);
+    m_spaceBanner->hide();
+
+    auto *banner = new Banner(Banner::Type::Info, this);
+    banner->setText(canMerge
+            ? tr("Torrent '%1' is already in the transfer list. Do you want to merge trackers from new source?").arg(torrent->name())
+            : tr("Torrent '%1' is already in the transfer list. Trackers cannot be merged because it is a private torrent.").arg(torrent->name()));
+    connect(banner->addButton(tr("Show in list")), &QAbstractButton::clicked, this, [this]
+    {
+        emit showInListRequested();
+        reject();
+    });
+    m_frame->insertBanner(banner);
+
+    m_ui->scrollAreaWidgetContents->setEnabled(false);
+    m_ui->filesWidget->setEnabled(false);
+    m_ui->checkBoxNeverShow->hide();
+    QPushButton *mergeButton = m_ui->buttonBox->button(QDialogButtonBox::Ok);
+    mergeButton->setText(tr("Merge trackers"));
+    mergeButton->setEnabled(canMerge);
+    mergeButton->setVisible(canMerge);
+    if (!canMerge)
+        m_ui->buttonBox->button(QDialogButtonBox::Cancel)->setText(tr("Close"));
+}
+
+PathList AddNewTorrentDialog::savePathHistory()
+{
+    PathList result;
+    for (const QString &path : asConst(settings()->loadValue<QStringList>(KEY_SAVEPATHHISTORY)))
+        result.append(Path(path));
+    return result;
+}
+
+void AddNewTorrentDialog::addToSavePathHistory(const Path &path)
+{
+    updatePathHistory(KEY_SAVEPATHHISTORY, path, Preferences::instance()->addNewTorrentDialogSavePathHistoryLength());
+}
+
+Path AddNewTorrentDialog::defaultSavePath()
+{
+    if (const PathList history = savePathHistory(); !history.isEmpty()
+            && SettingValue<bool>(SETTINGS_KEY(u"RememberLastSavePath"_s)).get(false))
+    {
+        return history.first();
+    }
+    return BitTorrent::Session::instance()->savePath();
+}
+
+QString AddNewTorrentDialog::defaultCategory()
+{
+    return SettingValue<QString>(SETTINGS_KEY(u"DefaultCategory"_s));
+}
+
 void AddNewTorrentDialog::loadState()
 {
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
@@ -519,7 +583,7 @@ void AddNewTorrentDialog::updateDiskSpaceLabel()
         , freeSpace);
     m_frame->setSubtitle(sizeString);
 
-    const bool isSpaceLow = (torrentSize > 0) && (freeBytes >= 0) && (torrentSize > freeBytes);
+    const bool isSpaceLow = !m_isExistingTorrent && (torrentSize > 0) && (freeBytes >= 0) && (torrentSize > freeBytes);
     if (isSpaceLow)
     {
         m_spaceBanner->setText(tr("The selected files need %1. This disk has %2 free.")
@@ -555,6 +619,9 @@ void AddNewTorrentDialog::setSavePathEnabled(const bool value)
 
 void AddNewTorrentDialog::updateAddButton()
 {
+    if (m_isExistingTorrent)
+        return;
+
     const bool isPathWrong = m_ui->savePath->isEnabled() && m_ui->savePathError->isActive();
     const bool isDownloadPathWrong = m_ui->downloadPath->isEnabled() && m_ui->downloadPathError->isActive();
     m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!isPathWrong && !isDownloadPathWrong && !m_ui->categoryError->isActive());
@@ -738,6 +805,13 @@ void AddNewTorrentDialog::populateSavePaths()
 
 void AddNewTorrentDialog::accept()
 {
+    if (m_isExistingTorrent)
+    {
+        emit mergeAccepted();
+        QDialog::accept();
+        return;
+    }
+
     // Check "Save at" path selected is valid (only in Manual mode)
     if ((m_ui->comboTMM->currentIndex() == 0) && (!m_ui->savePath->selectedPath().isValid()))
     {
@@ -753,7 +827,8 @@ void AddNewTorrentDialog::accept()
     updateCurrentContext();
     emit torrentAccepted(m_currentContext->torrentDescr, m_currentContext->torrentParams);
 
-    Preferences::instance()->setAddNewTorrentDialogEnabled(!m_ui->checkBoxNeverShow->isChecked());
+    if (!m_isReviewMode)
+        Preferences::instance()->setAddNewTorrentDialogEnabled(!m_ui->checkBoxNeverShow->isChecked());
 
     QDialog::accept();
 }
@@ -768,7 +843,7 @@ void AddNewTorrentDialog::reject()
 
     const BitTorrent::TorrentDescriptor &torrentDescr = m_currentContext->torrentDescr;
     const bool hasMetadata = torrentDescr.info().has_value();
-    if (!hasMetadata)
+    if (!hasMetadata && !m_isExistingTorrent)
     {
         setMetadataProgressIndicator(false);
         BitTorrent::Session::instance()->cancelDownloadMetadata(torrentDescr.infoHash().toTorrentID());

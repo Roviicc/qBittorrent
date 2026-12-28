@@ -98,8 +98,7 @@ private:
     QToolButton *m_closeButton = nullptr;
     QWidget *m_headerLine = nullptr;
     QWidget *m_body = nullptr;
-    QWidget *m_banner = nullptr;
-    QWidget *m_bannerHolder = nullptr;
+    QList<const QObject *> m_banners;
     QBoxLayout *m_surfaceLayout = nullptr;
     QBoxLayout *m_footerLayout = nullptr;
     QVariantAnimation *m_animation = nullptr;

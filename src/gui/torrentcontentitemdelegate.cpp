@@ -249,7 +249,7 @@ void TorrentContentItemDelegate::paint(QPainter *painter, const QStyleOptionView
             initStyleOption(&textOption, index);
             painter->save();
             painter->setFont(textOption.font);
-            painter->setPen(Design::color(Token::TextPrimary));
+            painter->setPen(option.palette.color((option.state.testFlag(QStyle::State_Enabled) ? QPalette::Active : QPalette::Disabled), QPalette::Text));
             const QRect visualText = QStyle::visualRect(option.direction, option.rect, textRect.adjusted(4, 0, 0, 0));
             painter->drawText(visualText, static_cast<int>(QStyle::visualAlignment(option.direction, Qt::AlignLeft) | Qt::AlignVCenter | Qt::TextSingleLine)
                     , painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, visualText.width()));
@@ -279,7 +279,7 @@ void TorrentContentItemDelegate::paintCompact(QPainter *painter, const QStyleOpt
     const auto place = [&](const QRect &logicalRect) { return QStyle::visualRect(option.direction, parts.priority, logicalRect); };
     painter->save();
     painter->setFont(Design::font(Design::TextStyle::Body));
-    painter->setPen(Design::color(Token::TextPrimary));
+    painter->setPen(option.palette.color((option.state.testFlag(QStyle::State_Enabled) ? QPalette::Active : QPalette::Disabled), QPalette::Text));
     painter->drawText(place(parts.priority.adjusted(0, 0, -(iconSize + PRIORITY_SPACING), 0)), (Qt::AlignCenter | Qt::TextSingleLine)
             , index.siblingAtColumn(TorrentContentModelItem::COL_PRIO).data().toString());
     painter->restore();

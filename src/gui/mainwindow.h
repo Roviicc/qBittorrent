@@ -99,6 +99,9 @@ public:
     explicit MainWindow(IGUIApplication *app, WindowState initialState = WindowState::Normal, const QString &titleSuffix = {});
     ~MainWindow() override;
 
+    // Opens the transfer list with this torrent selected
+    void showTorrent(BitTorrent::Torrent *torrent);
+
     QWidget *currentTabWidget() const;
     TransferListWidget *transferListWidget() const;
     PropertiesWidget *propertiesWidget() const;

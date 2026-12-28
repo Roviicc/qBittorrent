@@ -29,6 +29,7 @@
 
 #include "transferlistfilterswidget.h"
 
+#include <QAbstractItemView>
 #include <QIcon>
 #include <QListWidgetItem>
 #include <QMenu>
@@ -213,4 +214,11 @@ void TransferListFiltersWidget::setSimplified(const bool value)
     m_moreButton->setVisible(!value);
     for (QWidget *item : asConst(m_groupItems))
         item->setVisible(!value);
+}
+
+void TransferListFiltersWidget::showAll()
+{
+    // The first row of every list stands for all torrents
+    for (QAbstractItemView *view : asConst(findChildren<QAbstractItemView *>()))
+        view->setCurrentIndex(view->model()->index(0, 0));
 }

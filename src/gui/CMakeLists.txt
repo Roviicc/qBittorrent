@@ -24,6 +24,8 @@ qt_wrap_ui(UI_HEADERS
     search/searchpluginselectdialog.ui
     search/searchpluginsourcedialog.ui
     search/searchwidget.ui
+    reviewtorrentsdialog.ui
+    setlocationdialog.ui
     shutdownconfirmdialog.ui
     speedlimitdialog.ui
     statsdialog.ui
@@ -72,7 +74,6 @@ add_library(qbt_gui STATIC
     executionlogwidget.h
     filterpatternformat.h
     filterpatternformatmenu.h
-    flowlayout.h
     fspathedit.h
     fspathedit_p.h
     guiaddtorrentmanager.h
@@ -111,6 +112,8 @@ add_library(qbt_gui STATIC
     search/searchpluginsourcedialog.h
     search/searchsortmodel.h
     search/searchwidget.h
+    reviewtorrentsdialog.h
+    setlocationdialog.h
     shutdownconfirmdialog.h
     speedlimitdialog.h
     statsdialog.h
@@ -195,7 +198,6 @@ add_library(qbt_gui STATIC
     downloadfromurldialog.cpp
     executionlogwidget.cpp
     filterpatternformatmenu.cpp
-    flowlayout.cpp
     fspathedit.cpp
     fspathedit_p.cpp
     guiaddtorrentmanager.cpp
@@ -232,6 +234,8 @@ add_library(qbt_gui STATIC
     search/searchpluginsourcedialog.cpp
     search/searchsortmodel.cpp
     search/searchwidget.cpp
+    reviewtorrentsdialog.cpp
+    setlocationdialog.cpp
     shutdownconfirmdialog.cpp
     speedlimitdialog.cpp
     statsdialog.cpp
