@@ -359,13 +359,6 @@ QString TransferListModel::displayValue(const BitTorrent::Torrent *torrent, cons
                 : (Utils::String::fromDouble((progress * 100), 1) + u'%');
     };
 
-    const auto statusString = [this](const BitTorrent::TorrentState state, const QString &errorMessage) -> QString
-    {
-        return (state == BitTorrent::TorrentState::Error)
-                   ? m_statusStrings[state] + u": " + errorMessage
-                   : m_statusStrings[state];
-    };
-
     const auto hashString = [hideValues](const auto &hash) -> QString
     {
         if (hideValues && !hash.isValid())
@@ -400,7 +393,8 @@ QString TransferListModel::displayValue(const BitTorrent::Torrent *torrent, cons
     case TR_PROGRESS:
         return progressString(torrent->progress());
     case TR_STATUS:
-        return statusString(torrent->state(), torrent->error());
+        // The reason of an error has its own role
+        return m_statusStrings[torrent->state()];
     case TR_SEEDS:
         return amountString(torrent->seedsCount(), torrent->totalSeedsCount());
     case TR_PEERS:
