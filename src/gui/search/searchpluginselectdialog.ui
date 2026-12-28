@@ -92,7 +92,7 @@
      </column>
      <column>
       <property name="text">
-       <string notr="true"></string>
+       <string notr="true"/>
       </property>
      </column>
     </widget>
@@ -113,7 +113,7 @@
    <item>
     <widget class="QLabel" name="linkLabel">
      <property name="text">
-      <string>You can get new search engine plugins here: &lt;a href="https://plugins.qbittorrent.org"&gt;https://plugins.qbittorrent.org&lt;/a&gt;</string>
+      <string>You can get new search engine plugins here: &lt;a href=&quot;https://plugins.qbittorrent.org&quot;&gt;https://plugins.qbittorrent.org&lt;/a&gt;</string>
      </property>
      <property name="openExternalLinks">
       <bool>true</bool>

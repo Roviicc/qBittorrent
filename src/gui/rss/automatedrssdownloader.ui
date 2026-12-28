@@ -230,7 +230,7 @@
                    <item>
                     <widget class="QLabel" name="lblLastMatch">
                      <property name="text">
-                      <string></string>
+                      <string/>
                      </property>
                      <property name="textStyle" stdset="0">
                       <string notr="true">caption</string>

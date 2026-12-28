@@ -103,7 +103,7 @@
          <item>
           <widget class="QLabel" name="labelAlltimeUL">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -145,7 +145,7 @@
          <item>
           <widget class="QLabel" name="labelAlltimeDL">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -187,7 +187,7 @@
          <item>
           <widget class="QLabel" name="labelGlobalRatio">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -229,7 +229,7 @@
          <item>
           <widget class="QLabel" name="labelWaste">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -271,7 +271,7 @@
          <item>
           <widget class="QLabel" name="labelPeers">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -339,7 +339,7 @@
          <item>
           <widget class="QLabel" name="labelCacheHits">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -381,7 +381,7 @@
          <item>
           <widget class="QLabel" name="labelTotalBuf">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -465,7 +465,7 @@
          <item>
           <widget class="QLabel" name="labelWriteStarve">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -507,7 +507,7 @@
          <item>
           <widget class="QLabel" name="labelReadStarve">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -549,7 +549,7 @@
          <item>
           <widget class="QLabel" name="labelQueuedJobs">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -591,7 +591,7 @@
          <item>
           <widget class="QLabel" name="labelJobsTime">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -633,7 +633,7 @@
          <item>
           <widget class="QLabel" name="labelQueuedBytes">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -675,7 +675,7 @@
          <item>
           <widget class="QLabel" name="labelRequestLatency">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
@@ -743,7 +743,7 @@
          <item>
           <widget class="QLabel" name="labelQueuedTrackerAnnounces">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>

@@ -105,7 +105,7 @@
            <item>
             <widget class="QLabel" name="labelDescription">
              <property name="text">
-              <string notr="true"></string>
+              <string notr="true"/>
              </property>
              <property name="wordWrap">
               <bool>true</bool>
@@ -122,7 +122,7 @@
        <item>
         <widget class="QLabel" name="labelAbout">
          <property name="text">
-          <string notr="true"></string>
+          <string notr="true"/>
          </property>
          <property name="wordWrap">
           <bool>true</bool>
@@ -267,7 +267,7 @@
            <item row="2" column="1">
             <widget class="QLabel" name="maintainerMail">
              <property name="text">
-              <string notr="true">&lt;a href="mailto:sledgehammer999@qbittorrent.org"&gt;sledgehammer999@qbittorrent.org&lt;/a&gt;</string>
+              <string notr="true">&lt;a href=&quot;mailto:sledgehammer999@qbittorrent.org&quot;&gt;sledgehammer999@qbittorrent.org&lt;/a&gt;</string>
              </property>
              <property name="openExternalLinks">
               <bool>true</bool>
@@ -378,7 +378,7 @@
            <item row="2" column="1">
             <widget class="QLabel" name="authorMail">
              <property name="text">
-              <string notr="true">&lt;a href="mailto:chris@qbittorrent.org"&gt;chris@qbittorrent.org&lt;/a&gt;</string>
+              <string notr="true">&lt;a href=&quot;mailto:chris@qbittorrent.org&quot;&gt;chris@qbittorrent.org&lt;/a&gt;</string>
              </property>
              <property name="openExternalLinks">
               <bool>true</bool>
@@ -593,7 +593,7 @@
          <item row="0" column="2">
           <widget class="QLabel" name="labelQtVer">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
@@ -619,7 +619,7 @@
          <item row="1" column="2">
           <widget class="QLabel" name="labelLibtVer">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
@@ -645,7 +645,7 @@
          <item row="2" column="2">
           <widget class="QLabel" name="labelBoostVer">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
@@ -671,7 +671,7 @@
          <item row="3" column="2">
           <widget class="QLabel" name="labelOpensslVer">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
@@ -697,7 +697,7 @@
          <item row="4" column="2">
           <widget class="QLabel" name="labelZlibVer">
            <property name="text">
-            <string notr="true"></string>
+            <string notr="true"/>
            </property>
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
@@ -715,7 +715,7 @@
        <item>
         <widget class="QLabel" name="labelDBIP">
          <property name="text">
-          <string notr="true"></string>
+          <string notr="true"/>
          </property>
          <property name="wordWrap">
           <bool>true</bool>

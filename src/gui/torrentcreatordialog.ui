@@ -271,7 +271,7 @@
            <item>
             <widget class="QLabel" name="labelTotalPieces">
              <property name="text">
-              <string notr="true"></string>
+              <string notr="true"/>
              </property>
              <property name="textStyle" stdset="0">
               <string notr="true">caption</string>
@@ -336,7 +336,7 @@
             <string>Ignore dotfiles</string>
            </property>
            <property name="toolTip">
-            <string>If checked, filenames starting with a period punctuation mark will be ignored (e.g. ".DS_Store")</string>
+            <string>If checked, filenames starting with a period punctuation mark will be ignored (e.g. &quot;.DS_Store&quot;)</string>
            </property>
           </widget>
          </item>

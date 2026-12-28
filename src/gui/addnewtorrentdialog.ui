@@ -616,7 +616,7 @@
               <item>
                <widget class="QLabel" name="labelDateData">
                 <property name="text">
-                 <string></string>
+                 <string/>
                 </property>
                 <property name="textStyle" stdset="0">
                  <string notr="true">secondary</string>
@@ -739,7 +739,7 @@
               <item>
                <widget class="QLabel" name="labelCommentData">
                 <property name="text">
-                 <string></string>
+                 <string/>
                 </property>
                 <property name="textFormat">
                  <enum>Qt::TextFormat::RichText</enum>
@@ -923,7 +923,7 @@
             <item alignment="Qt::AlignmentFlag::AlignHCenter">
              <widget class="QLabel" name="lblMetaLoading">
               <property name="text">
-               <string></string>
+               <string/>
               </property>
               <property name="textStyle" stdset="0">
                <string notr="true">secondary</string>
