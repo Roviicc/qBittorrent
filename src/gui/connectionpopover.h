@@ -29,12 +29,12 @@
 
 #pragma once
 
-#include <QFrame>
+#include "design/popover.h"
 
 class QLabel;
 
 // Opens from the sidebar and tells if qBittorrent is connected
-class ConnectionPopover final : public QFrame
+class ConnectionPopover final : public Popover
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(ConnectionPopover)
@@ -59,7 +59,6 @@ signals:
 
 private:
     void refresh();
-    void paintEvent(QPaintEvent *event) override;
 
     QLabel *m_iconLabel = nullptr;
     QLabel *m_titleLabel = nullptr;

@@ -47,6 +47,8 @@ public:
     // The first visible column also has the checkbox of the row
     static int firstVisibleColumn(const QHeaderView *header);
     static QRect checkBoxRect(const QRect &cellRect, Qt::LayoutDirection direction);
+    // Two lines at most. The rest of a longer name is cut with an ellipsis.
+    static void paintWrappedName(QPainter *painter, const QRect &rect, const QString &text, Qt::LayoutDirection direction);
     static constexpr int CHECKBOX_COLUMN_WIDTH = 34;
     static constexpr int CHECKBOX_MARGIN = 12;
 

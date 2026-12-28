@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QPointer>
 #include <QSet>
 #include <QWidget>
@@ -37,16 +38,21 @@
 #include "base/utils/thread.h"
 #include "gui/guiapplicationcomponent.h"
 
+class QComboBox;
 class QEvent;
+class QLabel;
+class QListWidget;
+class QListWidgetItem;
 class QObject;
+class QPushButton;
+class QStackedWidget;
 class QStringListModel;
 
+class EmptyState;
+class LineEdit;
+class PageActions;
 class SearchJobWidget;
-
-namespace Ui
-{
-    class SearchWidget;
-}
+struct PageView;
 
 class SearchWidget : public GUIApplicationComponent<QWidget>
 {
@@ -57,13 +63,22 @@ public:
     explicit SearchWidget(IGUIApplication *app, QWidget *parent);
     ~SearchWidget() override;
 
+    PageView currentView() const;
     void giveFocusToSearchInput();
+    // The page with the recent searches
+    void showStartPage();
 
 signals:
     void searchFinished(bool failed);
+    void viewChanged();
 
 private:
     bool eventFilter(QObject *object, QEvent *event) override;
+
+    void createHeaderActions();
+    void createSidebarContent();
+    void createStartPage();
+    void updateRecentSearches();
 
     void onPreferencesChanged();
 
@@ -71,14 +86,15 @@ private:
     void searchButtonClicked();
     void stopButtonClicked();
     void searchTextEdited(const QString &text);
-    void currentTabChanged(int index);
+    void currentTabChanged();
 
     void tabStatusChanged(SearchJobWidget *tab);
+    void updateTabItem(const SearchJobWidget *tab);
 
-    void closeTab(int index);
+    void closeTab(SearchJobWidget *tab);
     void closeAllTabs();
     void refreshTab(SearchJobWidget *searchJobWidget);
-    void showTabMenu(int index);
+    void showTabMenu(SearchJobWidget *tab);
 
     void selectMultipleBox(int index);
     void toggleFocusBetweenLineEdits();
@@ -92,7 +108,12 @@ private:
     QStringList selectedPlugins() const;
 
     QString generateTabID() const;
-    int addTab(const QString &tabID, SearchJobWidget *searchJobWdget);
+    void addTab(const QString &tabID, SearchJobWidget *searchJobWdget);
+    void selectTab(const SearchJobWidget *tab);
+    SearchJobWidget *tabOf(const QListWidgetItem *item) const;
+    QListWidgetItem *itemOf(const SearchJobWidget *tab) const;
+    // In the order of the sidebar
+    QList<SearchJobWidget *> tabs() const;
 
     void loadHistory();
     void restoreSession();
@@ -101,7 +122,22 @@ private:
 
     void createSearchPatternCompleter();
 
-    Ui::SearchWidget *m_ui = nullptr;
+    QStackedWidget *m_stack = nullptr;
+    EmptyState *m_noPluginsState = nullptr;
+    QWidget *m_startPage = nullptr;
+    QLabel *m_recentSearchesLabel = nullptr;
+    QListWidget *m_recentSearchesList = nullptr;
+
+    // They are shown in the page header and in the sidebar of the main window
+    QPointer<PageActions> m_headerActions;
+    QPointer<QWidget> m_sidebarContent;
+    QPointer<QListWidget> m_tabList;
+    LineEdit *m_patternEdit = nullptr;
+    QComboBox *m_categoryBox = nullptr;
+    QComboBox *m_pluginBox = nullptr;
+    QPushButton *m_searchButton = nullptr;
+    QPushButton *m_stopButton = nullptr;
+
     QPointer<SearchJobWidget> m_currentSearchTab; // Selected tab
     bool m_isNewQueryString = false;
     QHash<QString, SearchJobWidget *> m_tabWidgets;

@@ -29,20 +29,28 @@
 
 #pragma once
 
+#include <QHash>
+#include <QPersistentModelIndex>
+#include <QSet>
+#include <QStringList>
 #include <QWidget>
 
 #include "base/settingvalue.h"
 #include "gui/guiaddtorrentmanager.h"
 #include "gui/guiapplicationcomponent.h"
 
-#define ENGINE_URL_COLUMN 4
-#define URL_COLUMN 5
-
+class QComboBox;
+class QDoubleSpinBox;
 class QHeaderView;
 class QModelIndex;
+class QPushButton;
+class QSpinBox;
 class QStandardItemModel;
 
+class Banner;
+class EmptyState;
 class LineEdit;
+class SearchResultDelegate;
 class SearchHandler;
 class SearchSortModel;
 struct SearchResult;
@@ -86,6 +94,7 @@ public:
     QList<SearchResult> searchResults() const;
     Status status() const;
     int visibleResultsCount() const;
+    int totalResultsCount() const;
     LineEdit *lineEditSearchResultsFilter() const;
 
     void assignSearchHandler(SearchHandler *searchHandler);
@@ -94,6 +103,8 @@ public:
 signals:
     void resultsCountUpdated();
     void statusChanged();
+    void searchAgainRequested();
+    void pluginsRequested();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -104,28 +115,36 @@ private slots:
 private:
     SearchJobWidget(const QString &id, IGUIApplication *app, QWidget *parent);
 
+    bool eventFilter(QObject *object, QEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+
+    void createFilterButtons();
+    void createStates();
+    void updatePage();
+    void updateToolbar();
     void loadSettings();
-    void saveSettings() const;
-    void updateNameFilter();
+    void saveSettings();
+    void fitColumns();
+    bool isColumnShown(int column) const;
+    void setColumnShown(int column, bool shown);
+    void setNameFilteringMode(NameFilteringMode mode);
     void updateSeedsFilter();
     void updateSizeFilter();
+    void resetFilters();
     void filterSearchResults(const QString &name);
     void showFilterContextMenu();
-    void contextMenuEvent(QContextMenuEvent *event) override;
-    void onItemDoubleClicked(const QModelIndex &index);
     void searchFinished(bool cancelled);
     void searchFailed(const QString &errorMessage);
     void appendSearchResults(const QList<SearchResult> &results);
     void updateResultsCount();
     void setStatus(Status value);
     void downloadTorrent(const QModelIndex &rowIndex, AddTorrentOption option = AddTorrentOption::Default);
-    void addTorrentToSession(const QString &source, AddTorrentOption option = AddTorrentOption::Default);
-    void fillFilterComboBoxes();
+    void addTorrentToSession(const QString &source, const QPersistentModelIndex &nameIndex, AddTorrentOption option);
+    void handleAddTorrentFailed(const QString &source, const QString &reason);
+    void setRowData(const QPersistentModelIndex &nameIndex, int role, const QVariant &value);
     QHeaderView *header() const;
     int visibleColumnsCount() const;
-    void setRowColor(int row, const QColor &color);
-    void setRowVisited(int row);
-    void onUIThemeChanged();
 
     void downloadTorrents(AddTorrentOption option = AddTorrentOption::Default);
     void openTorrentPages();
@@ -138,14 +157,37 @@ private:
 
     QString m_id;
     QString m_searchPattern;
+    QString m_errorMessage;
+    QStringList m_usedPlugins;
     QList<SearchResult> m_searchResults;
     Ui::SearchJobWidget *m_ui = nullptr;
     SearchHandler *m_searchHandler = nullptr;
     QStandardItemModel *m_searchListModel = nullptr;
     SearchSortModel *m_proxyModel = nullptr;
+    SearchResultDelegate *m_delegate = nullptr;
     LineEdit *m_lineEditSearchResultsFilter = nullptr;
+
+    QSpinBox *m_minSeeds = nullptr;
+    QSpinBox *m_maxSeeds = nullptr;
+    QDoubleSpinBox *m_minSize = nullptr;
+    QDoubleSpinBox *m_maxSize = nullptr;
+    QComboBox *m_minSizeUnit = nullptr;
+    QComboBox *m_maxSizeUnit = nullptr;
+
+    Banner *m_timeoutBanner = nullptr;
+    Banner *m_errorBanner = nullptr;
+    EmptyState *m_searchingState = nullptr;
+    EmptyState *m_noResultsState = nullptr;
+    EmptyState *m_nothingFoundState = nullptr;
+    EmptyState *m_stoppedState = nullptr;
+
+    // Downloads that were started here, with the row that shows a failure
+    QHash<QString, QPersistentModelIndex> m_requestedTorrents;
+    // Columns that are hidden only because the window is too small
+    QSet<int> m_columnsWithoutRoom;
+    bool m_isFittingColumns = false;
+    bool m_isTimedOut = false;
     Status m_status = Status::Ready;
-    bool m_noSearchResults = true;
 };
 
 Q_DECLARE_METATYPE(SearchJobWidget::NameFilteringMode)

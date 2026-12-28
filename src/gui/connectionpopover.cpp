@@ -31,9 +31,7 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPainter>
 #include <QPushButton>
-#include <QScreen>
 #include <QVBoxLayout>
 
 #include "base/bittorrent/session.h"
@@ -52,9 +50,8 @@ namespace
 }
 
 ConnectionPopover::ConnectionPopover(QWidget *parent)
-    : QFrame(parent, (Qt::Popup | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint))
+    : Popover(parent)
 {
-    setAttribute(Qt::WA_TranslucentBackground);
     setAccessibleName(tr("Connection status"));
     setFixedWidth(POPOVER_WIDTH);
 
@@ -132,14 +129,7 @@ QString ConnectionPopover::statusName(const Status status)
 void ConnectionPopover::popup(const QWidget *button)
 {
     refresh();
-    adjustSize();
-
-    QPoint position = button->mapToGlobal(QPoint((isRightToLeft() ? (button->width() - width()) : 0), -(height() + 4)));
-    const QRect available = button->screen()->availableGeometry();
-    position.setX(qBound(available.left(), position.x(), qMax(available.left(), (available.right() - width()))));
-    position.setY(qMax(available.top(), position.y()));
-    move(position);
-    show();
+    Popover::popup(button, Qt::TopEdge);
 }
 
 void ConnectionPopover::refresh()
@@ -169,13 +159,4 @@ void ConnectionPopover::refresh()
     m_dhtLabel->setVisible(session->isDHTEnabled());
     m_dhtLabel->setText(StatusBar::tr("DHT: %1 nodes").arg(session->status().dhtNodes));
     m_externalIPLabel->setText(StatusBar::externalAddressesText());
-}
-
-void ConnectionPopover::paintEvent([[maybe_unused]] QPaintEvent *event)
-{
-    QPainter painter {this};
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Design::color(Token::BorderControl));
-    painter.setBrush(Design::color(Token::BgRaised));
-    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Design::Size::RADIUS_PANEL, Design::Size::RADIUS_PANEL);
 }

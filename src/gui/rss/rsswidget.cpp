@@ -59,6 +59,7 @@
 #include "gui/design/emptystate.h"
 #include "gui/design/feedback.h"
 #include "gui/design/pageactions.h"
+#include "gui/design/pageview.h"
 #include "gui/interfaces/iguiapplication.h"
 #include "gui/lineedit.h"
 #include "gui/transferlistfilterswidgetitem.h"
@@ -256,18 +257,29 @@ RSSWidget::~RSSWidget()
     delete m_ui;
 }
 
-RSSWidget::View RSSWidget::currentView() const
+PageView RSSWidget::currentView() const
 {
+    PageView view {.title = tr("RSS")};
     if (m_downloader)
-        return {.title = tr("RSS Downloader"), .count = 0, .isSubpage = true, .actions = m_downloader->headerActions(), .sidebarContent = nullptr};
+    {
+        view.title = tr("RSS Downloader");
+        view.isSubpage = true;
+        view.actions = m_downloader->headerActions();
+        return view;
+    }
 
     if (m_ui->stack->currentWidget() == m_noFeedsState)
-        return {.title = tr("RSS"), .count = 0, .isSubpage = false, .actions = nullptr, .sidebarContent = nullptr};
+        return view;
 
-    const QTreeWidgetItem *feedItem = m_feedListWidget->currentItem();
-    const RSS::Item *rssItem = m_feedListWidget->getRSSItem(m_feedListWidget->currentItem());
-    return {.title = (feedItem ? feedItem->text(0) : tr("RSS")), .count = (rssItem ? rssItem->unreadCount() : 0), .isSubpage = false
-            , .actions = m_headerActions, .sidebarContent = m_sidebarContent};
+    QTreeWidgetItem *feedItem = m_feedListWidget->currentItem();
+    const RSS::Item *rssItem = m_feedListWidget->getRSSItem(feedItem);
+    if (feedItem)
+        view.title = feedItem->text(0);
+    if (rssItem)
+        view.count = rssItem->unreadCount();
+    view.actions = m_headerActions;
+    view.sidebarContent = m_sidebarContent;
+    return view;
 }
 
 void RSSWidget::showDownloader()

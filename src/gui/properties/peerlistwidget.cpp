@@ -181,7 +181,8 @@ PeerListWidget::PeerListWidget(PropertiesWidget *parent)
     setSelectionMode(QAbstractItemView::ExtendedSelection);
     header()->setFirstSectionMovable(true);
     header()->setStretchLastSection(false);
-    header()->setTextElideMode(Qt::ElideRight);
+    // The style shortens the text, with the correct font
+    header()->setTextElideMode(Qt::ElideNone);
 
     // List Model
     m_listModel = new QStandardItemModel(0, PeerListColumns::COL_COUNT, this);

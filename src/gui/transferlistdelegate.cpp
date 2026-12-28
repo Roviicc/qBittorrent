@@ -178,16 +178,31 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
 
 void TransferListDelegate::paintName(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const
 {
+    const QString name = index.data().toString();
+    if (!m_isCompact)
+    {
+        painter->setPen(Design::color(Token::TextPrimary));
+        paintWrappedName(painter, rect, name, option.direction);
+        return;
+    }
+
+    painter->setFont(Design::font(TextStyle::BodyMedium));
+    painter->setPen(Design::color(Token::TextPrimary));
+    painter->drawText(rect, textFlags(option.direction, Qt::AlignLeft)
+            , painter->fontMetrics().elidedText(name.simplified(), Qt::ElideRight, rect.width()));
+}
+
+void TransferListDelegate::paintWrappedName(QPainter *painter, const QRect &rect, const QString &text, const Qt::LayoutDirection direction)
+{
     const QFont font = Design::font(TextStyle::BodyMedium);
     const QFontMetrics metrics {font};
     painter->setFont(font);
-    painter->setPen(Design::color(Token::TextPrimary));
 
     // Line breaks in a name would hide the rest of it
-    const QString name = index.data().toString().simplified();
-    const int flags = textFlags(option.direction, Qt::AlignLeft);
+    const QString name = text.simplified();
+    const int flags = textFlags(direction, Qt::AlignLeft);
 
-    if (m_isCompact || (metrics.horizontalAdvance(name) <= rect.width()))
+    if (metrics.horizontalAdvance(name) <= rect.width())
     {
         painter->drawText(rect, flags, metrics.elidedText(name, Qt::ElideRight, rect.width()));
         return;

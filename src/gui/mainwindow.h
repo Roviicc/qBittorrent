@@ -144,7 +144,7 @@ private slots:
     void handleNewProblem(const Log::Problem &problem);
     void updateProblemCount();
     void updateStatusBarVisibility();
-    void updateRSSPage();
+    void updatePageView();
     void toggleFocusBetweenLineEdits();
     void loadSessionStats();
     void reloadTorrentStats(const QList<BitTorrent::Torrent *> &torrents);
@@ -303,6 +303,10 @@ private:
     bool m_isAltPressedAlone = false;
     bool m_isCleaningUp = false;
     QPointer<SearchWidget> m_searchWidget;
+    QPointer<EmptyState> m_noPythonState;
+#ifdef Q_OS_WIN
+    QPointer<QPushButton> m_installPythonButton;
+#endif
     QPointer<RSSWidget> m_rssWidget;
     QPointer<ExecutionLogWidget> m_executionLog;
     QPointer<Toast> m_problemToast;

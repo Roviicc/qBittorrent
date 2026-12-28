@@ -859,6 +859,26 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
         }
         break;
 
+    case CE_Header:
+        if (const auto *header = qstyleoption_cast<const QStyleOptionHeader *>(option); header && (header->orientation == Qt::Horizontal))
+        {
+            proxy()->drawControl(CE_HeaderSection, option, painter, widget);
+            QStyleOptionHeaderV2 partOption;
+            if (const auto *headerV2 = qstyleoption_cast<const QStyleOptionHeaderV2 *>(option))
+                partOption = *headerV2;
+            else
+                static_cast<QStyleOptionHeader &>(partOption) = *header;
+            partOption.rect = proxy()->subElementRect(SE_HeaderLabel, option, widget);
+            proxy()->drawControl(CE_HeaderLabel, &partOption, painter, widget);
+            if (header->sortIndicator != QStyleOptionHeader::None)
+            {
+                partOption.rect = proxy()->subElementRect(SE_HeaderArrow, option, widget);
+                proxy()->drawPrimitive(PE_IndicatorHeaderArrow, &partOption, painter, widget);
+            }
+            return;
+        }
+        break;
+
     case CE_HeaderSection:
         painter->fillRect(option->rect, option->palette.color(QPalette::Base));
         if (option->state.testFlag(State_Enabled) && option->state.testFlag(State_MouseOver) && option->state.testFlag(State_Raised))
@@ -878,14 +898,7 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             painter->save();
             painter->setFont(Design::font(Design::TextStyle::Caption));
             painter->setPen(Design::color(Token::TextSecondary));
-            QRect rect = option->rect;
-            if (header->sortIndicator != QStyleOptionHeader::None)
-            {
-                if (header->textAlignment.testFlag(Qt::AlignRight))
-                    rect.setLeft(rect.left() + 2);
-                else
-                    rect.setRight(rect.right() - 2);
-            }
+            const QRect rect = option->rect;
             const QString text = painter->fontMetrics().elidedText(header->text, Qt::ElideRight, rect.width());
             painter->drawText(rect, static_cast<int>(visualAlignment(option->direction, header->textAlignment) | Qt::AlignVCenter), text);
             painter->restore();
@@ -1421,6 +1434,20 @@ QRect DesignStyle::subElementRect(const SubElement element, const QStyleOption *
 
     case SE_PushButtonFocusRect:
         return option->rect;
+
+    case SE_HeaderArrow:
+    case SE_HeaderLabel:
+        if (const auto *header = qstyleoption_cast<const QStyleOptionHeader *>(option); header && (header->orientation == Qt::Horizontal))
+        {
+            const int margin = pixelMetric(PM_HeaderMargin, option, widget);
+            const QRect rect = option->rect.adjusted(margin, 0, -margin, 0);
+            const int arrowSize = 12;
+            if (element == SE_HeaderArrow)
+                return visualRect(option->direction, option->rect, {(rect.right() - arrowSize + 1), (rect.center().y() - (arrowSize / 2) + 1), arrowSize, arrowSize});
+            const bool hasArrow = (header->sortIndicator != QStyleOptionHeader::None);
+            return visualRect(option->direction, option->rect, rect.adjusted(0, 0, (hasArrow ? -(arrowSize + 2) : 0), 0));
+        }
+        break;
 
     case SE_CheckBoxClickRect:
     case SE_RadioButtonClickRect:

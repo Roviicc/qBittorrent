@@ -88,6 +88,7 @@
 #include "design/feedback.h"
 #include "design/navigationsidebar.h"
 #include "design/pageheader.h"
+#include "design/pageview.h"
 #include "design/panels.h"
 #include "desktopintegration.h"
 #include "downloadfromurldialog.h"
@@ -726,6 +727,9 @@ void MainWindow::createSidebar()
     });
     connect(m_searchButton, &QAbstractButton::clicked, this, [this]
     {
+        // A second click leaves the results and shows the recent searches
+        if (m_searchWidget && (m_pages->currentWidget() == m_searchWidget))
+            m_searchWidget->showStartPage();
         displaySearchTab();
         handlePageChanged();
     });
@@ -1224,7 +1228,7 @@ void MainWindow::displayRSSTab(bool enable)
             connect(m_rssWidget.data(), &RSSWidget::viewChanged, this, [this]
             {
                 if (m_pages->currentWidget() == m_rssWidget)
-                    updateRSSPage();
+                    updatePageView();
             });
             m_pages->addWidget(m_rssWidget);
         }
@@ -1270,6 +1274,7 @@ void MainWindow::displaySearchTab(bool enable)
                         app()->desktopIntegration()->showNotification(tr("Search Engine"), tr("Search has finished"));
                 }
             });
+            connect(m_searchWidget, &SearchWidget::viewChanged, this, &MainWindow::updatePageView);
             m_pages->addWidget(m_searchWidget);
         }
     }
@@ -1304,12 +1309,13 @@ void MainWindow::handlePageChanged()
 
     const QWidget *page = m_pages->currentWidget();
     m_transfersButton->setChecked(page == m_transfersPage);
-    m_searchButton->setChecked(m_searchWidget && (page == m_searchWidget));
+    m_searchButton->setChecked((m_searchWidget && (page == m_searchWidget)) || (m_noPythonState && (page == m_noPythonState)));
     m_rssButton->setChecked(m_rssWidget && (page == m_rssWidget));
     m_logButton->setChecked(m_executionLog && (page == m_executionLog));
 
     if (page == m_transfersPage)
     {
+        m_header->setFixedHeight(Design::Size::PAGE_HEADER);
         m_header->setBackButtonVisible(false);
         m_header->setPageActions(nullptr);
         m_sidebar->setPageContent(m_transferListFiltersWidget);
@@ -1322,31 +1328,42 @@ void MainWindow::handlePageChanged()
     m_header->setSelectionCount(0);
     m_header->setCount({});
     updateStatusBarVisibility();
-    if (m_rssWidget && (page == m_rssWidget))
-    {
-        updateRSSPage();
-        return;
-    }
+    updatePageView();
+    if (m_searchWidget && (page == m_searchWidget))
+        m_searchWidget->giveFocusToSearchInput();
+    if (m_problemToast && m_executionLog && (page == m_executionLog))
+        m_problemToast->leave();
+}
 
-    m_header->setBackButtonVisible(false);
-    m_header->setPageActions((m_executionLog && (page == m_executionLog)) ? m_executionLog->headerActions() : nullptr);
-    m_sidebar->setPageContent(nullptr);
+void MainWindow::updatePageView()
+{
+    const QWidget *page = m_pages->currentWidget();
+    PageView view;
     if (m_searchWidget && (page == m_searchWidget))
     {
-        m_header->setTitle(tr("Search"));
-        m_searchWidget->giveFocusToSearchInput();
+        view = m_searchWidget->currentView();
+        m_searchButton->setChecked(view.isNavigationHighlighted);
+    }
+    else if (m_noPythonState && (page == m_noPythonState))
+    {
+        view.title = tr("Search");
+    }
+    else if (m_rssWidget && (page == m_rssWidget))
+    {
+        view = m_rssWidget->currentView();
+    }
+    else if (m_executionLog && (page == m_executionLog))
+    {
+        view.title = tr("Execution Log");
+        view.actions = m_executionLog->headerActions();
     }
     else
     {
-        m_header->setTitle(tr("Execution Log"));
-        if (m_problemToast)
-            m_problemToast->leave();
+        // The transfer list has its own header
+        return;
     }
-}
 
-void MainWindow::updateRSSPage()
-{
-    const RSSWidget::View view = m_rssWidget->currentView();
+    m_header->setFixedHeight(view.headerHeight);
     m_header->setTitle(view.title);
     m_header->setCount((view.count > 0) ? QString::number(view.count) : QString());
     m_header->setBackButtonVisible(view.isSubpage);
@@ -1507,20 +1524,26 @@ void MainWindow::displayTransferTab()
 
 void MainWindow::displaySearchTab()
 {
+    QWidget *page = m_searchWidget;
     if (!m_searchWidget)
     {
-        if (!checkPython())
+        if (checkPython())
         {
-            handlePageChanged();
-            return;
+            displaySearchTab(true);
+            page = m_searchWidget;
         }
-        displaySearchTab(true);
+        else
+        {
+            page = m_noPythonState;
+        }
     }
 
     m_ui->actionSearchWidget->setChecked(true);
     m_storeSearchPageShown = true;
     updateNavigation();
-    m_pages->setCurrentWidget(m_searchWidget);
+    m_pages->setCurrentWidget(page);
+    if (m_searchWidget)
+        delete m_noPythonState;
     closeFloatingSidebar();
 }
 
@@ -2180,53 +2203,49 @@ void MainWindow::on_actionSearchWidget_triggered()
     const bool isShown = m_ui->actionSearchWidget->isChecked();
     m_storeSearchPageShown = isShown;
     if (!isShown)
+    {
         displaySearchTab(false);
+        delete m_noPythonState;
+    }
     updateNavigation();
 }
 
 bool MainWindow::checkPython()
 {
     const Utils::ForeignApps::PythonInfo pyInfo = Utils::ForeignApps::pythonInfo();
+    if (pyInfo.isValid() && pyInfo.isSupportedVersion())
+        return true;
 
-    // Not found
+    Preferences::instance()->setSearchEnabled(false);
+
+    if (!m_noPythonState)
+    {
+        m_noPythonState = new EmptyState(u"console"_s, this);
+#ifdef Q_OS_WIN
+        m_installPythonButton = m_noPythonState->addButton({}, tr("Install Python"), true);
+        connect(m_installPythonButton, &QPushButton::clicked, this, &MainWindow::installPython);
+#else
+        connect(m_noPythonState->addButton({}, tr("Try again")), &QPushButton::clicked, this, [this]
+        {
+            displaySearchTab();
+            handlePageChanged();
+        }, Qt::QueuedConnection);
+#endif
+        m_pages->addWidget(m_noPythonState);
+    }
+
     if (!pyInfo.isValid())
     {
-        Preferences::instance()->setSearchEnabled(false);
-
-#ifdef Q_OS_WIN
-        const QMessageBox::StandardButton buttonPressed = QMessageBox::question(this, tr("Missing Python Runtime")
-            , tr("Python is required to use the search engine but it does not seem to be installed.\nDo you want to install it now?")
-            , (QMessageBox::Yes | QMessageBox::No), QMessageBox::Yes);
-        if (buttonPressed == QMessageBox::Yes)
-            installPython();
-#else
-        QMessageBox::information(this, tr("Missing Python Runtime")
-            , tr("Python is required to use the search engine but it does not seem to be installed."));
-#endif
-        return false;
+        m_noPythonState->setTitle(tr("Missing Python Runtime"));
+        m_noPythonState->setText(tr("Python is required to use the search engine but it does not seem to be installed."));
     }
-
-    // Check version requirement
-    if (!pyInfo.isSupportedVersion())
+    else
     {
-        Preferences::instance()->setSearchEnabled(false);
-
-#ifdef Q_OS_WIN
-        const QMessageBox::StandardButton buttonPressed = QMessageBox::question(this, tr("Old Python Runtime")
-            , tr("Your Python version (%1) is outdated. Minimum requirement: %2.\nDo you want to install a newer version now?")
-                .arg(pyInfo.version.toString(), Utils::ForeignApps::PythonInfo::MINIMUM_SUPPORTED_VERSION.toString())
-            , (QMessageBox::Yes | QMessageBox::No), QMessageBox::Yes);
-        if (buttonPressed == QMessageBox::Yes)
-            installPython();
-#else
-        QMessageBox::information(this, tr("Old Python Runtime")
-            , tr("Your Python version (%1) is outdated. Please upgrade to latest version for search engines to work.\nMinimum requirement: %2.")
-            .arg(pyInfo.version.toString(), Utils::ForeignApps::PythonInfo::MINIMUM_SUPPORTED_VERSION.toString()));
-#endif
-        return false;
+        m_noPythonState->setTitle(tr("Old Python Runtime"));
+        m_noPythonState->setText(tr("Your Python version (%1) is outdated. Please upgrade to latest version for search engines to work.\nMinimum requirement: %2.")
+                .arg(pyInfo.version.toString(), Utils::ForeignApps::PythonInfo::MINIMUM_SUPPORTED_VERSION.toString()));
     }
-
-    return true;
+    return false;
 }
 
 // Display an input dialog to prompt user for
@@ -2523,6 +2542,11 @@ void MainWindow::installPython()
 {
     m_ui->actionSearchWidget->setEnabled(false);
     m_ui->actionSearchWidget->setToolTip(tr("Python installation in progress..."));
+    if (m_noPythonState)
+    {
+        m_noPythonState->setText(tr("Python installation in progress..."));
+        m_installPythonButton->setEnabled(false);
+    }
     setCursor(Qt::WaitCursor);
     // Download python
     Net::DownloadManager::instance()->download(
@@ -2561,6 +2585,11 @@ void MainWindow::pythonDownloadFinished(const Net::DownloadResult &result)
     {
         m_ui->actionSearchWidget->setEnabled(true);
         m_ui->actionSearchWidget->setToolTip({});
+        if (m_noPythonState)
+        {
+            m_installPythonButton->setEnabled(true);
+            checkPython();
+        }
         setCursor(Qt::ArrowCursor);
     });
 

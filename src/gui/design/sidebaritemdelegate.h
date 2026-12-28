@@ -38,7 +38,7 @@ class SidebarItemDelegate final : public QStyledItemDelegate
     Q_DISABLE_COPY_MOVE(SidebarItemDelegate)
 
 public:
-    // A model can give the number for the end of the row with this role. It is not shown if it is 0.
+    // A model can give the number for the end of the row with this role. The number 0 is not shown, but a text is always shown.
     // Such a row keeps its own icon, and the first row is a row like the others.
     static constexpr int CountRole = Qt::UserRole + 100;
 

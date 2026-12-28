@@ -175,7 +175,8 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
 #endif
     header()->setFirstSectionMovable(true);
     header()->setStretchLastSection(false);
-    header()->setTextElideMode(Qt::ElideRight);
+    // The style shortens the text, with the correct font
+    header()->setTextElideMode(Qt::ElideNone);
 
     // Default hidden columns
     if (!columnLoaded)

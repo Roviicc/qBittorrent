@@ -22,7 +22,6 @@ qt_wrap_ui(UI_HEADERS
     search/searchjobwidget.ui
     search/searchpluginselectdialog.ui
     search/searchpluginsourcedialog.ui
-    search/searchwidget.ui
     reviewtorrentsdialog.ui
     setlocationdialog.ui
     shutdownconfirmdialog.ui
@@ -65,7 +64,9 @@ add_library(qbt_gui STATIC
     design/navigationsidebar.h
     design/pageactions.h
     design/pageheader.h
+    design/pageview.h
     design/panels.h
+    design/popover.h
     design/removablerowdelegate.h
     design/sidebaritemdelegate.h
     design/windowsupport.h
@@ -111,6 +112,7 @@ add_library(qbt_gui STATIC
     search/searchjobwidget.h
     search/searchpluginselectdialog.h
     search/searchpluginsourcedialog.h
+    search/searchresultdelegate.h
     search/searchsortmodel.h
     search/searchwidget.h
     reviewtorrentsdialog.h
@@ -193,6 +195,7 @@ add_library(qbt_gui STATIC
     design/pageactions.cpp
     design/pageheader.cpp
     design/panels.cpp
+    design/popover.cpp
     design/removablerowdelegate.cpp
     design/sidebaritemdelegate.cpp
     design/windowsupport.cpp
@@ -235,6 +238,7 @@ add_library(qbt_gui STATIC
     search/searchjobwidget.cpp
     search/searchpluginselectdialog.cpp
     search/searchpluginsourcedialog.cpp
+    search/searchresultdelegate.cpp
     search/searchsortmodel.cpp
     search/searchwidget.cpp
     reviewtorrentsdialog.cpp

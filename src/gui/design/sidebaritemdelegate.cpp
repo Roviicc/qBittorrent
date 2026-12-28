@@ -62,7 +62,7 @@ void SidebarItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
     if (const QVariant count = index.data(CountRole); count.isValid())
     {
         paintRow(painter, rowRect, index.data(Qt::DecorationRole).value<QIcon>(), index.data(Qt::DisplayRole).toString()
-                , ((count.toInt() > 0) ? count.toString() : QString())
+                , (((count.typeId() == QMetaType::QString) || (count.toInt() > 0)) ? count.toString() : QString())
                 , option.state.testFlag(QStyle::State_Selected), hovered, focused, option.direction);
         return;
     }

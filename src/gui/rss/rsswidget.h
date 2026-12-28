@@ -57,26 +57,18 @@ namespace Ui
     class RSSWidget;
 }
 
+struct PageView;
+
 class RSSWidget final : public GUIApplicationComponent<QWidget>
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(RSSWidget)
 
 public:
-    // What the main window shows around the page
-    struct View
-    {
-        QString title;
-        int count = 0;
-        bool isSubpage = false;
-        QWidget *actions = nullptr;
-        QWidget *sidebarContent = nullptr;
-    };
-
     explicit RSSWidget(IGUIApplication *app, QWidget *parent = nullptr);
     ~RSSWidget() override;
 
-    View currentView() const;
+    PageView currentView() const;
     void showDownloader();
     void goBack();
 

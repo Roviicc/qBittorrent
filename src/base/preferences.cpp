@@ -1801,7 +1801,7 @@ void Preferences::setRssMainSplitterState(const QByteArray &state)
 
 QByteArray Preferences::getSearchTabHeaderState() const
 {
-    return value<QByteArray>(u"GUI/Qt6/SearchTab/HeaderState"_s);
+    return value<QByteArray>(u"GUI/Qt6/SearchTab/ResultsHeaderState"_s);
 }
 
 void Preferences::setSearchTabHeaderState(const QByteArray &state)
@@ -1809,7 +1809,7 @@ void Preferences::setSearchTabHeaderState(const QByteArray &state)
     if (state == getSearchTabHeaderState())
         return;
 
-    setValue(u"GUI/Qt6/SearchTab/HeaderState"_s, state);
+    setValue(u"GUI/Qt6/SearchTab/ResultsHeaderState"_s, state);
 }
 
 bool Preferences::getRegexAsFilteringPatternForSearchJob() const

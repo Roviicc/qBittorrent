@@ -76,7 +76,8 @@ TrackerListWidget::TrackerListWidget(QWidget *parent)
     header()->setSortIndicator(TrackerListModel::COL_TIER, Qt::AscendingOrder);
     header()->setFirstSectionMovable(true);
     header()->setStretchLastSection(false); // Must be set after loadSettings() in order to work
-    header()->setTextElideMode(Qt::ElideRight);
+    // The style shortens the text, with the correct font
+    header()->setTextElideMode(Qt::ElideNone);
     header()->setContextMenuPolicy(Qt::CustomContextMenu);
 
     m_model = new TrackerListModel(BitTorrent::Session::instance(), this);
