@@ -36,16 +36,19 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFile>
+#include <QFocusFrame>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScrollBar>
 #include <QStyleOption>
 #include <QTabBar>
@@ -69,6 +72,8 @@ namespace
     const int BUTTON_SPACING = 6;
     const int FIELD_PADDING = 10;
     const int CHECK_SIZE = 16;
+    // The focus ring around a check box or a switch
+    const int FOCUS_RING_ROOM = 3;
     const int SWITCH_WIDTH = 32;
     const int SWITCH_HEIGHT = 18;
     const int MENU_PADDING = 4;
@@ -282,7 +287,16 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
 {
     // The focus ring is shown only while the user works with the keyboard.
     // Qt itself notices only the Tab key.
-    const auto setKeyboardUsed = [this](QWidget *widget, const bool isUsed)
+    const auto updateFocusFrame = [this](QWidget *widget)
+    {
+        const bool hasFrame = m_isKeyboardUsed && (qobject_cast<QCheckBox *>(widget) || qobject_cast<QRadioButton *>(widget));
+        // The frame belongs to the window of the last widget and can be deleted with it
+        if (hasFrame && !m_focusFrame)
+            m_focusFrame = new QFocusFrame;
+        if (m_focusFrame)
+            m_focusFrame->setWidget(hasFrame ? widget : nullptr);
+    };
+    const auto setKeyboardUsed = [this, updateFocusFrame](QWidget *widget, const bool isUsed)
     {
         m_isKeyboardUsed = isUsed;
         QWidget *window = widget->window();
@@ -290,6 +304,7 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
             return;
 
         window->setAttribute(Qt::WA_KeyboardFocusChange, isUsed);
+        updateFocusFrame(window->focusWidget());
         if (QWidget *focusWidget = window->focusWidget())
             focusWidget->update();
         if (const auto *view = qobject_cast<QAbstractItemView *>(window->focusWidget()))
@@ -305,6 +320,11 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
     {
         if (auto *messageBox = qobject_cast<QMessageBox *>(object))
             DialogFrame::attachToMessageBox(messageBox);
+    }
+    else if ((event->type() == QEvent::FocusIn) || (event->type() == QEvent::FocusOut))
+    {
+        if (qobject_cast<QCheckBox *>(object) || qobject_cast<QRadioButton *>(object))
+            updateFocusFrame((event->type() == QEvent::FocusIn) ? static_cast<QWidget *>(object) : nullptr);
     }
     else if (event->type() == QEvent::Wheel)
     {
@@ -782,16 +802,25 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             QStyleOptionButton subOption = *button;
             subOption.rect = subElementRect((isRadio ? SE_RadioButtonIndicator : SE_CheckBoxIndicator), option, widget);
             proxy()->drawPrimitive((isRadio ? PE_IndicatorRadioButton : PE_IndicatorCheckBox), &subOption, painter, widget);
-            if (showsKeyboardFocus(option))
-            {
-                const QRectF ring = QRectF(subOption.rect).adjusted(-3, -3, 3, 3);
-                drawFocusRing(painter, ring, (isRadio || (widget && widget->property("switch").toBool())) ? (ring.height() / 2) : 7);
-            }
             subOption.rect = subElementRect((isRadio ? SE_RadioButtonContents : SE_CheckBoxContents), option, widget);
             proxy()->drawControl((isRadio ? CE_RadioButtonLabel : CE_CheckBoxLabel), &subOption, painter, widget);
             return;
         }
         break;
+
+    case CE_FocusFrame:
+        // The ring around a check box is larger than the check box itself
+        if (const auto *frame = qobject_cast<const QFocusFrame *>(widget); frame && frame->widget())
+        {
+            const QWidget *button = frame->widget();
+            const bool isRadio = qobject_cast<const QRadioButton *>(button);
+            QStyleOptionButton buttonOption;
+            buttonOption.initFrom(button);
+            const QRectF ring = QRectF(subElementRect((isRadio ? SE_RadioButtonIndicator : SE_CheckBoxIndicator), &buttonOption, button))
+                    .translated(frame->mapFromGlobal(button->mapToGlobal(QPoint()))).adjusted(-FOCUS_RING_ROOM, -FOCUS_RING_ROOM, FOCUS_RING_ROOM, FOCUS_RING_ROOM);
+            drawFocusRing(painter, ring, (isRadio || button->property("switch").toBool()) ? (ring.height() / 2) : 7);
+        }
+        return;
 
     case CE_ComboBoxLabel:
         if (const auto *combo = qstyleoption_cast<const QStyleOptionComboBox *>(option); combo && !combo->editable)
@@ -1052,10 +1081,6 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
         painter->fillRect(option->rect, Design::color(Token::BgSurface));
         return;
 
-    case CE_FocusFrame:
-        drawFocusRing(painter, option->rect, Design::Size::RADIUS_CONTROL);
-        return;
-
     default:
         break;
     }
@@ -1219,6 +1244,9 @@ int DesignStyle::pixelMetric(const PixelMetric metric, const QStyleOption *optio
     case PM_ScrollView_ScrollBarSpacing:
     case PM_ToolBarFrameWidth:
         return 0;
+    case PM_FocusFrameHMargin:
+    case PM_FocusFrameVMargin:
+        return FOCUS_RING_ROOM;
     case PM_IndicatorWidth:
         return (widget && widget->property("switch").toBool()) ? SWITCH_WIDTH : CHECK_SIZE;
     case PM_IndicatorHeight:
@@ -1282,6 +1310,15 @@ int DesignStyle::styleHint(const StyleHint hint, const QStyleOption *option, con
         return 1;
     case SH_ComboBox_Popup:
         return 0;
+    case SH_FocusFrame_AboveWidget:
+        // Otherwise the parent of the widget cuts off the ring
+        return 1;
+    case SH_FocusFrame_Mask:
+        // The ring is smaller than the widget, so nothing may be cut out
+        return 0;
+    case SH_UnderlineShortcut:
+        // The shortcuts work everywhere, but only the menus show them
+        return (qobject_cast<const QMenu *>(widget) || qobject_cast<const QMenuBar *>(widget)) ? 1 : 0;
     case SH_ComboBox_AllowWheelScrolling:
         return 0;
     case SH_DialogButtonLayout:

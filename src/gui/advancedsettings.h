@@ -35,13 +35,17 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
+#include <QMap>
 #include <QSpinBox>
-#include <QTableWidget>
+#include <QWidget>
 
 #include "fspathedit.h"
 #include "guiapplicationcomponent.h"
 
-class AdvancedSettings final : public GUIApplicationComponent<QTableWidget>
+class SettingRow;
+class SettingsSection;
+
+class AdvancedSettings final : public GUIApplicationComponent<QWidget>
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(AdvancedSettings)
@@ -49,12 +53,12 @@ class AdvancedSettings final : public GUIApplicationComponent<QTableWidget>
 public:
     explicit AdvancedSettings(IGUIApplication *app, QWidget *parent = nullptr);
 
-public slots:
-    void showSpeedWidgetSetting();
-    void saveAdvancedSettings() const;
+    // These settings stand on another page. The caller becomes the owner of the section.
+    SettingsSection *notificationsSection() const;
+    QWidget *speedWidgetSetting();
 
-signals:
-    void settingsChanged();
+    void saveAdvancedSettings() const;
+    void saveNotificationSettings() const;
 
 private slots:
     void updateInterfaceAddressCombo();
@@ -69,7 +73,11 @@ private slots:
 
 private:
     void loadAdvancedSettings();
+    void createSections();
     template <typename T> void addRow(int row, const QString &text, T *widget);
+
+    QMap<int, SettingRow *> m_rows;
+    SettingsSection *m_notificationsSection = nullptr;
 
     QSpinBox m_spinBoxSaveResumeDataInterval, m_spinBoxSaveStatisticsInterval, m_spinBoxTorrentFileSizeLimit, m_spinBoxBdecodeDepthLimit, m_spinBoxBdecodeTokenLimit, m_spinBoxLoadTorrentMaxDirectoryDepth,
              m_spinBoxAsyncIOThreads, m_spinBoxFilePoolSize, m_spinBoxCheckingMemUsage, m_spinBoxDiskQueueSize,

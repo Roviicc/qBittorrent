@@ -36,12 +36,18 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QDebug>
 #include <QDesktopServices>
-#include <QDialogButtonBox>
-#include <QEvent>
+#include <QComboBox>
 #include <QFileDialog>
+#include <QLabel>
+#include <QListWidget>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QShortcut>
+#include <QStackedWidget>
+#include <QTimeEdit>
+#include <QVBoxLayout>
 #include <QStyleFactory>
 #include <QSystemTrayIcon>
 
@@ -53,6 +59,7 @@
 #include "base/bittorrent/sharelimits.h"
 #include "base/exceptions.h"
 #include "base/global.h"
+#include "base/logger.h"
 #include "base/net/portforwarder.h"
 #include "base/net/proxyconfigurationmanager.h"
 #include "base/net/smtpclient.h"
@@ -63,6 +70,7 @@
 #include "base/rss/rss_session.h"
 #include "base/torrentfileguard.h"
 #include "base/torrentfileswatcher.h"
+#include "base/unicodestrings.h"
 #include "base/utils/apikey.h"
 #include "base/utils/compare.h"
 #include "base/utils/io.h"
@@ -73,8 +81,15 @@
 #include "base/utils/sslkey.h"
 #include "advancedsettings.h"
 #include "banlistoptionsdialog.h"
+#include "design/designicons.h"
+#include "design/emptystate.h"
+#include "design/feedback.h"
+#include "design/navigationsidebar.h"
+#include "design/settings.h"
+#include "design/sidebaritemdelegate.h"
 #include "interfaces/iguiapplication.h"
 #include "ipsubnetwhitelistoptionsdialog.h"
+#include "lineedit.h"
 #include "ui_optionsdialog.h"
 #include "uithemedialog.h"
 #include "uithememanager.h"
@@ -97,6 +112,9 @@
 
 #define SETTINGS_KEY(name) u"OptionsDialog/" name
 
+// Wait until the user stopped typing
+const int SAVE_DELAY_TEXT = 800;
+const int SAVE_DELAY_NUMBER = 500;
 const int WEBUI_MIN_USERNAME_LENGTH = 3;
 const int WEBUI_MIN_PASSWORD_LENGTH = 6;
 
@@ -114,18 +132,102 @@ namespace
         return ret;
     }
 
-    class WheelEventEater final : public QObject
+    // Returns -1 for the smallest value because it means that there is no limit
+    int limitValue(const QSpinBox *spinBox)
     {
-    public:
-        using QObject::QObject;
+        return (spinBox->value() > spinBox->minimum()) ? spinBox->value() : -1;
+    }
 
-    private:
-        bool eventFilter(QObject *, QEvent *event) override
+    bool isInput(const QWidget *widget)
+    {
+        if (const auto *lineEdit = qobject_cast<const QLineEdit *>(widget))
+            return !lineEdit->isReadOnly();
+        if (const auto *textEdit = qobject_cast<const QPlainTextEdit *>(widget))
+            return !textEdit->isReadOnly();
+        return qobject_cast<const QCheckBox *>(widget) || qobject_cast<const QComboBox *>(widget)
+                || qobject_cast<const QAbstractSpinBox *>(widget) || qobject_cast<const FileSystemPathEdit *>(widget);
+    }
+
+    // Some inputs are made of others, for example a path field has a text field
+    bool isPartOfInput(const QWidget *widget)
+    {
+        for (const QWidget *parent = widget->parentWidget(); parent && !qobject_cast<const SettingRow *>(parent); parent = parent->parentWidget())
         {
-            return (event->type() == QEvent::Wheel);
+            if (isInput(parent))
+                return true;
         }
-    };
+        return false;
+    }
 
+    bool isPassword(const QWidget *widget)
+    {
+        const auto *lineEdit = qobject_cast<const QLineEdit *>(widget);
+        return lineEdit && (lineEdit->echoMode() == QLineEdit::Password);
+    }
+
+    QVariant inputValue(const QWidget *widget)
+    {
+        if (const auto *checkBox = qobject_cast<const QCheckBox *>(widget))
+            return checkBox->isChecked();
+        if (const auto *comboBox = qobject_cast<const QComboBox *>(widget))
+            return comboBox->currentIndex();
+        if (const auto *spinBox = qobject_cast<const QSpinBox *>(widget))
+            return spinBox->value();
+        if (const auto *spinBox = qobject_cast<const QDoubleSpinBox *>(widget))
+            return spinBox->value();
+        if (const auto *timeEdit = qobject_cast<const QTimeEdit *>(widget))
+            return timeEdit->time();
+        if (const auto *lineEdit = qobject_cast<const QLineEdit *>(widget))
+            return lineEdit->text();
+        if (const auto *textEdit = qobject_cast<const QPlainTextEdit *>(widget))
+            return textEdit->toPlainText();
+        if (const auto *pathEdit = qobject_cast<const FileSystemPathEdit *>(widget))
+            return pathEdit->selectedPath().data();
+        return {};
+    }
+
+    void setInputValue(QWidget *widget, const QVariant &value)
+    {
+        if (auto *checkBox = qobject_cast<QCheckBox *>(widget))
+            checkBox->setChecked(value.toBool());
+        else if (auto *comboBox = qobject_cast<QComboBox *>(widget))
+            comboBox->setCurrentIndex(value.toInt());
+        else if (auto *spinBox = qobject_cast<QSpinBox *>(widget))
+            spinBox->setValue(value.toInt());
+        else if (auto *doubleSpinBox = qobject_cast<QDoubleSpinBox *>(widget))
+            doubleSpinBox->setValue(value.toDouble());
+        else if (auto *timeEdit = qobject_cast<QTimeEdit *>(widget))
+            timeEdit->setTime(value.toTime());
+        else if (auto *lineEdit = qobject_cast<QLineEdit *>(widget))
+            lineEdit->setText(value.toString());
+        else if (auto *textEdit = qobject_cast<QPlainTextEdit *>(widget))
+            textEdit->setPlainText(value.toString());
+        else if (auto *pathEdit = qobject_cast<FileSystemPathEdit *>(widget))
+            pathEdit->setSelectedPath(Path(value.toString()));
+    }
+
+    SettingRow *rowOf(const QWidget *widget)
+    {
+        QWidget *parent = widget->parentWidget();
+        while (parent && !qobject_cast<SettingRow *>(parent))
+            parent = parent->parentWidget();
+        return static_cast<SettingRow *>(parent);
+    }
+
+    // The rows after the first one belong to the switch in the first row
+    QList<QWidget *> otherRows(const QWidget *card, const QWidget *firstControl)
+    {
+        QList<QWidget *> rows;
+        const SettingRow *firstRow = rowOf(firstControl);
+        for (SettingRow *row : asConst(card->findChildren<SettingRow *>()))
+        {
+            if (row != firstRow)
+                rows.append(row);
+        }
+        return rows;
+    }
+
+#ifndef DISABLE_WEBUI
     bool isValidWebUIUsernameLength(const QString &username)
     {
         return (username.length() >= WEBUI_MIN_USERNAME_LENGTH);
@@ -149,62 +251,28 @@ namespace
 
         return key.first(4) + QString((key.length() - 10), QChar(u'•')) + key.last(6);
     }
+#endif
 
-    // Shortcuts for frequently used signals that have more than one overload. They would require
-    // type casts and that is why we declare required member pointer here instead.
+    // Shortcut for a frequently used signal that has more than one overload
     void (QComboBox::*qComboBoxCurrentIndexChanged)(int) = &QComboBox::currentIndexChanged;
-    void (QSpinBox::*qSpinBoxValueChanged)(int) = &QSpinBox::valueChanged;
 }
 
-// Constructor
 OptionsDialog::OptionsDialog(IGUIApplication *app, QWidget *parent)
     : GUIApplicationComponent(app, parent)
     , m_ui {new Ui::OptionsDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
-    , m_storeHSplitterSize {SETTINGS_KEY(u"HorizontalSplitterSizes"_s)}
-    , m_storeLastViewedPage {SETTINGS_KEY(u"LastViewedPage"_s)}
+    , m_storeCurrentPage {SETTINGS_KEY(u"CurrentPage"_s)}
 {
     m_ui->setupUi(this);
-    Utils::Gui::nameNestedGroupBoxes(this);
-    m_applyButton = m_ui->buttonBox->button(QDialogButtonBox::Apply);
 
-#ifdef Q_OS_UNIX
-    setWindowTitle(tr("Preferences"));
-#endif
+    m_advancedSettings = new AdvancedSettings(app, this);
+    static_cast<QVBoxLayout *>(m_ui->tabAdvancedPage->widget()->layout())->insertWidget(0, m_advancedSettings);
 
-    m_ui->hsplitter->setCollapsible(0, false);
-    m_ui->hsplitter->setCollapsible(1, false);
-
-    // Main icons
-    m_ui->tabSelection->item(TAB_UI)->setIcon(UIThemeManager::instance()->getIcon(u"preferences-desktop"_s));
-    m_ui->tabSelection->item(TAB_BITTORRENT)->setIcon(UIThemeManager::instance()->getIcon(u"preferences-bittorrent"_s, u"preferences-system-network"_s));
-    m_ui->tabSelection->item(TAB_CONNECTION)->setIcon(UIThemeManager::instance()->getIcon(u"network-connect"_s, u"network-wired"_s));
-    m_ui->tabSelection->item(TAB_DOWNLOADS)->setIcon(UIThemeManager::instance()->getIcon(u"download"_s, u"folder-download"_s));
-    m_ui->tabSelection->item(TAB_SPEED)->setIcon(UIThemeManager::instance()->getIcon(u"speedometer"_s, u"chronometer"_s));
-    m_ui->tabSelection->item(TAB_RSS)->setIcon(UIThemeManager::instance()->getIcon(u"application-rss"_s, u"application-rss+xml"_s));
-    m_ui->tabSelection->item(TAB_SEARCH)->setIcon(UIThemeManager::instance()->getIcon(u"edit-find"_s));
-#ifdef DISABLE_WEBUI
-    m_ui->tabSelection->item(TAB_WEBUI)->setHidden(true);
-#else
-    m_ui->tabSelection->item(TAB_WEBUI)->setIcon(UIThemeManager::instance()->getIcon(u"preferences-webui"_s, u"network-server"_s));
-#endif
-    m_ui->tabSelection->item(TAB_ADVANCED)->setIcon(UIThemeManager::instance()->getIcon(u"preferences-advanced"_s, u"preferences-other"_s));
-
-    // set uniform size for all icons
-    int maxHeight = -1;
-    for (int i = 0; i < m_ui->tabSelection->count(); ++i)
-        maxHeight = std::max(maxHeight, m_ui->tabSelection->visualItemRect(m_ui->tabSelection->item(i)).size().height());
-    for (int i = 0; i < m_ui->tabSelection->count(); ++i)
-    {
-        const QSize size(std::numeric_limits<int>::max(), static_cast<int>(maxHeight * 1.2));
-        m_ui->tabSelection->item(i)->setSizeHint(size);
-    }
-
-    connect(m_ui->tabSelection, &QListWidget::currentItemChanged, this, &ThisType::changePage);
+    createNavigation();
 
     // Load options
     loadBehaviorTabOptions();
     loadDownloadsTabOptions();
+    loadNotificationsTabOptions();
     loadConnectionTabOptions();
     loadSpeedTabOptions();
     loadBittorrentTabOptions();
@@ -214,45 +282,136 @@ OptionsDialog::OptionsDialog(IGUIApplication *app, QWidget *parent)
     loadWebUITabOptions();
 #endif
 
-    // Load Advanced settings
-    m_advancedSettings = new AdvancedSettings(app, m_ui->tabAdvancedPage);
-    m_ui->advPageLayout->addWidget(m_advancedSettings);
-    connect(m_advancedSettings, &AdvancedSettings::settingsChanged, this, &ThisType::enableApplyButton);
-
-    // setup apply button
-    m_applyButton->setEnabled(false);
-    connect(m_applyButton, &QPushButton::clicked, this, [this]
+    for (FileSystemPathEdit *pathEdit : asConst(findChildren<FileSystemPathEdit *>()))
     {
-        if (applySettings())
-            m_applyButton->setEnabled(false);
+        if (auto *errorLabel = findChild<FieldError *>(pathEdit->objectName() + u"Error"))
+            pathEdit->setErrorLabel(errorLabel);
+    }
+
+    m_saveTimer.setSingleShot(true);
+    connect(&m_saveTimer, &QTimer::timeout, this, &ThisType::saveChanges);
+    watchInputs();
+    updateDependencies();
+    validateInputs();
+
+    m_applyBars =
+    {
+        {GROUP_LISTENING_PORT, m_ui->applyListeningPort},
+        {GROUP_PROXY, m_ui->applyProxy},
+        {GROUP_WEBUI_SERVER, m_ui->applyWebUIServer},
+        {GROUP_WEBUI_AUTHENTICATION, m_ui->applyWebUIAuth}
+    };
+    for (const auto &[group, applyBar] : asConst(m_applyBars).asKeyValueRange())
+    {
+        connect(applyBar, &ApplyBar::applied, this, [this, group] { applyGroup(group); });
+        connect(applyBar, &ApplyBar::canceled, this, [this, group] { restoreGroup(group); });
+    }
+
+    const auto *closeShortcut = new QShortcut(Qt::Key_Escape, this, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
+    connect(closeShortcut, &QShortcut::activated, this, &ThisType::closeRequested);
+    const auto *searchShortcut = new QShortcut(QKeySequence::Find, this);
+    connect(searchShortcut, &QShortcut::activated, this, [this]
+    {
+        emit searchFieldRequested();
+        m_searchEdit->setFocus();
+        m_searchEdit->selectAll();
     });
 
-    // disable mouse wheel event on widgets to avoid misselection
-    auto *wheelEventEater = new WheelEventEater(this);
-    for (QComboBox *widget : asConst(findChildren<QComboBox *>()))
-        widget->installEventFilter(wheelEventEater);
-    for (QSpinBox *widget : asConst(findChildren<QSpinBox *>()))
-        widget->installEventFilter(wheelEventEater);
-
-    m_ui->tabSelection->setCurrentRow(m_storeLastViewedPage);
-
-    if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+    setCurrentPage(m_storeCurrentPage.get(TAB_UI));
 }
 
 OptionsDialog::~OptionsDialog()
 {
-    // save dialog states
-    m_storeDialogSize = size();
+    // The user can leave the page before the last change was saved
+    if (m_saveTimer.isActive())
+        saveChanges();
 
-    QStringList hSplitterSizes;
-    for (const int size : asConst(m_ui->hsplitter->sizes()))
-        hSplitterSizes.append(QString::number(size));
-    m_storeHSplitterSize = hSplitterSizes;
-
-    m_storeLastViewedPage = m_ui->tabSelection->currentRow();
-
+    delete m_navigation;
+    delete m_pageCombo;
     delete m_ui;
+}
+
+void OptionsDialog::createNavigation()
+{
+    const QList<std::pair<QString, QString>> pages =
+    {
+        {tr("Behavior"), u"sliders"_s},
+        {tr("Downloads"), u"download"_s},
+        {tr("Notifications"), u"bell"_s},
+        {tr("Connection"), u"globe"_s},
+        {tr("Speed"), u"gauge"_s},
+        {tr("BitTorrent"), u"peers"_s},
+        {tr("Search"), u"search"_s},
+        {tr("RSS"), u"rss"_s},
+        {tr("WebUI"), u"server"_s},
+        {tr("Advanced"), u"settings"_s}
+    };
+
+    m_navigation = new QWidget;
+    m_navigation->hide();
+    auto *backButton = new SidebarButton(u"chevron-left"_s, tr("Back to transfers"), m_navigation);
+    connect(backButton, &QAbstractButton::clicked, this, &ThisType::closeRequested);
+
+    m_searchEdit = new LineEdit(m_navigation);
+    m_searchEdit->setProperty("search", true);
+    m_searchEdit->setPlaceholderText(tr("Search options"));
+    m_searchEdit->setAccessibleName(tr("Search options"));
+    m_searchEdit->setFixedHeight(Design::Size::CONTROL);
+    connect(m_searchEdit, &QLineEdit::textChanged, this, &ThisType::filterSettings);
+
+    m_pageList = new QListWidget(m_navigation);
+    m_pageList->setFrameShape(QFrame::NoFrame);
+    m_pageList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_pageList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_pageList->setMouseTracking(true);
+    m_pageList->setAccessibleName(tr("Options"));
+    m_pageList->setItemDelegate(new SidebarItemDelegate(m_pageList));
+    m_pageList->viewport()->setAutoFillBackground(false);
+
+    m_pageCombo = new QComboBox;
+    m_pageCombo->hide();
+    m_pageCombo->setAccessibleName(tr("Options"));
+
+    for (int page = 0; page < PAGE_COUNT; ++page)
+    {
+        const auto &[title, iconName] = pages[page];
+        auto *item = new QListWidgetItem(Design::icon(iconName), title, m_pageList);
+        item->setData(SidebarItemDelegate::CountRole, 0);
+        settingsPage(page)->setTitle(title);
+#ifdef DISABLE_WEBUI
+        if (page == TAB_WEBUI)
+        {
+            item->setHidden(true);
+            continue;
+        }
+#endif
+        m_pageCombo->addItem(title, page);
+    }
+
+    m_noResultsState = new EmptyState(u"search"_s);
+    connect(m_noResultsState->addButton({}, tr("Clear filter")), &QPushButton::clicked, m_searchEdit, [this]
+    {
+        m_searchEdit->clear();
+        m_searchEdit->setFocus();
+    });
+    m_ui->tabOption->addWidget(m_noResultsState);
+
+    auto *layout = new QVBoxLayout(m_navigation);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    layout->addWidget(backButton);
+    layout->addWidget(m_searchEdit);
+    layout->addWidget(m_pageList, 1);
+
+    connect(m_pageList, &QListWidget::currentRowChanged, this, [this](const int row)
+    {
+        if (row >= 0)
+            setCurrentPage(row);
+    });
+    connect(m_pageCombo, &QComboBox::activated, this, [this](const int index)
+    {
+        setCurrentPage(m_pageCombo->itemData(index).toInt());
+    });
 }
 
 void OptionsDialog::loadBehaviorTabOptions()
@@ -274,7 +433,7 @@ void OptionsDialog::loadBehaviorTabOptions()
 #if (defined(Q_OS_UNIX) && !defined(Q_OS_MACOS))
     m_ui->checkUseSystemIcon->setChecked(pref->useSystemIcons());
 #else
-    m_ui->checkUseSystemIcon->setVisible(false);
+    m_ui->rowUseSystemIcon->setAvailable(false);
 #endif
 
     m_ui->confirmDeletion->setChecked(pref->confirmTorrentDeletion());
@@ -316,7 +475,7 @@ void OptionsDialog::loadBehaviorTabOptions()
 #ifdef Q_OS_WIN
     m_ui->checkStartup->setChecked(pref->WinStartup());
 #else
-    m_ui->checkStartup->setVisible(false);
+    m_ui->rowStartup->setAvailable(false);
 #endif
 
     m_ui->checkShowSplash->setChecked(!pref->isSplashScreenDisabled());
@@ -332,15 +491,14 @@ void OptionsDialog::loadBehaviorTabOptions()
     m_ui->checkProgramAutoExitConfirm->setChecked(!pref->dontConfirmAutoExit());
 
 #ifdef Q_OS_MACOS
-    m_ui->checkShowSystray->setVisible(false);
+    for (SettingRow *row : {m_ui->rowShowSystray, m_ui->rowMinimizeToSysTray, m_ui->rowCloseToSystray, m_ui->rowTrayIcon})
+        row->setAvailable(false);
 #else
     // Disable systray integration if it is not supported by the system
-    if (!QSystemTrayIcon::isSystemTrayAvailable())
-    {
-        m_ui->checkShowSystray->setChecked(false);
-        m_ui->checkShowSystray->setEnabled(false);
-        m_ui->checkShowSystray->setToolTip(tr("Disabled due to failed to detect system tray presence"));
-    }
+    const bool isTrayAvailable = QSystemTrayIcon::isSystemTrayAvailable();
+    m_ui->checkShowSystray->setEnabled(isTrayAvailable);
+    m_ui->labelSystrayUnavailable->setText(tr("Disabled due to failed to detect system tray presence"));
+    m_ui->labelSystrayUnavailable->setVisible(!isTrayAvailable);
     m_ui->checkShowSystray->setChecked(pref->systemTrayEnabled());
     m_ui->checkMinimizeToSysTray->setChecked(pref->minimizeToTray());
     m_ui->checkCloseToSystray->setChecked(pref->closeToTray());
@@ -358,15 +516,15 @@ void OptionsDialog::loadBehaviorTabOptions()
     m_ui->checkAssociateTorrents->setEnabled(!m_ui->checkAssociateTorrents->isChecked());
     m_ui->checkAssociateMagnetLinks->setChecked(MacUtils::isMagnetLinkAssocSet());
     m_ui->checkAssociateMagnetLinks->setEnabled(!m_ui->checkAssociateMagnetLinks->isChecked());
-    m_ui->defaultProgramPanel->hide();
+    m_ui->rowDefaultApps->setAvailable(false);
 #else
-    m_ui->groupFileAssociation->setVisible(false);
+    m_ui->sectionFileAssociation->setAvailable(false);
 #endif
 
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     m_ui->checkProgramUpdates->setChecked(pref->isUpdateCheckEnabled());
 #else
-    m_ui->checkProgramUpdates->setVisible(false);
+    m_ui->rowProgramUpdates->setAvailable(false);
 #endif
 
     m_ui->checkPreventFromSuspendWhenDownloading->setChecked(pref->preventFromSuspendWhenDownloading());
@@ -386,25 +544,14 @@ void OptionsDialog::loadBehaviorTabOptions()
     m_ui->spinFileLogSize->setValue(app()->fileLoggerMaxSize() / 1024);
     m_ui->spinFileLogAge->setValue(app()->fileLoggerAge());
     m_ui->comboFileLogAgeType->setCurrentIndex(app()->fileLoggerAgeType());
-    // Groupbox's check state  must be initialized after some of its children if they are manually enabled/disabled
     m_ui->checkFileLog->setChecked(app()->isFileLoggerEnabled());
 
     m_ui->checkBoxFreeDiskSpaceStatusBar->setChecked(pref->isStatusbarFreeDiskSpaceDisplayed());
     m_ui->checkBoxExternalIPStatusBar->setChecked(pref->isStatusbarExternalIPDisplayed());
     m_ui->checkBoxPerformanceWarning->setChecked(session->isPerformanceWarningEnabled());
 
-    connect(m_ui->comboLanguage, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboStyle, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboColorScheme, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-
-#if (defined(Q_OS_UNIX) && !defined(Q_OS_MACOS))
-    connect(m_ui->checkUseSystemIcon, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-#endif
-    connect(m_ui->checkUseCustomTheme, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->customThemeFilePath, &FileSystemPathEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
-
     m_ui->buttonCustomizeUITheme->setEnabled(!m_ui->checkUseCustomTheme->isChecked());
-    connect(m_ui->checkUseCustomTheme, &QGroupBox::toggled, this, [this]
+    connect(m_ui->checkUseCustomTheme, &QAbstractButton::toggled, this, [this]
     {
         m_ui->buttonCustomizeUITheme->setEnabled(!m_ui->checkUseCustomTheme->isChecked());
     });
@@ -415,68 +562,37 @@ void OptionsDialog::loadBehaviorTabOptions()
         dialog->open();
     });
 
-    connect(m_ui->confirmDeletion, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkAltRowColors, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkUseTorrentStatesColors, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
     connect(m_ui->checkUseTorrentStatesColors, &QAbstractButton::toggled, m_ui->checkProgressBarFollowsTextColor, &QWidget::setEnabled);
-    connect(m_ui->checkProgressBarFollowsTextColor, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
     connect(m_ui->checkHideZero, &QAbstractButton::toggled, m_ui->comboHideZero, &QWidget::setEnabled);
-    connect(m_ui->checkHideZero, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboHideZero, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->actionTorrentDlOnDblClBox, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->actionTorrentFnOnDblClBox, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkBoxHideZeroStatusFilters, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkBoxUseSeparateTrackerStatusFilter, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkTorrentContentDrag, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
 
 #ifdef Q_OS_WIN
-    connect(m_ui->checkStartup, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-#endif
-    connect(m_ui->checkShowSplash, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkProgramExitConfirm, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkProgramAutoExitConfirm, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkShowSystray, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkMinimizeToSysTray, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkCloseToSystray, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboTrayIcon, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->windowStateComboBox, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkPreventFromSuspendWhenDownloading, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkPreventFromSuspendWhenSeeding, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-#if defined(Q_OS_MACOS)
-    connect(m_ui->checkAssociateTorrents, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkAssociateMagnetLinks, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
+    m_ui->rowAssociateTorrents->setAvailable(false);
+    m_ui->rowAssociateMagnetLinks->setAvailable(false);
 #endif
 
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
-    connect(m_ui->checkProgramUpdates, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
+#ifdef Q_OS_MACOS
+    m_ui->checkShowSpeedInDock->setChecked(pref->isSpeedInDockEnabled());
+    m_ui->checkShowMenuBarIcon->setChecked(pref->isMacOSMenuBarIconEnabled());
+#else
+    m_ui->sectionMacOS->setAvailable(false);
 #endif
 
-#ifdef Q_OS_WIN
-    m_ui->assocPanel->hide();
-#endif
+    // Both rows lost the title of their old group
+    for (QLabel *label : {m_ui->labelDoubleClickDownloading, m_ui->labelDoubleClickCompleted})
+        label->setText(tr("Action on double-click") + u": " + label->text());
+
+    addDependency(m_ui->checkUseCustomTheme, {m_ui->rowCustomTheme});
+    addDependency(m_ui->checkShowSystray, {m_ui->rowMinimizeToSysTray, m_ui->rowCloseToSystray, m_ui->rowTrayIcon});
+    addDependency(m_ui->checkFileLog, {m_ui->rowFileLogPath, m_ui->rowFileLogBackup, m_ui->rowFileLogDelete});
 
 #if (defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)) && !defined(QBT_USES_DBUS)
     m_ui->checkPreventFromSuspendWhenDownloading->setDisabled(true);
     m_ui->checkPreventFromSuspendWhenSeeding->setDisabled(true);
 #endif
 
-    connect(m_ui->checkFileLog, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textFileLogPath, &FileSystemPathEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
     connect(m_ui->checkFileLogBackup, &QAbstractButton::toggled, m_ui->spinFileLogSize, &QWidget::setEnabled);
-    connect(m_ui->checkFileLogBackup, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
     connect(m_ui->checkFileLogDelete, &QAbstractButton::toggled, m_ui->comboFileLogAgeType, &QWidget::setEnabled);
     connect(m_ui->checkFileLogDelete, &QAbstractButton::toggled, m_ui->spinFileLogAge, &QWidget::setEnabled);
-    connect(m_ui->checkFileLogDelete, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinFileLogSize, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinFileLogAge, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboFileLogAgeType, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkBoxFreeDiskSpaceStatusBar, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkBoxExternalIPStatusBar, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkBoxPerformanceWarning, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
 }
 
 void OptionsDialog::saveBehaviorTabOptions() const
@@ -499,7 +615,7 @@ void OptionsDialog::saveBehaviorTabOptions() const
     pref->useSystemIcons(m_ui->checkUseSystemIcon->isChecked());
 #endif
     pref->setUseCustomUITheme(m_ui->checkUseCustomTheme->isChecked());
-    pref->setCustomUIThemePath(m_ui->customThemeFilePath->selectedPath());
+    pref->setCustomUIThemePath(Path(validValue(m_ui->customThemeFilePath).toString()));
 
     pref->setConfirmTorrentDeletion(m_ui->confirmDeletion->isChecked());
     pref->setAlternatingRowColors(m_ui->checkAltRowColors->isChecked());
@@ -532,6 +648,9 @@ void OptionsDialog::saveBehaviorTabOptions() const
 #endif
 
 #ifdef Q_OS_MACOS
+    pref->setSpeedInDockEnabled(m_ui->checkShowSpeedInDock->isChecked());
+    pref->setMacOSMenuBarIconEnabled(m_ui->checkShowMenuBarIcon->isChecked());
+
     if (m_ui->checkAssociateTorrents->isChecked())
     {
         MacUtils::setTorrentFileAssoc();
@@ -553,7 +672,7 @@ void OptionsDialog::saveBehaviorTabOptions() const
     pref->setPreventFromSuspendWhenDownloading(m_ui->checkPreventFromSuspendWhenDownloading->isChecked());
     pref->setPreventFromSuspendWhenSeeding(m_ui->checkPreventFromSuspendWhenSeeding->isChecked());
 
-    app()->setFileLoggerPath(m_ui->textFileLogPath->selectedPath());
+    app()->setFileLoggerPath(Path(validValue(m_ui->textFileLogPath).toString()));
     app()->setFileLoggerBackup(m_ui->checkFileLogBackup->isChecked());
     app()->setFileLoggerMaxSize(m_ui->spinFileLogSize->value() * 1024);
     app()->setFileLoggerAge(m_ui->spinFileLogAge->value());
@@ -590,13 +709,14 @@ void OptionsDialog::loadDownloadsTabOptions()
     m_ui->stopConditionComboBox->setItemData(1, QVariant::fromValue(BitTorrent::Torrent::StopCondition::MetadataReceived));
     m_ui->stopConditionComboBox->setItemData(2, QVariant::fromValue(BitTorrent::Torrent::StopCondition::FilesChecked));
     m_ui->stopConditionComboBox->setCurrentIndex(m_ui->stopConditionComboBox->findData(QVariant::fromValue(session->torrentStopCondition())));
-    m_ui->stopConditionLabel->setEnabled(!m_ui->checkAddStopped->isChecked());
     m_ui->stopConditionComboBox->setEnabled(!m_ui->checkAddStopped->isChecked());
+    updateStopConditionInfo();
+    connect(m_ui->stopConditionComboBox, qComboBoxCurrentIndexChanged, this, &ThisType::updateStopConditionInfo);
 
     m_ui->checkMergeTrackers->setChecked(session->isMergeTrackersEnabled());
     m_ui->checkConfirmMergeTrackers->setEnabled(m_ui->checkAdditionDialog->isChecked());
     m_ui->checkConfirmMergeTrackers->setChecked(m_ui->checkConfirmMergeTrackers->isEnabled() ? pref->confirmMergeTrackers() : false);
-    connect(m_ui->checkAdditionDialog, &QGroupBox::toggled, this, [this, pref]
+    connect(m_ui->checkAdditionDialog, &QAbstractButton::toggled, this, [this, pref]
     {
         m_ui->checkConfirmMergeTrackers->setEnabled(m_ui->checkAdditionDialog->isChecked());
         m_ui->checkConfirmMergeTrackers->setChecked(m_ui->checkConfirmMergeTrackers->isEnabled() ? pref->confirmMergeTrackers() : false);
@@ -619,9 +739,6 @@ void OptionsDialog::loadDownloadsTabOptions()
     const TorrentFileGuard::AutoDeleteMode autoDeleteMode = TorrentFileGuard::autoDeleteMode();
     m_ui->deleteTorrentBox->setChecked(autoDeleteMode != TorrentFileGuard::Never);
     m_ui->deleteCancelledTorrentBox->setChecked(autoDeleteMode == TorrentFileGuard::Always);
-    m_ui->deleteTorrentWarningIcon->setPixmap(QApplication::style()->standardIcon(QStyle::SP_MessageBoxCritical).pixmap(16, 16));
-    m_ui->deleteTorrentWarningIcon->hide();
-    m_ui->deleteTorrentWarningLabel->hide();
     m_ui->deleteTorrentWarningLabel->setToolTip(u"<html><body><p>" +
         tr("By enabling these options, you can <strong>irrevocably lose</strong> your .torrent files!") +
         u"</p><p>" +
@@ -657,16 +774,130 @@ void OptionsDialog::loadDownloadsTabOptions()
     m_ui->textDownloadPath->setMode(FileSystemPathEdit::Mode::DirectorySave);
     m_ui->textDownloadPath->setSelectedPath(session->downloadPath());
 
-    auto *watchedFoldersModel = new WatchedFoldersModel(TorrentFilesWatcher::instance(), this);
-    connect(watchedFoldersModel, &QAbstractListModel::dataChanged, this, &ThisType::enableApplyButton);
-    m_ui->scanFoldersView->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    m_ui->scanFoldersView->setModel(watchedFoldersModel);
-    connect(m_ui->scanFoldersView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &ThisType::handleWatchedFolderViewSelectionChanged);
-    connect(m_ui->scanFoldersView, &QTreeView::doubleClicked, this, &ThisType::editWatchedFolderOptions);
+    m_watchedFoldersModel = new WatchedFoldersModel(TorrentFilesWatcher::instance(), this);
+    updateWatchedFolderRows();
+    connect(m_watchedFoldersModel, &QAbstractItemModel::rowsInserted, this, &ThisType::updateWatchedFolderRows, Qt::QueuedConnection);
+    connect(m_watchedFoldersModel, &QAbstractItemModel::rowsRemoved, this, &ThisType::updateWatchedFolderRows, Qt::QueuedConnection);
 
     m_ui->groupExcludedFileNames->setChecked(session->isExcludedFileNamesEnabled());
     m_ui->textExcludedFileNames->setPlainText(session->excludedFileNames().join(u'\n'));
     m_ui->checkExcludeFilesWithoutExtension->setChecked(session->isExcludeFilesWithoutExtensionEnabled());
+
+    m_ui->groupBoxRunOnAdded->setChecked(pref->isAutoRunOnTorrentAddedEnabled());
+    m_ui->groupBoxRunOnFinished->setChecked(pref->isAutoRunOnTorrentFinishedEnabled());
+    m_ui->lineEditRunOnAdded->setText(pref->getAutoRunOnTorrentAddedProgram());
+    m_ui->lineEditRunOnFinished->setText(pref->getAutoRunOnTorrentFinishedProgram());
+#if defined(Q_OS_WIN)
+    m_ui->autoRunConsole->setChecked(pref->isAutoRunConsoleEnabled());
+#else
+    m_ui->rowAutoRunConsole->setAvailable(false);
+#endif
+    const auto autoRunStr = u"%1\n    %2\n    %3\n    %4\n    %5\n    %6\n    %7\n    %8\n    %9\n    %10\n    %11\n    %12\n    %13\n    %14\n%15"_s
+        .arg(tr("Supported parameters (case sensitive):")
+            , tr("%N: Torrent name")
+            , tr("%L: Category")
+            , tr("%G: Tags (separated by comma)")
+            , tr("%F: Content path (same as root path for multifile torrent)")
+            , tr("%R: Root path (first torrent subdirectory path)")
+            , tr("%D: Save path")
+            , tr("%C: Number of files")
+            , tr("%Z: Torrent size (bytes)"))
+        .arg(tr("%T: Current tracker")
+            , tr("%I: Info hash v1 (or '-' if unavailable)")
+            , tr("%J: Info hash v2 (or '-' if unavailable)")
+            , tr("%K: Torrent ID (either sha-1 info hash for v1 torrent or truncated sha-256 info hash for v2/hybrid torrent)")
+            , tr("%M: Comment")
+            , tr("Tip: Encapsulate parameter with quotation marks to avoid text being cut off at whitespace (e.g., \"%N\")"));
+    const QString parameters = u"%1 %N, %L, %G, %F, %R, %D, %C, %Z, %T, %I, %J, %K, %M"_s.replace(u"%1"_s, tr("Supported parameters (case sensitive):"));
+    for (QLabel *label : {m_ui->labelAutoRunParamAdded, m_ui->labelAutoRunParamFinished})
+    {
+        label->setText(parameters);
+        label->setToolTip(autoRunStr);
+    }
+    m_ui->lineEditRunOnAdded->setToolTip(autoRunStr);
+    m_ui->lineEditRunOnFinished->setToolTip(autoRunStr);
+
+    connect(m_ui->checkAddStopped, &QAbstractButton::toggled, this, [this](const bool checked)
+    {
+        m_ui->stopConditionComboBox->setEnabled(!checked);
+    });
+
+    connect(m_ui->backupDirCheckBox, &QAbstractButton::toggled, m_ui->backupDirPathEdit, &QWidget::setEnabled);
+    connect(m_ui->finishedBackupDirCheckBox, &QAbstractButton::toggled, m_ui->finishedBackupDirPathEdit, &QWidget::setEnabled);
+
+    connect(m_ui->checkUseDownloadPath, &QAbstractButton::toggled, m_ui->textDownloadPath, &QWidget::setEnabled);
+
+    addDependency(m_ui->checkAdditionDialog, {m_ui->rowAdditionDialogFront});
+    addDependency(m_ui->deleteTorrentBox, {m_ui->rowDeleteCancelledTorrent});
+    addDependency(m_ui->groupExcludedFileNames, {m_ui->rowExcludedFileNames, m_ui->rowExcludeFilesWithoutExtension});
+    addDependency(m_ui->groupBoxRunOnAdded, {m_ui->rowRunOnAdded});
+    addDependency(m_ui->groupBoxRunOnFinished, {m_ui->rowRunOnFinished});
+}
+
+void OptionsDialog::saveDownloadsTabOptions() const
+{
+    auto *pref = Preferences::instance();
+    auto *session = BitTorrent::Session::instance();
+
+    pref->setAddNewTorrentDialogEnabled(useAdditionDialog());
+    pref->setAddNewTorrentDialogTopLevel(m_ui->checkAdditionDialogFront->isChecked());
+
+    session->setTorrentContentLayout(static_cast<BitTorrent::TorrentContentLayout>(m_ui->contentLayoutComboBox->currentIndex()));
+
+    session->setAddTorrentToQueueTop(m_ui->checkAddToQueueTop->isChecked());
+    session->setAddTorrentStopped(addTorrentsStopped());
+    session->setTorrentStopCondition(m_ui->stopConditionComboBox->currentData().value<BitTorrent::Torrent::StopCondition>());
+
+    session->setTorrentFileBackupEnabled(m_ui->backupDirCheckBox->isChecked());
+    session->setTorrentBackupDirectory(Path(validValue(m_ui->backupDirPathEdit).toString()));
+    session->setFinishedTorrentBackupDirectoryEnabled(m_ui->finishedBackupDirCheckBox->isChecked());
+    session->setFinishedTorrentBackupDirectory(Path(validValue(m_ui->finishedBackupDirPathEdit).toString()));
+    session->setRemoveTorrentFileBackup(m_ui->removeBackupTorrentFileCheckBox->isChecked());
+
+    TorrentFileGuard::setAutoDeleteMode(!m_ui->deleteTorrentBox->isChecked() ? TorrentFileGuard::Never
+            : !m_ui->deleteCancelledTorrentBox->isChecked() ? TorrentFileGuard::IfAdded
+            : TorrentFileGuard::Always);
+
+    session->setMergeTrackersEnabled(m_ui->checkMergeTrackers->isChecked());
+    if (m_ui->checkConfirmMergeTrackers->isEnabled())
+        pref->setConfirmMergeTrackers(m_ui->checkConfirmMergeTrackers->isChecked());
+
+    session->setPreallocationEnabled(preAllocateAllFiles());
+    session->setAppendExtensionEnabled(m_ui->checkAppendqB->isChecked());
+    session->setUnwantedFolderEnabled(m_ui->checkUnwantedFolder->isChecked());
+    pref->setRecursiveDownloadEnabled(m_ui->checkRecursiveDownload->isChecked());
+
+    session->setAutoTMMDisabledByDefault(m_ui->comboSavingMode->currentIndex() == 0);
+    session->setDisableAutoTMMWhenCategoryChanged(m_ui->comboTorrentCategoryChanged->currentIndex() == 1);
+    session->setDisableAutoTMMWhenCategorySavePathChanged(m_ui->comboCategoryChanged->currentIndex() == 1);
+    session->setDisableAutoTMMWhenDefaultSavePathChanged(m_ui->comboCategoryDefaultPathChanged->currentIndex() == 1);
+
+    session->setUseCategoryPathsInManualMode(m_ui->checkUseCategoryPaths->isChecked());
+
+    session->setSavePath(Path(validValue(m_ui->textSavePath).toString()));
+    session->setDownloadPathEnabled(m_ui->checkUseDownloadPath->isChecked());
+    session->setDownloadPath(Path(validValue(m_ui->textDownloadPath).toString()));
+
+    session->setExcludedFileNamesEnabled(m_ui->groupExcludedFileNames->isChecked());
+    session->setExcludedFileNames(m_ui->textExcludedFileNames->toPlainText().split(u'\n', Qt::SkipEmptyParts));
+    session->setExcludeFilesWithoutExtensionEnabled(m_ui->checkExcludeFilesWithoutExtension->isChecked());
+
+    pref->setAutoRunOnTorrentAddedEnabled(m_ui->groupBoxRunOnAdded->isChecked());
+    pref->setAutoRunOnTorrentAddedProgram(m_ui->lineEditRunOnAdded->text().trimmed());
+    pref->setAutoRunOnTorrentFinishedEnabled(m_ui->groupBoxRunOnFinished->isChecked());
+    pref->setAutoRunOnTorrentFinishedProgram(m_ui->lineEditRunOnFinished->text().trimmed());
+#if defined(Q_OS_WIN)
+    pref->setAutoRunConsoleEnabled(m_ui->autoRunConsole->isChecked());
+#endif
+}
+
+void OptionsDialog::loadNotificationsTabOptions()
+{
+    const auto *pref = Preferences::instance();
+
+    // The settings of the desktop notifications are part of the advanced settings
+    auto *pageLayout = static_cast<QVBoxLayout *>(m_ui->tabNotificationsPage->widget()->layout());
+    pageLayout->insertWidget(pageLayout->indexOf(m_ui->sectionMail), m_advancedSettings->notificationsSection());
 
     m_ui->groupMailNotification->setChecked(pref->isMailNotificationEnabled());
     m_ui->senderEmailTxt->setText(pref->getMailNotificationSender());
@@ -716,159 +947,30 @@ void OptionsDialog::loadDownloadsTabOptions()
     m_ui->groupMailNotifAuth->setChecked(pref->getMailNotificationSMTPAuth());
     m_ui->mailNotifUsername->setText(pref->getMailNotificationSMTPUsername());
 
-    m_ui->groupBoxRunOnAdded->setChecked(pref->isAutoRunOnTorrentAddedEnabled());
-    m_ui->groupBoxRunOnFinished->setChecked(pref->isAutoRunOnTorrentFinishedEnabled());
-    m_ui->lineEditRunOnAdded->setText(pref->getAutoRunOnTorrentAddedProgram());
-    m_ui->lineEditRunOnFinished->setText(pref->getAutoRunOnTorrentFinishedProgram());
-#if defined(Q_OS_WIN)
-    m_ui->autoRunConsole->setChecked(pref->isAutoRunConsoleEnabled());
-#else
-    m_ui->autoRunConsole->hide();
-#endif
-    const auto autoRunStr = u"%1\n    %2\n    %3\n    %4\n    %5\n    %6\n    %7\n    %8\n    %9\n    %10\n    %11\n    %12\n    %13\n    %14\n%15"_s
-        .arg(tr("Supported parameters (case sensitive):")
-            , tr("%N: Torrent name")
-            , tr("%L: Category")
-            , tr("%G: Tags (separated by comma)")
-            , tr("%F: Content path (same as root path for multifile torrent)")
-            , tr("%R: Root path (first torrent subdirectory path)")
-            , tr("%D: Save path")
-            , tr("%C: Number of files")
-            , tr("%Z: Torrent size (bytes)"))
-        .arg(tr("%T: Current tracker")
-            , tr("%I: Info hash v1 (or '-' if unavailable)")
-            , tr("%J: Info hash v2 (or '-' if unavailable)")
-            , tr("%K: Torrent ID (either sha-1 info hash for v1 torrent or truncated sha-256 info hash for v2/hybrid torrent)")
-            , tr("%M: Comment")
-            , tr("Tip: Encapsulate parameter with quotation marks to avoid text being cut off at whitespace (e.g., \"%N\")"));
-    m_ui->labelAutoRunParam->setText(autoRunStr);
+    m_ui->labelDestEmailInfo->setText(tr("Separate multiple emails with a semicolon."));
 
-    connect(m_ui->checkAdditionDialog, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkAdditionDialogFront, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->contentLayoutComboBox, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkAddToQueueTop, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkAddStopped, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkAddStopped, &QAbstractButton::toggled, this, [this](const bool checked)
+    m_mailErrorBanner = new Banner(Banner::Type::Error);
+    m_mailErrorBanner->hide();
+    m_ui->sectionMail->layout()->addWidget(m_mailErrorBanner);
+    connect(Logger::instance(), &Logger::newProblem, this, [this](const Log::Problem &problem)
     {
-        m_ui->stopConditionLabel->setEnabled(!checked);
-        m_ui->stopConditionComboBox->setEnabled(!checked);
+        if (problem.type == Log::ProblemType::EmailFailed)
+        {
+            m_mailErrorBanner->setText(tr("The email was not sent. %1").arg(problem.reason));
+            m_mailErrorBanner->show();
+        }
     });
-    connect(m_ui->stopConditionComboBox, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkMergeTrackers, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkConfirmMergeTrackers, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
 
-    connect(m_ui->backupDirCheckBox, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->backupDirCheckBox, &QAbstractButton::toggled, m_ui->backupDirPathEdit, &QWidget::setEnabled);
-    connect(m_ui->finishedBackupDirCheckBox, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->finishedBackupDirCheckBox, &QAbstractButton::toggled, m_ui->finishedBackupDirPathEdit, &QWidget::setEnabled);
-    connect(m_ui->backupDirPathEdit, &FileSystemPathEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->finishedBackupDirPathEdit, &FileSystemPathEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->removeBackupTorrentFileCheckBox, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->deleteTorrentBox, &QGroupBox::toggled, m_ui->deleteTorrentWarningIcon, &QWidget::setVisible);
-    connect(m_ui->deleteTorrentBox, &QGroupBox::toggled, m_ui->deleteTorrentWarningLabel, &QWidget::setVisible);
-    connect(m_ui->deleteTorrentBox, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->deleteCancelledTorrentBox, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkPreallocateAll, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkAppendqB, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkUnwantedFolder, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkRecursiveDownload, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->comboSavingMode, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboTorrentCategoryChanged, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboCategoryChanged, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboCategoryDefaultPathChanged, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkUseCategoryPaths, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->textSavePath, &FileSystemPathEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->textDownloadPath, &FileSystemPathEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkUseDownloadPath, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkUseDownloadPath, &QAbstractButton::toggled, m_ui->textDownloadPath, &QWidget::setEnabled);
-
-    connect(m_ui->addWatchedFolderButton, &QAbstractButton::clicked, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->groupExcludedFileNames, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textExcludedFileNames, &QPlainTextEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkExcludeFilesWithoutExtension, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->removeWatchedFolderButton, &QAbstractButton::clicked, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->groupMailNotification, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->senderEmailTxt, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->lineEditDestEmail, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->lineEditSMTPServer, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboSMTPEncryption, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
     connect(m_ui->comboSMTPEncryption, qComboBoxCurrentIndexChanged, this, &ThisType::changeSMTPEncryptionPortInfoLabel);
-    connect(m_ui->groupMailNotifAuth, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->mailNotifUsername, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->mailNotifPassword, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->sendTestEmail, &QPushButton::clicked, this, [this]
-    {
-        app()->sendTestEmail();
-        QMessageBox::information(this, tr("Test email"), tr("Attempted to send test email.\nCheck your inbox to confirm success.\nCheck the Execution Log for errors."));
-    });
+    connect(m_ui->sendTestEmail, &QPushButton::clicked, this, &ThisType::sendTestEmail);
 
-    connect(m_ui->groupBoxRunOnAdded, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->lineEditRunOnAdded, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->groupBoxRunOnFinished, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->lineEditRunOnFinished, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->autoRunConsole, &QCheckBox::toggled, this, &ThisType::enableApplyButton);
+    addDependency(m_ui->groupMailNotification, otherRows(m_ui->cardMail, m_ui->groupMailNotification));
+    addDependency(m_ui->groupMailNotifAuth, {rowOf(m_ui->mailNotifUsername), rowOf(m_ui->mailNotifPassword)});
 }
 
-void OptionsDialog::saveDownloadsTabOptions() const
+void OptionsDialog::saveNotificationsTabOptions() const
 {
     auto *pref = Preferences::instance();
-    auto *session = BitTorrent::Session::instance();
-
-    pref->setAddNewTorrentDialogEnabled(useAdditionDialog());
-    pref->setAddNewTorrentDialogTopLevel(m_ui->checkAdditionDialogFront->isChecked());
-
-    session->setTorrentContentLayout(static_cast<BitTorrent::TorrentContentLayout>(m_ui->contentLayoutComboBox->currentIndex()));
-
-    session->setAddTorrentToQueueTop(m_ui->checkAddToQueueTop->isChecked());
-    session->setAddTorrentStopped(addTorrentsStopped());
-    session->setTorrentStopCondition(m_ui->stopConditionComboBox->currentData().value<BitTorrent::Torrent::StopCondition>());
-
-    session->setTorrentFileBackupEnabled(m_ui->backupDirCheckBox->isChecked());
-    session->setTorrentBackupDirectory(m_ui->backupDirPathEdit->selectedPath());
-    session->setFinishedTorrentBackupDirectoryEnabled(m_ui->finishedBackupDirCheckBox->isChecked());
-    session->setFinishedTorrentBackupDirectory(m_ui->finishedBackupDirPathEdit->selectedPath());
-    session->setRemoveTorrentFileBackup(m_ui->removeBackupTorrentFileCheckBox->isChecked());
-
-    TorrentFileGuard::setAutoDeleteMode(!m_ui->deleteTorrentBox->isChecked() ? TorrentFileGuard::Never
-            : !m_ui->deleteCancelledTorrentBox->isChecked() ? TorrentFileGuard::IfAdded
-            : TorrentFileGuard::Always);
-
-    session->setMergeTrackersEnabled(m_ui->checkMergeTrackers->isChecked());
-    if (m_ui->checkConfirmMergeTrackers->isEnabled())
-        pref->setConfirmMergeTrackers(m_ui->checkConfirmMergeTrackers->isChecked());
-
-    session->setPreallocationEnabled(preAllocateAllFiles());
-    session->setAppendExtensionEnabled(m_ui->checkAppendqB->isChecked());
-    session->setUnwantedFolderEnabled(m_ui->checkUnwantedFolder->isChecked());
-    pref->setRecursiveDownloadEnabled(m_ui->checkRecursiveDownload->isChecked());
-
-    session->setAutoTMMDisabledByDefault(m_ui->comboSavingMode->currentIndex() == 0);
-    session->setDisableAutoTMMWhenCategoryChanged(m_ui->comboTorrentCategoryChanged->currentIndex() == 1);
-    session->setDisableAutoTMMWhenCategorySavePathChanged(m_ui->comboCategoryChanged->currentIndex() == 1);
-    session->setDisableAutoTMMWhenDefaultSavePathChanged(m_ui->comboCategoryDefaultPathChanged->currentIndex() == 1);
-
-    session->setUseCategoryPathsInManualMode(m_ui->checkUseCategoryPaths->isChecked());
-
-    session->setSavePath(Path(m_ui->textSavePath->selectedPath()));
-    session->setDownloadPathEnabled(m_ui->checkUseDownloadPath->isChecked());
-    session->setDownloadPath(m_ui->textDownloadPath->selectedPath());
-
-    auto *watchedFoldersModel = static_cast<WatchedFoldersModel *>(m_ui->scanFoldersView->model());
-    watchedFoldersModel->apply();
-
-    session->setExcludedFileNamesEnabled(m_ui->groupExcludedFileNames->isChecked());
-    session->setExcludedFileNames(m_ui->textExcludedFileNames->toPlainText().split(u'\n', Qt::SkipEmptyParts));
-    session->setExcludeFilesWithoutExtensionEnabled(m_ui->checkExcludeFilesWithoutExtension->isChecked());
 
     pref->setMailNotificationEnabled(m_ui->groupMailNotification->isChecked());
     pref->setMailNotificationSender(m_ui->senderEmailTxt->text());
@@ -879,14 +981,24 @@ void OptionsDialog::saveDownloadsTabOptions() const
     pref->setMailNotificationSMTPUsername(m_ui->mailNotifUsername->text());
     if (const QString password = m_ui->mailNotifPassword->text(); !password.isEmpty())
         pref->setMailNotificationSMTPPassword(password);
+}
 
-    pref->setAutoRunOnTorrentAddedEnabled(m_ui->groupBoxRunOnAdded->isChecked());
-    pref->setAutoRunOnTorrentAddedProgram(m_ui->lineEditRunOnAdded->text().trimmed());
-    pref->setAutoRunOnTorrentFinishedEnabled(m_ui->groupBoxRunOnFinished->isChecked());
-    pref->setAutoRunOnTorrentFinishedProgram(m_ui->lineEditRunOnFinished->text().trimmed());
-#if defined(Q_OS_WIN)
-    pref->setAutoRunConsoleEnabled(m_ui->autoRunConsole->isChecked());
-#endif
+void OptionsDialog::sendTestEmail()
+{
+    // The email uses the saved settings
+    saveChanges();
+    m_mailErrorBanner->hide();
+
+    if (m_ui->lineEditDestEmail->text().trimmed().isEmpty())
+    {
+        m_mailErrorBanner->setText(tr("The email was not sent. %1").arg(tr("Enter an address in “To” first.")));
+        m_mailErrorBanner->show();
+        m_ui->lineEditDestEmail->setFocus();
+        return;
+    }
+
+    app()->sendTestEmail();
+    Toast::show(window(), Toast::Type::Info, tr("Attempted to send test email.\nCheck your inbox to confirm success.\nCheck the Execution Log for errors."));
 }
 
 void OptionsDialog::loadConnectionTabOptions()
@@ -897,62 +1009,18 @@ void OptionsDialog::loadConnectionTabOptions()
     m_ui->spinPort->setValue(session->port());
     m_ui->checkUPnP->setChecked(Net::PortForwarder::instance()->isEnabled());
 
-    int intValue = session->maxConnections();
-    if (intValue > 0)
+    // The smallest value means that there is no limit
+    m_ui->spinMaxConnec->setMinimum(1);
+    m_ui->spinMaxConnecPerTorrent->setMinimum(1);
+    const auto loadLimit = [](QSpinBox *spinBox, const int value)
     {
-        // enable
-        m_ui->checkMaxConnections->setChecked(true);
-        m_ui->spinMaxConnec->setEnabled(true);
-        m_ui->spinMaxConnec->setValue(intValue);
-    }
-    else
-    {
-        // disable
-        m_ui->checkMaxConnections->setChecked(false);
-        m_ui->spinMaxConnec->setEnabled(false);
-    }
-    intValue = session->maxConnectionsPerTorrent();
-    if (intValue > 0)
-    {
-        // enable
-        m_ui->checkMaxConnectionsPerTorrent->setChecked(true);
-        m_ui->spinMaxConnecPerTorrent->setEnabled(true);
-        m_ui->spinMaxConnecPerTorrent->setValue(intValue);
-    }
-    else
-    {
-        // disable
-        m_ui->checkMaxConnectionsPerTorrent->setChecked(false);
-        m_ui->spinMaxConnecPerTorrent->setEnabled(false);
-    }
-    intValue = session->maxUploads();
-    if (intValue > 0)
-    {
-        // enable
-        m_ui->checkMaxUploads->setChecked(true);
-        m_ui->spinMaxUploads->setEnabled(true);
-        m_ui->spinMaxUploads->setValue(intValue);
-    }
-    else
-    {
-        // disable
-        m_ui->checkMaxUploads->setChecked(false);
-        m_ui->spinMaxUploads->setEnabled(false);
-    }
-    intValue = session->maxUploadsPerTorrent();
-    if (intValue > 0)
-    {
-        // enable
-        m_ui->checkMaxUploadsPerTorrent->setChecked(true);
-        m_ui->spinMaxUploadsPerTorrent->setEnabled(true);
-        m_ui->spinMaxUploadsPerTorrent->setValue(intValue);
-    }
-    else
-    {
-        // disable
-        m_ui->checkMaxUploadsPerTorrent->setChecked(false);
-        m_ui->spinMaxUploadsPerTorrent->setEnabled(false);
-    }
+        spinBox->setSpecialValueText(C_INFINITY);
+        spinBox->setValue((value > 0) ? value : spinBox->minimum());
+    };
+    loadLimit(m_ui->spinMaxConnec, session->maxConnections());
+    loadLimit(m_ui->spinMaxConnecPerTorrent, session->maxConnectionsPerTorrent());
+    loadLimit(m_ui->spinMaxUploads, session->maxUploads());
+    loadLimit(m_ui->spinMaxUploadsPerTorrent, session->maxUploadsPerTorrent());
 
 #if defined(QBT_USES_LIBTORRENT2) && TORRENT_USE_I2P
     m_ui->textI2PHost->setText(session->I2PAddress());
@@ -962,10 +1030,11 @@ void OptionsDialog::loadConnectionTabOptions()
 #if LIBTORRENT_VERSION_NUM >= 20100
     m_ui->checkI2PPeX->setChecked(session->isI2PPeXEnabled());
 #else
-    m_ui->checkI2PPeX->hide();
+    m_ui->rowI2PPeX->setAvailable(false);
 #endif // LIBTORRENT_VERSION_NUM >= 20100
+    addDependency(m_ui->groupI2P, {m_ui->rowI2PHost, m_ui->rowI2PPort, m_ui->rowI2PMixed, m_ui->rowI2PPeX});
 #else
-    m_ui->groupI2P->hide();
+    m_ui->sectionI2P->setAvailable(false);
 #endif
 
     const auto *proxyConfigManager = Net::ProxyConfigurationManager::instance();
@@ -995,67 +1064,24 @@ void OptionsDialog::loadConnectionTabOptions()
     m_ui->textFilterPath->setFileNameFilter(tr("All supported filters") + u" (*.dat *.p2p *.p2b);;.dat (*.dat);;.p2p (*.p2p);;.p2b (*.p2b)");
     m_ui->textFilterPath->setSelectedPath(session->IPFilterFile());
 
-    m_ui->IpFilterRefreshBtn->setIcon(UIThemeManager::instance()->getIcon(u"view-refresh"_s));
+    m_ui->IpFilterRefreshBtn->setIcon(Design::icon(u"refresh"_s, Design::Token::TextPrimary));
     m_ui->IpFilterRefreshBtn->setEnabled(m_ui->checkIPFilter->isChecked());
     m_ui->checkIpFilterTrackers->setChecked(session->isTrackerFilteringEnabled());
 
-    connect(m_ui->comboProtocol, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinPort, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkUPnP, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkMaxConnections, &QAbstractButton::toggled, m_ui->spinMaxConnec, &QWidget::setEnabled);
-    connect(m_ui->checkMaxConnections, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkMaxConnectionsPerTorrent, &QAbstractButton::toggled, m_ui->spinMaxConnecPerTorrent, &QWidget::setEnabled);
-    connect(m_ui->checkMaxConnectionsPerTorrent, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkMaxUploads, &QAbstractButton::toggled, m_ui->spinMaxUploads, &QWidget::setEnabled);
-    connect(m_ui->checkMaxUploads, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkMaxUploadsPerTorrent, &QAbstractButton::toggled, m_ui->spinMaxUploadsPerTorrent, &QWidget::setEnabled);
-    connect(m_ui->checkMaxUploadsPerTorrent, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxConnec, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxConnecPerTorrent, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxUploads, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxUploadsPerTorrent, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-
     connect(m_ui->comboProxyType, qComboBoxCurrentIndexChanged, this, &ThisType::adjustProxyOptions);
-    connect(m_ui->comboProxyType, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->textProxyIP, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinProxyPort, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
 
-#if defined(QBT_USES_LIBTORRENT2) && TORRENT_USE_I2P
-    connect(m_ui->textI2PHost, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinI2PPort, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkI2PMixed, &QCheckBox::toggled, this, &ThisType::enableApplyButton);
-#if LIBTORRENT_VERSION_NUM >= 20100
-    connect(m_ui->checkI2PPeX, &QCheckBox::toggled, this, &ThisType::enableApplyButton);
-#endif // LIBTORRENT_VERSION_NUM >= 20100
-    connect(m_ui->groupI2P, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-#endif
+    connect(m_ui->checkProxyBitTorrent, &QAbstractButton::toggled, this, &ThisType::adjustProxyOptions);
 
-    connect(m_ui->checkProxyBitTorrent, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkProxyBitTorrent, &QGroupBox::toggled, this, &ThisType::adjustProxyOptions);
-    connect(m_ui->checkProxyPeerConnections, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkProxyHostnameLookup, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkProxyRSS, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkProxyMisc, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
+    addDependency(m_ui->checkProxyAuth, {rowOf(m_ui->textProxyUsername), rowOf(m_ui->textProxyPassword)});
+    addDependency(m_ui->checkProxyBitTorrent, {rowOf(m_ui->checkProxyPeerConnections)});
 
-    connect(m_ui->checkProxyAuth, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textProxyUsername, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->textProxyPassword, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkIPFilter, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
     connect(m_ui->checkIPFilter, &QAbstractButton::toggled, m_ui->textFilterPath, &QWidget::setEnabled);
     connect(m_ui->checkIPFilter, &QAbstractButton::toggled, m_ui->IpFilterRefreshBtn, &QWidget::setEnabled);
-    connect(m_ui->textFilterPath, &FileSystemPathEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkIpFilterTrackers, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
 }
 
 void OptionsDialog::saveConnectionTabOptions() const
 {
     auto *session = BitTorrent::Session::instance();
-
-    session->setBTProtocol(static_cast<BitTorrent::BTProtocol>(m_ui->comboProtocol->currentIndex()));
-    session->setPort(getPort());
-    Net::PortForwarder::instance()->setEnabled(isUPnPEnabled());
 
     session->setMaxConnections(getMaxConnections());
     session->setMaxConnectionsPerTorrent(getMaxConnectionsPerTorrent());
@@ -1072,6 +1098,23 @@ void OptionsDialog::saveConnectionTabOptions() const
 #endif // LIBTORRENT_VERSION_NUM >= 20100
 #endif
 
+    // IPFilter
+    session->setIPFilteringEnabled(isIPFilteringEnabled());
+    session->setTrackerFilteringEnabled(m_ui->checkIpFilterTrackers->isChecked());
+    session->setIPFilterFile(Path(validValue(m_ui->textFilterPath).toString()));
+}
+
+void OptionsDialog::saveListeningPortOptions() const
+{
+    auto *session = BitTorrent::Session::instance();
+
+    session->setBTProtocol(static_cast<BitTorrent::BTProtocol>(m_ui->comboProtocol->currentIndex()));
+    session->setPort(getPort());
+    Net::PortForwarder::instance()->setEnabled(isUPnPEnabled());
+}
+
+void OptionsDialog::saveProxyOptions() const
+{
     auto *proxyConfigManager = Net::ProxyConfigurationManager::instance();
     Net::ProxyConfiguration proxyConf = proxyConfigManager->proxyConfiguration();
     proxyConf.type = getProxyType();
@@ -1088,12 +1131,7 @@ void OptionsDialog::saveConnectionTabOptions() const
     Preferences::instance()->setUseProxyForRSS(m_ui->checkProxyRSS->isChecked());
     Preferences::instance()->setUseProxyForGeneralPurposes(m_ui->checkProxyMisc->isChecked());
 
-    session->setProxyPeerConnectionsEnabled(m_ui->checkProxyPeerConnections->isChecked());
-
-    // IPFilter
-    session->setIPFilteringEnabled(isIPFilteringEnabled());
-    session->setTrackerFilteringEnabled(m_ui->checkIpFilterTrackers->isChecked());
-    session->setIPFilterFile(m_ui->textFilterPath->selectedPath());
+    BitTorrent::Session::instance()->setProxyPeerConnectionsEnabled(m_ui->checkProxyPeerConnections->isChecked());
 }
 
 void OptionsDialog::loadSpeedTabOptions()
@@ -1101,11 +1139,9 @@ void OptionsDialog::loadSpeedTabOptions()
     const auto *pref = Preferences::instance();
     const auto *session = BitTorrent::Session::instance();
 
-    m_ui->labelGlobalRate->setPixmap(UIThemeManager::instance()->getScaledPixmap(u"slow_off"_s, Utils::Gui::mediumIconSize(this).height()));
     m_ui->spinUploadLimit->setValue(session->globalUploadSpeedLimit() / 1024);
     m_ui->spinDownloadLimit->setValue(session->globalDownloadSpeedLimit() / 1024);
 
-    m_ui->labelAltRate->setPixmap(UIThemeManager::instance()->getScaledPixmap(u"slow"_s, Utils::Gui::mediumIconSize(this).height()));
     m_ui->spinUploadLimitAlt->setValue(session->altGlobalUploadSpeedLimit() / 1024);
     m_ui->spinDownloadLimitAlt->setValue(session->altGlobalDownloadSpeedLimit() / 1024);
 
@@ -1120,33 +1156,8 @@ void OptionsDialog::loadSpeedTabOptions()
     m_ui->checkLimitTransportOverhead->setChecked(session->includeOverheadInLimits());
     m_ui->checkLimitLocalPeerRate->setChecked(!session->ignoreLimitsOnLAN());
 
-#ifdef Q_OS_MACOS
-    m_ui->checkShowSpeedInDock->setChecked(pref->isSpeedInDockEnabled());
-    m_ui->checkShowMenuBarIcon->setChecked(pref->isMacOSMenuBarIconEnabled());
-#else
-    m_ui->checkShowSpeedInDock->hide();
-    m_ui->checkShowMenuBarIcon->hide();
-#endif
-
-    connect(m_ui->spinUploadLimit, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinDownloadLimit, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->spinUploadLimitAlt, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinDownloadLimitAlt, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->groupBoxSchedule, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->timeEditScheduleFrom, &QDateTimeEdit::timeChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->timeEditScheduleTo, &QDateTimeEdit::timeChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboBoxScheduleDays, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkLimituTPConnections, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkLimitTransportOverhead, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkLimitLocalPeerRate, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-#ifdef Q_OS_MACOS
-    connect(m_ui->checkShowSpeedInDock, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkShowMenuBarIcon, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-#endif
+    m_ui->scheduleError->setField(m_ui->timeEditScheduleTo);
+    addDependency(m_ui->groupBoxSchedule, {m_ui->rowScheduleFrom, m_ui->rowScheduleTo, m_ui->rowScheduleDays});
 }
 
 void OptionsDialog::saveSpeedTabOptions() const
@@ -1161,18 +1172,13 @@ void OptionsDialog::saveSpeedTabOptions() const
     session->setAltGlobalDownloadSpeedLimit(m_ui->spinDownloadLimitAlt->value() * 1024);
 
     session->setBandwidthSchedulerEnabled(m_ui->groupBoxSchedule->isChecked());
-    pref->setSchedulerStartTime(m_ui->timeEditScheduleFrom->time());
-    pref->setSchedulerEndTime(m_ui->timeEditScheduleTo->time());
+    pref->setSchedulerStartTime(validValue(m_ui->timeEditScheduleFrom).toTime());
+    pref->setSchedulerEndTime(validValue(m_ui->timeEditScheduleTo).toTime());
     pref->setSchedulerDays(static_cast<Scheduler::Days>(m_ui->comboBoxScheduleDays->currentIndex()));
 
     session->setUTPRateLimited(m_ui->checkLimituTPConnections->isChecked());
     session->setIncludeOverheadInLimits(m_ui->checkLimitTransportOverhead->isChecked());
     session->setIgnoreLimitsOnLAN(!m_ui->checkLimitLocalPeerRate->isChecked());
-
-#ifdef Q_OS_MACOS
-    pref->setSpeedInDockEnabled(m_ui->checkShowSpeedInDock->isChecked());
-    pref->setMacOSMenuBarIconEnabled(m_ui->checkShowMenuBarIcon->isChecked());
-#endif
 }
 
 void OptionsDialog::loadBittorrentTabOptions()
@@ -1193,12 +1199,7 @@ void OptionsDialog::loadBittorrentTabOptions()
     m_ui->spinMaxActiveTorrents->setValue(session->maxActiveTorrents());
 
     m_ui->checkIgnoreSlowTorrentsForQueueing->setChecked(session->ignoreSlowTorrentsForQueueing());
-    const QString slowTorrentsExplanation = u"<html><body><p>"
-            + tr("A torrent will be considered slow if its download and upload rates stay below these values for \"Torrent inactivity timer\" seconds")
-            + u"</p></body></html>";
-    m_ui->labelDownloadRateForSlowTorrents->setToolTip(slowTorrentsExplanation);
-    m_ui->labelUploadRateForSlowTorrents->setToolTip(slowTorrentsExplanation);
-    m_ui->labelSlowTorrentInactivityTimer->setToolTip(slowTorrentsExplanation);
+    m_ui->labelSlowTorrentsInfo->setText(tr("A torrent will be considered slow if its download and upload rates stay below these values for \"Torrent inactivity timer\" seconds"));
     m_ui->spinDownloadRateForSlowTorrents->setValue(session->downloadRateForSlowTorrents());
     m_ui->spinUploadRateForSlowTorrents->setValue(session->uploadRateForSlowTorrents());
     m_ui->spinSlowTorrentsInactivityTimer->setValue(session->slowTorrentsInactivityTimer());
@@ -1256,10 +1257,9 @@ void OptionsDialog::loadBittorrentTabOptions()
     };
     m_ui->comboRatioLimitAct->setCurrentIndex(actIndex.value(shareLimits.action));
 
-    if (shareLimits.mode == BitTorrent::ShareLimitsMode::MatchAll)
-        m_ui->radioButtonShareLimitsModeAll->setChecked(true);
-    else
-        m_ui->radioButtonShareLimitsModeAny->setChecked(true);
+    m_ui->comboShareLimitsMode->setItemData(0, QVariant::fromValue(BitTorrent::ShareLimitsMode::MatchAny));
+    m_ui->comboShareLimitsMode->setItemData(1, QVariant::fromValue(BitTorrent::ShareLimitsMode::MatchAll));
+    m_ui->comboShareLimitsMode->setCurrentIndex((shareLimits.mode == BitTorrent::ShareLimitsMode::MatchAll) ? 1 : 0);
 
     m_ui->checkEnableAddTrackers->setChecked(session->isAddTrackersEnabled());
     m_ui->textTrackers->setPlainText(session->additionalTrackers());
@@ -1268,43 +1268,19 @@ void OptionsDialog::loadBittorrentTabOptions()
     m_ui->textTrackersURL->setText(session->additionalTrackersURL());
     m_ui->textTrackersFromURL->setPlainText(session->additionalTrackersFromURL());
 
-    connect(m_ui->checkDHT, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkPeX, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkLSD, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboEncryption, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkAnonymousMode, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->spinBoxMaxActiveCheckingTorrents, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkEnableQueueing, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxActiveDownloads, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxActiveUploads, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxActiveTorrents, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkIgnoreSlowTorrentsForQueueing, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinDownloadRateForSlowTorrents, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinUploadRateForSlowTorrents, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinSlowTorrentsInactivityTimer, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-
     connect(m_ui->checkMaxRatio, &QAbstractButton::toggled, m_ui->spinMaxRatio, &QWidget::setEnabled);
     connect(m_ui->checkMaxRatio, &QAbstractButton::toggled, this, &ThisType::toggleComboRatioLimitAct);
-    connect(m_ui->checkMaxRatio, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxRatio, &QDoubleSpinBox::valueChanged,this, &ThisType::enableApplyButton);
-    connect(m_ui->radioButtonShareLimitsModeAny, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkMaxSeedingMinutes, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
     connect(m_ui->checkMaxSeedingMinutes, &QAbstractButton::toggled, m_ui->spinMaxSeedingMinutes, &QWidget::setEnabled);
     connect(m_ui->checkMaxSeedingMinutes, &QAbstractButton::toggled, this, &ThisType::toggleComboRatioLimitAct);
-    connect(m_ui->checkMaxSeedingMinutes, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxSeedingMinutes, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
     connect(m_ui->checkMaxInactiveSeedingMinutes, &QAbstractButton::toggled, m_ui->spinMaxInactiveSeedingMinutes, &QWidget::setEnabled);
     connect(m_ui->checkMaxInactiveSeedingMinutes, &QAbstractButton::toggled, this, &ThisType::toggleComboRatioLimitAct);
-    connect(m_ui->checkMaxInactiveSeedingMinutes, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinMaxInactiveSeedingMinutes, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
 
-    connect(m_ui->checkEnableAddTrackers, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textTrackers, &QPlainTextEdit::textChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkAddTrackersFromURL, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textTrackersURL, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
+    const QList<QWidget *> slowTorrentRows {rowOf(m_ui->spinDownloadRateForSlowTorrents), rowOf(m_ui->spinUploadRateForSlowTorrents), rowOf(m_ui->spinSlowTorrentsInactivityTimer)};
+    addDependency(m_ui->checkEnableQueueing, (QList<QWidget *> {rowOf(m_ui->spinMaxActiveDownloads), rowOf(m_ui->spinMaxActiveUploads)
+        , rowOf(m_ui->spinMaxActiveTorrents), rowOf(m_ui->checkIgnoreSlowTorrentsForQueueing)} + slowTorrentRows));
+    addDependency(m_ui->checkIgnoreSlowTorrentsForQueueing, slowTorrentRows);
+    addDependency(m_ui->checkEnableAddTrackers, {m_ui->rowTrackers});
+    addDependency(m_ui->checkAddTrackersFromURL, {m_ui->rowTrackersURL, m_ui->rowTrackersFromURL});
 }
 
 void OptionsDialog::saveBittorrentTabOptions() const
@@ -1339,7 +1315,7 @@ void OptionsDialog::saveBittorrentTabOptions() const
         .ratioLimit = getMaxRatio(),
         .seedingTimeLimit = getMaxSeedingMinutes(),
         .inactiveSeedingTimeLimit = getMaxInactiveSeedingMinutes(),
-        .mode = (m_ui->radioButtonShareLimitsModeAll->isChecked() ? BitTorrent::ShareLimitsMode::MatchAll : BitTorrent::ShareLimitsMode::MatchAny),
+        .mode = m_ui->comboShareLimitsMode->currentData().value<BitTorrent::ShareLimitsMode>(),
         .action = actIndex.value(m_ui->comboRatioLimitAct->currentIndex())
     });
 
@@ -1363,18 +1339,10 @@ void OptionsDialog::loadRSSTabOptions()
     m_ui->textSmartEpisodeFilters->setPlainText(autoDownloader->smartEpisodeFilters().join(u'\n'));
     m_ui->checkSmartFilterDownloadRepacks->setChecked(autoDownloader->downloadRepacks());
 
-    connect(m_ui->checkRSSEnable, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->checkRSSAutoDownloaderEnable, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);
     connect(m_ui->btnEditRules, &QPushButton::clicked, this, [this]
     {
         emit rssDownloaderRequested();
-        reject();
     });
-    connect(m_ui->textSmartEpisodeFilters, &QPlainTextEdit::textChanged, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->checkSmartFilterDownloadRepacks, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->spinRSSRefreshInterval, qSpinBoxValueChanged, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->spinRSSFetchDelay, qSpinBoxValueChanged, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->spinRSSMaxArticlesPerFeed, qSpinBoxValueChanged, this, &OptionsDialog::enableApplyButton);
 }
 
 void OptionsDialog::saveRSSTabOptions() const
@@ -1400,10 +1368,8 @@ void OptionsDialog::loadSearchTabOptions()
     m_ui->searchHistoryLengthSpinBox->setValue(pref->searchHistoryLength());
     m_ui->checkCloseSearchTabWithMiddleClick->setChecked(pref->closeSearchTabWithMiddleClick());
 
-    connect(m_ui->groupStoreSearchJobs, &QGroupBox::toggled, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->checkStoreSearchJobResults, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->searchHistoryLengthSpinBox, qSpinBoxValueChanged, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->checkCloseSearchTabWithMiddleClick, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);
+    addDependency(m_ui->groupStoreSearchJobs, {m_ui->rowStoreSearchJobResults});
+    connect(m_ui->searchPluginsButton, &QPushButton::clicked, this, &ThisType::searchPluginsRequested);
 }
 
 void OptionsDialog::saveSearchTabOptions() const
@@ -1430,10 +1396,10 @@ void OptionsDialog::loadWebUITabOptions()
     m_ui->textWebUIRootFolder->setMode(FileSystemPathEdit::Mode::DirectoryOpen);
     m_ui->textWebUIRootFolder->setDialogCaption(tr("Choose Alternative UI files location"));
 
-    if (app()->webUI()->isErrored())
-        m_ui->labelWebUIError->setText(tr("WebUI configuration failed. Reason: %1").arg(app()->webUI()->errorMessage()));
-    else
-        m_ui->labelWebUIError->hide();
+    m_webUIErrorBanner = new Banner(Banner::Type::Error);
+    static_cast<QVBoxLayout *>(m_ui->sectionWebUI->layout())->insertWidget(1, m_webUIErrorBanner);
+    updateWebUIError();
+    connect(app()->webUI(), &WebUI::error, this, &ThisType::updateWebUIError);
 
     m_ui->checkWebUI->setChecked(pref->isWebUIEnabled());
     m_ui->textWebUIAddress->setText(pref->getWebUIAddress());
@@ -1479,79 +1445,40 @@ void OptionsDialog::loadWebUITabOptions()
     m_ui->domainNameTxt->setText(pref->getDynDomainName());
     m_ui->DNSUsernameTxt->setText(pref->getDynDNSUsername());
 
-    connect(m_ui->checkWebUI, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textWebUIAddress, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinWebUIPort, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkWebUIUPnP, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkWebUIHttps, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textWebUIHttpsCert, &FileSystemPathLineEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
     connect(m_ui->textWebUIHttpsCert, &FileSystemPathLineEdit::selectedPathChanged, this, &OptionsDialog::webUIHttpsCertChanged);
-    connect(m_ui->textWebUIHttpsKey, &FileSystemPathLineEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
     connect(m_ui->textWebUIHttpsKey, &FileSystemPathLineEdit::selectedPathChanged, this, &OptionsDialog::webUIHttpsKeyChanged);
 
-    connect(m_ui->textWebUIUsername, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->textWebUIPassword, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
+    m_ui->btnWebUIAPIKeyCopy->setIcon(Design::icon(u"copy"_s, Design::Token::TextPrimary));
+    m_ui->btnWebUIAPIKeyRotate->setIcon(Design::icon(u"refresh"_s, Design::Token::TextPrimary));
+    m_ui->btnWebUIAPIKeyDelete->setIcon(Design::icon(u"trash"_s, Design::Token::TextPrimary));
+    m_ui->webUIUsernameError->setField(m_ui->textWebUIUsername);
+    m_ui->webUIPasswordError->setField(m_ui->textWebUIPassword);
+
+    // The other settings are used only by a running WebUI
+    QList<QWidget *> webUIRows = otherRows(m_ui->tabWebUIPage->widget(), m_ui->checkWebUI);
+    addDependency(m_ui->checkWebUI, webUIRows);
+    addDependency(m_ui->checkWebUIHttps, {m_ui->rowHttpsCert, m_ui->rowHttpsKey});
+    addDependency(m_ui->groupAltWebUI, {rowOf(m_ui->textWebUIRootFolder)});
+    addDependency(m_ui->groupHostHeaderValidation, {m_ui->rowServerDomains});
+    addDependency(m_ui->groupWebUIAddCustomHTTPHeaders, {m_ui->rowCustomHTTPHeaders});
+    addDependency(m_ui->groupEnableReverseProxySupport, {m_ui->rowTrustedProxies});
+    addDependency(m_ui->checkDynDNS, otherRows(m_ui->checkDynDNS->parentWidget()->parentWidget(), m_ui->checkDynDNS));
+
+    connect(m_ui->btnWebUIAPIKeyGenerate, &QPushButton::clicked, this, &ThisType::onBtnWebUIAPIKeyRotateClicked);
     connect(m_ui->btnWebUIAPIKeyCopy, &QPushButton::clicked, this, &ThisType::onBtnWebUIAPIKeyCopyClicked);
     connect(m_ui->btnWebUIAPIKeyRotate, &QPushButton::clicked, this, &ThisType::onBtnWebUIAPIKeyRotateClicked);
     connect(m_ui->btnWebUIAPIKeyDelete, &QPushButton::clicked, this, &ThisType::onBtnWebUIAPIKeyDeleteClicked);
 
-    connect(m_ui->checkBypassLocalAuth, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkBypassAuthSubnetWhitelist, &QAbstractButton::toggled, this, &ThisType::enableApplyButton);
     connect(m_ui->checkBypassAuthSubnetWhitelist, &QAbstractButton::toggled, m_ui->IPSubnetWhitelistButton, &QWidget::setEnabled);
-    connect(m_ui->spinBanCounter, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinBanDuration, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinSessionTimeout, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->spinBoxWebUISessionsCountLimit, qSpinBoxValueChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->groupAltWebUI, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textWebUIRootFolder, &FileSystemPathLineEdit::selectedPathChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkClickjacking, &QCheckBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkCSRFProtection, &QCheckBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->checkSecureCookie, &QCheckBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->groupHostHeaderValidation, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textServerDomains, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->groupWebUIAddCustomHTTPHeaders, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textWebUICustomHTTPHeaders, &QPlainTextEdit::textChanged, this, &OptionsDialog::enableApplyButton);
-
-    connect(m_ui->groupEnableReverseProxySupport, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->textTrustedReverseProxiesList, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-
-    connect(m_ui->checkDynDNS, &QGroupBox::toggled, this, &ThisType::enableApplyButton);
-    connect(m_ui->comboDNSService, qComboBoxCurrentIndexChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->domainNameTxt, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->DNSUsernameTxt, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
-    connect(m_ui->DNSPasswordTxt, &QLineEdit::textChanged, this, &ThisType::enableApplyButton);
 }
 
 void OptionsDialog::saveWebUITabOptions() const
 {
     auto *pref = Preferences::instance();
 
-    const bool webUIEnabled = isWebUIEnabled();
-
-    pref->setWebUIEnabled(webUIEnabled);
-    pref->setWebUIAddress(m_ui->textWebUIAddress->text());
-    pref->setWebUIPort(m_ui->spinWebUIPort->value());
-    pref->setUPnPForWebUIPort(m_ui->checkWebUIUPnP->isChecked());
-    pref->setWebUIHttpsEnabled(m_ui->checkWebUIHttps->isChecked());
-    pref->setWebUIHttpsCertificatePath(m_ui->textWebUIHttpsCert->selectedPath());
-    pref->setWebUIHttpsKeyPath(m_ui->textWebUIHttpsKey->selectedPath());
-    pref->setWebUIMaxAuthFailCount(m_ui->spinBanCounter->value());
-    pref->setWebUIBanDuration(std::chrono::seconds {m_ui->spinBanDuration->value()});
-    pref->setWebUISessionTimeout(m_ui->spinSessionTimeout->value());
-    pref->setWebUISessionsCountLimit(m_ui->spinBoxWebUISessionsCountLimit->value());
-    // Authentication
-    if (const QString username = webUIUsername(); isValidWebUIUsernameLength(username) && isValidWebUIUsernameCharacterSet(username))
-        pref->setWebUIUsername(username);
-    if (const QString password = webUIPassword(); isValidWebUIPasswordLength(password))
-        pref->setWebUIPassword(Utils::Password::PBKDF2::generate(password));
-    pref->setWebUILocalAuthEnabled(!m_ui->checkBypassLocalAuth->isChecked());
-    pref->setWebUIAuthSubnetWhitelistEnabled(m_ui->checkBypassAuthSubnetWhitelist->isChecked());
     // Alternative UI
-    pref->setAltWebUIEnabled(m_ui->groupAltWebUI->isChecked());
-    pref->setWebUIRootFolder(m_ui->textWebUIRootFolder->selectedPath());
+    pref->setAltWebUIEnabled(validValue(m_ui->groupAltWebUI).toBool());
+    pref->setWebUIRootFolder(Path(validValue(m_ui->textWebUIRootFolder).toString()));
     // Security
     pref->setWebUIClickjackingProtectionEnabled(m_ui->checkClickjacking->isChecked());
     pref->setWebUICSRFProtectionEnabled(m_ui->checkCSRFProtection->isChecked());
@@ -1573,33 +1500,69 @@ void OptionsDialog::saveWebUITabOptions() const
         pref->setDynDNSPassword(password);
 }
 
+void OptionsDialog::saveWebUIServerOptions() const
+{
+    auto *pref = Preferences::instance();
+
+    pref->setWebUIEnabled(isWebUIEnabled());
+    pref->setWebUIAddress(m_ui->textWebUIAddress->text());
+    pref->setWebUIPort(m_ui->spinWebUIPort->value());
+    pref->setUPnPForWebUIPort(m_ui->checkWebUIUPnP->isChecked());
+    pref->setWebUIHttpsEnabled(m_ui->checkWebUIHttps->isChecked());
+    pref->setWebUIHttpsCertificatePath(Path(validValue(m_ui->textWebUIHttpsCert).toString()));
+    pref->setWebUIHttpsKeyPath(Path(validValue(m_ui->textWebUIHttpsKey).toString()));
+}
+
+void OptionsDialog::saveWebUIAuthenticationOptions() const
+{
+    auto *pref = Preferences::instance();
+
+    pref->setWebUIMaxAuthFailCount(m_ui->spinBanCounter->value());
+    pref->setWebUIBanDuration(std::chrono::seconds {m_ui->spinBanDuration->value()});
+    pref->setWebUISessionTimeout(m_ui->spinSessionTimeout->value());
+    pref->setWebUISessionsCountLimit(m_ui->spinBoxWebUISessionsCountLimit->value());
+    if (const QString username = webUIUsername(); isValidWebUIUsernameLength(username) && isValidWebUIUsernameCharacterSet(username))
+        pref->setWebUIUsername(username);
+    if (const QString password = webUIPassword(); isValidWebUIPasswordLength(password))
+        pref->setWebUIPassword(Utils::Password::PBKDF2::generate(password));
+    pref->setWebUILocalAuthEnabled(!m_ui->checkBypassLocalAuth->isChecked());
+    pref->setWebUIAuthSubnetWhitelistEnabled(m_ui->checkBypassAuthSubnetWhitelist->isChecked());
+}
+
+void OptionsDialog::updateWebUIError()
+{
+    m_webUIErrorBanner->setText(tr("WebUI configuration failed. Reason: %1").arg(app()->webUI()->errorMessage()));
+    m_webUIErrorBanner->setVisible(app()->webUI()->isErrored());
+}
+
 void OptionsDialog::onBtnWebUIAPIKeyCopyClicked()
 {
     if (!m_currentAPIKey.isEmpty())
+    {
         QApplication::clipboard()->setText(m_currentAPIKey);
+        Toast::show(window(), Toast::Type::Success, tr("The API key was copied."));
+    }
 }
 
 void OptionsDialog::onBtnWebUIAPIKeyRotateClicked()
 {
-    const QString title = m_currentAPIKey.isEmpty()
-        ? tr("Generate API key")
-        : tr("Rotate API key");
-    const QString message = m_currentAPIKey.isEmpty()
-        ? tr("Generate an API key? This key can be used to interact with qBittorrent's API.")
-        : tr("Rotate this API key? The current key will immediately stop working and a new key will be generated.");
-
-    const QMessageBox::StandardButton button = QMessageBox::question(
-        this, title, message, (QMessageBox::Yes | QMessageBox::No), QMessageBox::No);
-
-    if (button == QMessageBox::Yes)
+    // A first key can be made without a question because nothing stops working
+    if (!m_currentAPIKey.isEmpty())
     {
-        m_currentAPIKey = Utils::APIKey::generate();
-        setupWebUIAPIKey();
-
-        auto *preferences = Preferences::instance();
-        preferences->setWebUIApiKey(m_currentAPIKey);
-        preferences->apply();
+        const QMessageBox::StandardButton button = QMessageBox::question(this, tr("Rotate API key")
+            , tr("Rotate this API key? The current key will immediately stop working and a new key will be generated.")
+            , (QMessageBox::Yes | QMessageBox::No), QMessageBox::No);
+        if (button != QMessageBox::Yes)
+            return;
     }
+
+    m_currentAPIKey = Utils::APIKey::generate();
+    setupWebUIAPIKey();
+
+    auto *preferences = Preferences::instance();
+    preferences->setWebUIApiKey(m_currentAPIKey);
+    preferences->apply();
+    Toast::show(window(), Toast::Type::Plain, tr("Saved"));
 }
 
 void OptionsDialog::onBtnWebUIAPIKeyDeleteClicked()
@@ -1622,22 +1585,13 @@ void OptionsDialog::onBtnWebUIAPIKeyDeleteClicked()
 
 void OptionsDialog::setupWebUIAPIKey()
 {
-    if (Utils::APIKey::isValid(m_currentAPIKey))
-    {
-        m_ui->textWebUIAPIKey->setText(maskAPIKey(m_currentAPIKey));
-        m_ui->textWebUIAPIKey->setEnabled(true);
-        m_ui->btnWebUIAPIKeyCopy->setEnabled(true);
-        m_ui->btnWebUIAPIKeyRotate->setToolTip(tr("Rotate API key"));
-        m_ui->btnWebUIAPIKeyDelete->setEnabled(true);
-    }
-    else
-    {
-        m_ui->textWebUIAPIKey->clear();
-        m_ui->textWebUIAPIKey->setEnabled(false);
-        m_ui->btnWebUIAPIKeyCopy->setEnabled(false);
-        m_ui->btnWebUIAPIKeyRotate->setToolTip(tr("Generate API key"));
-        m_ui->btnWebUIAPIKeyDelete->setEnabled(false);
-    }
+    const bool hasKey = Utils::APIKey::isValid(m_currentAPIKey);
+    m_ui->textWebUIAPIKey->setText(hasKey ? maskAPIKey(m_currentAPIKey) : QString());
+    m_ui->btnWebUIAPIKeyRotate->setToolTip(tr("Rotate API key"));
+    m_ui->btnWebUIAPIKeyRotate->setAccessibleName(tr("Rotate API key"));
+    m_ui->btnWebUIAPIKeyGenerate->setVisible(!hasKey);
+    for (QWidget *widget : std::initializer_list<QWidget *> {m_ui->textWebUIAPIKey, m_ui->btnWebUIAPIKeyCopy, m_ui->btnWebUIAPIKeyRotate, m_ui->btnWebUIAPIKeyDelete})
+        widget->setVisible(hasKey);
 }
 #endif // DISABLE_WEBUI
 
@@ -1652,52 +1606,425 @@ void OptionsDialog::initializeLanguageCombo()
     }
 }
 
-void OptionsDialog::changePage(QListWidgetItem *current, QListWidgetItem *previous)
+SettingsPage *OptionsDialog::settingsPage(const int page) const
 {
-    if (!current)
-        current = previous;
-    m_ui->tabOption->setCurrentIndex(m_ui->tabSelection->row(current));
+    return static_cast<SettingsPage *>(m_ui->tabOption->widget(page));
 }
 
-void OptionsDialog::loadSplitterState()
+PageView OptionsDialog::currentView() const
 {
-    // width has been modified, use height as width reference instead
-    const int width = m_ui->tabSelection->item(TAB_UI)->sizeHint().height() * 2;
-    const QStringList defaultSizes = {QString::number(width), QString::number(m_ui->hsplitter->width() - width)};
-
-    QList<int> splitterSizes;
-    for (const QString &string : asConst(m_storeHSplitterSize.get(defaultSizes)))
-        splitterSizes.append(string.toInt());
-
-    m_ui->hsplitter->setSizes(splitterSizes);
+    PageView view;
+    view.isSubpage = m_isNarrow;
+    view.isNavigationVisible = false;
+    view.headerHeight = m_isNarrow ? Design::Size::PAGE_HEADER : 0;
+    view.actions = m_isNarrow ? m_pageCombo : nullptr;
+    view.sidebarContent = m_navigation;
+    return view;
 }
 
-void OptionsDialog::showEvent(QShowEvent *e)
+void OptionsDialog::focusNavigation()
 {
-    QDialog::showEvent(e);
-
-    loadSplitterState();
+    if (m_isNarrow)
+        m_pageCombo->setFocus();
+    else
+        m_pageList->setFocus();
 }
 
-void OptionsDialog::saveOptions() const
+void OptionsDialog::setNarrow(const bool value)
 {
-    auto *pref = Preferences::instance();
+    m_isNarrow = value;
+    for (int page = 0; page < PAGE_COUNT; ++page)
+        settingsPage(page)->setNarrow(value);
+}
 
-    saveBehaviorTabOptions();
-    saveDownloadsTabOptions();
-    saveConnectionTabOptions();
-    saveSpeedTabOptions();
-    saveBittorrentTabOptions();
-    saveRSSTabOptions();
-    saveSearchTabOptions();
+void OptionsDialog::setCurrentPage(const int page)
+{
+    if ((page < 0) || (page >= PAGE_COUNT) || (m_pageCombo->findData(page) < 0))
+        return;
+
+    // A page that was asked for has priority over the search
+    if (m_pageList->item(page)->isHidden())
+        m_searchEdit->clear();
+
+    m_ui->tabOption->setCurrentIndex(page);
+    m_pageList->setCurrentRow(page);
+    m_pageCombo->setCurrentIndex(m_pageCombo->findData(page));
+    m_storeCurrentPage = page;
+}
+
+void OptionsDialog::filterSettings(const QString &text)
+{
+    const QString filter = text.trimmed();
+    const int currentPage = m_storeCurrentPage.get(TAB_UI);
+    int firstPage = -1;
+    bool isCurrentPageMatching = false;
+    for (int page = 0; page < PAGE_COUNT; ++page)
+    {
+        if (m_pageCombo->findData(page) < 0)
+            continue;
+
+        const bool isMatching = (settingsPage(page)->setFilter(filter) > 0);
+        m_pageList->item(page)->setHidden(!isMatching);
+        if (isMatching && (firstPage < 0))
+            firstPage = page;
+        if (isMatching && (page == currentPage))
+            isCurrentPageMatching = true;
+    }
+
+    if (firstPage < 0)
+    {
+        m_noResultsState->setTitle(tr("No options match “%1”.").arg(filter));
+        m_ui->tabOption->setCurrentWidget(m_noResultsState);
+        return;
+    }
+
+    setCurrentPage(isCurrentPageMatching ? currentPage : firstPage);
+}
+
+void OptionsDialog::showInput(QWidget *widget)
+{
+    for (int page = 0; page < PAGE_COUNT; ++page)
+    {
+        SettingsPage *settingsPage = this->settingsPage(page);
+        if (!settingsPage->isAncestorOf(widget))
+            continue;
+
+        m_searchEdit->clear();
+        setCurrentPage(page);
+        // The page gets its layout first
+        QMetaObject::invokeMethod(widget, [settingsPage, widget]
+        {
+            settingsPage->ensureWidgetVisible(rowOf(widget), 0, 100);
+            widget->setFocus(Qt::OtherFocusReason);
+        }, Qt::QueuedConnection);
+        return;
+    }
+}
+
+void OptionsDialog::addDependency(QAbstractButton *button, const QList<QWidget *> &rows)
+{
+    m_dependencies.append({button, rows});
+    connect(button, &QAbstractButton::toggled, this, &ThisType::updateDependencies);
+}
+
+void OptionsDialog::updateDependencies()
+{
+    // A row can depend on several switches, and a switch can be in a row that depends on another switch
+    QHash<QWidget *, bool> states;
+    for (const Dependency &dependency : asConst(m_dependencies))
+    {
+        QWidget *buttonRow = rowOf(dependency.button);
+        const bool isOn = dependency.button->isChecked() && dependency.button->isEnabledTo(buttonRow) && states.value(buttonRow, true);
+        for (QWidget *row : dependency.rows)
+            states[row] = states.value(row, true) && isOn;
+    }
+
+    for (const auto &[row, isEnabled] : asConst(states).asKeyValueRange())
+        row->setEnabled(isEnabled);
+}
+
+void OptionsDialog::watchInputs()
+{
+    const QHash<const QWidget *, int> applyGroups =
+    {
+        {m_ui->cardListeningPort, GROUP_LISTENING_PORT},
+        {m_ui->cardProxy, GROUP_PROXY},
+        {m_ui->cardWebUIServer, GROUP_WEBUI_SERVER},
+        {m_ui->cardWebUIAuth, GROUP_WEBUI_AUTHENTICATION}
+    };
+
+    for (int page = 0; page < PAGE_COUNT; ++page)
+    {
+        for (QWidget *widget : asConst(settingsPage(page)->findChildren<QWidget *>()))
+        {
+            if (!isInput(widget) || isPartOfInput(widget))
+                continue;
+
+            const QWidget *row = rowOf(widget);
+            Q_ASSERT(row);
+            const int group = applyGroups.value(row->parentWidget(), page);
+            m_inputs.append({.widget = widget, .group = group, .savedValue = inputValue(widget)});
+
+            const auto handleChange = [this, widget, group](const int delay)
+            {
+                handleInputChanged(widget, group, delay);
+            };
+            if (const auto *checkBox = qobject_cast<QCheckBox *>(widget))
+                connect(checkBox, &QCheckBox::toggled, this, [handleChange] { handleChange(0); });
+            else if (const auto *comboBox = qobject_cast<QComboBox *>(widget))
+                connect(comboBox, qComboBoxCurrentIndexChanged, this, [handleChange] { handleChange(0); });
+            else if (const auto *spinBox = qobject_cast<QSpinBox *>(widget))
+                connect(spinBox, &QSpinBox::valueChanged, this, [handleChange] { handleChange(SAVE_DELAY_NUMBER); });
+            else if (const auto *doubleSpinBox = qobject_cast<QDoubleSpinBox *>(widget))
+                connect(doubleSpinBox, &QDoubleSpinBox::valueChanged, this, [handleChange] { handleChange(SAVE_DELAY_NUMBER); });
+            else if (const auto *timeEdit = qobject_cast<QTimeEdit *>(widget))
+                connect(timeEdit, &QTimeEdit::timeChanged, this, [handleChange] { handleChange(SAVE_DELAY_NUMBER); });
+            else if (const auto *lineEdit = qobject_cast<QLineEdit *>(widget))
+                connect(lineEdit, &QLineEdit::textChanged, this, [handleChange] { handleChange(SAVE_DELAY_TEXT); });
+            else if (const auto *textEdit = qobject_cast<QPlainTextEdit *>(widget))
+                connect(textEdit, &QPlainTextEdit::textChanged, this, [handleChange] { handleChange(SAVE_DELAY_TEXT); });
+            else if (const auto *pathEdit = qobject_cast<FileSystemPathEdit *>(widget))
+                connect(pathEdit, &FileSystemPathEdit::selectedPathChanged, this, [handleChange] { handleChange(SAVE_DELAY_TEXT); });
+        }
+    }
+}
+
+void OptionsDialog::handleInputChanged(QWidget *widget, const int group, const int delay)
+{
+    if (m_applyBars.contains(group))
+    {
+        if (widget == m_ui->textWebUIUsername)
+            m_ui->webUIUsernameError->setText({});
+        else if (widget == m_ui->textWebUIPassword)
+            m_ui->webUIPasswordError->setText({});
+        updateApplyBars();
+        return;
+    }
+
+    validateInputs();
+    if (m_isRestoring)
+        return;
+
+    m_changedGroups.insert(group);
+    m_saveTimer.start(delay);
+}
+
+void OptionsDialog::validateInputs()
+{
+    m_invalidInputs.clear();
+
+    for (const Input &input : asConst(m_inputs))
+    {
+        if (const auto *pathEdit = qobject_cast<const FileSystemPathEdit *>(input.widget); pathEdit && !pathEdit->errorText().isEmpty())
+            m_invalidInputs.insert(pathEdit);
+    }
+
+    const bool areTimesOk = !m_ui->groupBoxSchedule->isChecked() || (m_ui->timeEditScheduleFrom->time() != m_ui->timeEditScheduleTo->time());
+    m_ui->scheduleError->setText(areTimesOk ? QString() : tr("The start time and the end time can't be the same."));
+    if (!areTimesOk)
+        m_invalidInputs.unite({m_ui->timeEditScheduleFrom, m_ui->timeEditScheduleTo});
+
 #ifndef DISABLE_WEBUI
-    saveWebUITabOptions();
+    const bool isPathMissing = m_ui->groupAltWebUI->isChecked() && m_ui->textWebUIRootFolder->selectedPath().isEmpty();
+    m_ui->altWebUIPathError->setText(isPathMissing ? tr("The alternative WebUI files location cannot be blank.") : m_ui->textWebUIRootFolder->errorText());
+    if (isPathMissing)
+        m_invalidInputs.unite({m_ui->groupAltWebUI, m_ui->textWebUIRootFolder});
 #endif
-    m_advancedSettings->saveAdvancedSettings();
+}
 
-    // Assume that user changed multiple settings
-    // so it's best to save immediately
-    pref->apply();
+QVariant OptionsDialog::validValue(const QWidget *widget) const
+{
+    if (!m_invalidInputs.contains(widget))
+        return inputValue(widget);
+
+    const auto iter = std::ranges::find(m_inputs, widget, &Input::widget);
+    return (iter != m_inputs.cend()) ? iter->savedValue : QVariant();
+}
+
+void OptionsDialog::updateApplyBars()
+{
+    QSet<int> pendingGroups;
+    for (const Input &input : asConst(m_inputs))
+    {
+        if (m_applyBars.contains(input.group) && (inputValue(input.widget) != input.savedValue))
+            pendingGroups.insert(input.group);
+    }
+
+    for (const auto &[group, applyBar] : asConst(m_applyBars).asKeyValueRange())
+        applyBar->setPending(pendingGroups.contains(group));
+    m_hasPendingChanges = !pendingGroups.isEmpty();
+}
+
+bool OptionsDialog::hasPendingChanges() const
+{
+    return m_hasPendingChanges;
+}
+
+bool OptionsDialog::applyPendingChanges()
+{
+    for (const int group : asConst(m_applyBars.keys()))
+    {
+        if (!applyGroup(group))
+            return false;
+    }
+    return true;
+}
+
+bool OptionsDialog::applyGroup(const int group)
+{
+    QSet<int> groups {group};
+#ifndef DISABLE_WEBUI
+    if ((group == GROUP_WEBUI_SERVER) || (group == GROUP_WEBUI_AUTHENTICATION))
+    {
+        if (isWebUIEnabled())
+        {
+            // The WebUI does not start without a name and a password
+            if (!webUIAuthenticationOk())
+            {
+                m_isWebUIServerWaiting = m_isWebUIServerWaiting || (group == GROUP_WEBUI_SERVER);
+                return false;
+            }
+            groups.insert(GROUP_WEBUI_AUTHENTICATION);
+        }
+        if (m_isWebUIServerWaiting)
+            groups.insert(GROUP_WEBUI_SERVER);
+        m_isWebUIServerWaiting = false;
+    }
+#endif
+
+    if (!saveGroups(groups).isEmpty())
+        Toast::show(window(), Toast::Type::Plain, tr("Saved"));
+    updateApplyBars();
+    return true;
+}
+
+void OptionsDialog::restoreGroup(const int group)
+{
+    for (const Input &input : asConst(m_inputs))
+    {
+        if (input.group == group)
+            setInputValue(input.widget, input.savedValue);
+    }
+#ifndef DISABLE_WEBUI
+    if (group == GROUP_WEBUI_SERVER)
+        m_isWebUIServerWaiting = false;
+#endif
+    updateApplyBars();
+}
+
+void OptionsDialog::saveChanges()
+{
+    m_saveTimer.stop();
+    const QList<InputChange> changes = saveGroups(std::exchange(m_changedGroups, {}));
+    if (changes.isEmpty())
+        return;
+
+    // A saved password cannot be shown again, so it cannot be restored
+    const bool canUndo = std::ranges::none_of(changes, [](const InputChange &change) { return isPassword(change.widget); });
+    const Toast *toast = Toast::show(window(), Toast::Type::Plain, tr("Saved"), (canUndo ? tr("Undo") : QString()));
+    connect(toast, &Toast::actionTriggered, this, [this, changes]
+    {
+        QSet<int> groups;
+        m_isRestoring = true;
+        for (const InputChange &change : changes)
+        {
+            setInputValue(change.widget, change.oldValue);
+            groups.insert(change.group);
+        }
+        m_isRestoring = false;
+        saveGroups(groups);
+    });
+    m_toast = toast;
+}
+
+QList<OptionsDialog::InputChange> OptionsDialog::saveGroups(const QSet<int> &groups)
+{
+    validateInputs();
+
+    QList<InputChange> changes;
+    for (const Input &input : asConst(m_inputs))
+    {
+        if (groups.contains(input.group) && !m_invalidInputs.contains(input.widget) && (inputValue(input.widget) != input.savedValue))
+            changes.append({.widget = input.widget, .group = input.group, .oldValue = input.savedValue});
+    }
+    if (changes.isEmpty())
+        return {};
+
+    for (const int group : groups)
+        saveGroup(group);
+    Preferences::instance()->apply();
+
+    for (Input &input : m_inputs)
+    {
+        if (groups.contains(input.group) && !m_invalidInputs.contains(input.widget))
+            input.savedValue = inputValue(input.widget);
+    }
+    return changes;
+}
+
+void OptionsDialog::saveGroup(const int group) const
+{
+    switch (group)
+    {
+    case TAB_UI:
+        saveBehaviorTabOptions();
+        break;
+    case TAB_DOWNLOADS:
+        saveDownloadsTabOptions();
+        break;
+    case TAB_NOTIFICATIONS:
+        saveNotificationsTabOptions();
+        m_advancedSettings->saveNotificationSettings();
+        break;
+    case TAB_CONNECTION:
+        saveConnectionTabOptions();
+        break;
+    case TAB_SPEED:
+        saveSpeedTabOptions();
+        break;
+    case TAB_BITTORRENT:
+        saveBittorrentTabOptions();
+        break;
+    case TAB_SEARCH:
+        saveSearchTabOptions();
+        break;
+    case TAB_RSS:
+        saveRSSTabOptions();
+        break;
+#ifndef DISABLE_WEBUI
+    case TAB_WEBUI:
+        saveWebUITabOptions();
+        break;
+    case GROUP_WEBUI_SERVER:
+        saveWebUIServerOptions();
+        break;
+    case GROUP_WEBUI_AUTHENTICATION:
+        saveWebUIAuthenticationOptions();
+        break;
+#endif
+    case TAB_ADVANCED:
+        m_advancedSettings->saveAdvancedSettings();
+        break;
+    case GROUP_LISTENING_PORT:
+        saveListeningPortOptions();
+        break;
+    case GROUP_PROXY:
+        saveProxyOptions();
+        break;
+    default:
+        break;
+    }
+}
+
+void OptionsDialog::leave()
+{
+    hide();
+    if (m_saveTimer.isActive())
+        saveChanges();
+
+    // The last change can still be undone while the message is shown
+    if (m_toast)
+        connect(m_toast, &QObject::destroyed, this, &QObject::deleteLater);
+    else
+        deleteLater();
+}
+
+void OptionsDialog::updateStopConditionInfo()
+{
+    QString text;
+    switch (m_ui->stopConditionComboBox->currentData().value<BitTorrent::Torrent::StopCondition>())
+    {
+    case BitTorrent::Torrent::StopCondition::None:
+        text = tr("No stop condition is set.");
+        break;
+    case BitTorrent::Torrent::StopCondition::MetadataReceived:
+        text = tr("Torrent will stop after metadata is received.") + u' ' + tr("Torrents that have metadata initially will be added as stopped.");
+        break;
+    case BitTorrent::Torrent::StopCondition::FilesChecked:
+        text = tr("Torrent will stop after files are initially checked.") + u' ' + tr("This will also download metadata if it wasn't there initially.");
+        break;
+    }
+    m_ui->labelStopConditionInfo->setText(text);
 }
 
 bool OptionsDialog::isIPFilteringEnabled() const
@@ -1788,86 +2115,27 @@ int OptionsDialog::getMaxInactiveSeedingMinutes() const
 // Return max connections number
 int OptionsDialog::getMaxConnections() const
 {
-    if (!m_ui->checkMaxConnections->isChecked())
-        return -1;
-
-    return m_ui->spinMaxConnec->value();
+    return limitValue(m_ui->spinMaxConnec);
 }
 
 int OptionsDialog::getMaxConnectionsPerTorrent() const
 {
-    if (!m_ui->checkMaxConnectionsPerTorrent->isChecked())
-        return -1;
-
-    return m_ui->spinMaxConnecPerTorrent->value();
+    return limitValue(m_ui->spinMaxConnecPerTorrent);
 }
 
 int OptionsDialog::getMaxUploads() const
 {
-    if (!m_ui->checkMaxUploads->isChecked())
-        return -1;
-
-    return m_ui->spinMaxUploads->value();
+    return limitValue(m_ui->spinMaxUploads);
 }
 
 int OptionsDialog::getMaxUploadsPerTorrent() const
 {
-    if (!m_ui->checkMaxUploadsPerTorrent->isChecked())
-        return -1;
-
-    return m_ui->spinMaxUploadsPerTorrent->value();
-}
-
-void OptionsDialog::on_buttonBox_accepted()
-{
-    if (m_applyButton->isEnabled())
-    {
-        if (!applySettings())
-            return;
-
-        m_applyButton->setEnabled(false);
-    }
-
-    accept();
-}
-
-bool OptionsDialog::applySettings()
-{
-    if (!schedTimesOk())
-    {
-        m_ui->tabSelection->setCurrentRow(TAB_SPEED);
-        return false;
-    }
-#ifndef DISABLE_WEBUI
-    if (isWebUIEnabled() && !webUIAuthenticationOk())
-    {
-        m_ui->tabSelection->setCurrentRow(TAB_WEBUI);
-        return false;
-    }
-    if (!isAlternativeWebUIPathValid())
-    {
-        m_ui->tabSelection->setCurrentRow(TAB_WEBUI);
-        return false;
-    }
-#endif
-
-    saveOptions();
-    return true;
-}
-
-void OptionsDialog::on_buttonBox_rejected()
-{
-    reject();
+    return limitValue(m_ui->spinMaxUploadsPerTorrent);
 }
 
 bool OptionsDialog::useAdditionDialog() const
 {
     return m_ui->checkAdditionDialog->isChecked();
-}
-
-void OptionsDialog::enableApplyButton()
-{
-    m_applyButton->setEnabled(true);
 }
 
 void OptionsDialog::toggleComboRatioLimitAct()
@@ -1888,9 +2156,7 @@ void OptionsDialog::adjustProxyOptions()
     {
         m_ui->labelProxyTypeUnavailable->setVisible(false);
 
-        m_ui->lblProxyIP->setEnabled(false);
         m_ui->textProxyIP->setEnabled(false);
-        m_ui->lblProxyPort->setEnabled(false);
         m_ui->spinProxyPort->setEnabled(false);
 
         m_ui->checkProxyHostnameLookup->setEnabled(false);
@@ -1901,9 +2167,7 @@ void OptionsDialog::adjustProxyOptions()
     }
     else
     {
-        m_ui->lblProxyIP->setEnabled(true);
         m_ui->textProxyIP->setEnabled(true);
-        m_ui->lblProxyPort->setEnabled(true);
         m_ui->spinProxyPort->setEnabled(true);
 
         m_ui->checkProxyBitTorrent->setEnabled(true);
@@ -1927,6 +2191,8 @@ void OptionsDialog::adjustProxyOptions()
             m_ui->checkProxyMisc->setEnabled(true);
         }
     }
+
+    updateDependencies();
 }
 
 void OptionsDialog::changeSMTPEncryptionPortInfoLabel()
@@ -1960,7 +2226,6 @@ void OptionsDialog::initializeStyleCombo()
             , "Fusion is recommended for best compatibility with Windows dark mode").arg(u"Fusion"_s));
 #else
     m_ui->labelStyleHint->hide();
-    m_ui->layoutStyle->removeWidget(m_ui->labelStyleHint);
 #endif
 
     m_ui->comboStyle->addItem(tr("System", "System default Qt style"), u"system"_s);
@@ -2094,47 +2359,78 @@ void OptionsDialog::on_addWatchedFolderButton_clicked()
     {
         try
         {
-            auto *watchedFoldersModel = static_cast<WatchedFoldersModel *>(m_ui->scanFoldersView->model());
-            watchedFoldersModel->addFolder(dir, dialog->watchedFolderOptions());
-
+            m_watchedFoldersModel->addFolder(dir, dialog->watchedFolderOptions());
+            m_watchedFoldersModel->apply();
             pref->setScanDirsLastPath(dir);
-
-            for (int i = 0; i < watchedFoldersModel->columnCount(); ++i)
-                m_ui->scanFoldersView->resizeColumnToContents(i);
-
-            enableApplyButton();
+            Toast::show(window(), Toast::Type::Plain, tr("Saved"));
         }
         catch (const RuntimeError &err)
         {
-            QMessageBox::critical(this, tr("Adding entry failed"), err.message());
+            Toast::show(window(), Toast::Type::Error, err.message());
         }
     });
 
     dialog->open();
 }
 
-void OptionsDialog::on_editWatchedFolderButton_clicked()
+void OptionsDialog::updateWatchedFolderRows()
 {
-    const QModelIndex selected
-        = m_ui->scanFoldersView->selectionModel()->selectedIndexes().at(0);
+    qDeleteAll(m_watchedFolderRows);
+    m_watchedFolderRows.clear();
 
-    editWatchedFolderOptions(selected);
+    auto *cardLayout = static_cast<QVBoxLayout *>(m_ui->cardWatchedFolders->layout());
+    for (int i = 0; i < m_watchedFoldersModel->rowCount(); ++i)
+    {
+        const QPersistentModelIndex index = m_watchedFoldersModel->index(i, 0);
+        const QString path = index.data().toString();
+
+        auto *buttons = new QWidget;
+        auto *optionsButton = new QPushButton(tr("Options.."));
+        optionsButton->setAccessibleDescription(path);
+        auto *removeButton = new QPushButton;
+        removeButton->setProperty("kind", u"ghost"_s);
+        removeButton->setIcon(Design::icon(u"trash"_s, Design::Token::TextPrimary));
+        removeButton->setToolTip(tr("Remove"));
+        removeButton->setAccessibleName(tr("Remove"));
+        removeButton->setAccessibleDescription(path);
+        auto *buttonsLayout = new QHBoxLayout(buttons);
+        buttonsLayout->setContentsMargins(0, 0, 0, 0);
+        buttonsLayout->setSpacing(8);
+        buttonsLayout->addWidget(optionsButton);
+        buttonsLayout->addWidget(removeButton);
+        connect(optionsButton, &QPushButton::clicked, this, [this, index] { editWatchedFolderOptions(index); });
+        connect(removeButton, &QPushButton::clicked, this, [this, index] { removeWatchedFolder(index); });
+
+        auto *row = new SettingRow(Utils::Gui::breakableName(path).toHtmlEscaped(), buttons);
+        cardLayout->insertWidget(i, row);
+        m_watchedFolderRows.append(row);
+    }
 }
 
-void OptionsDialog::on_removeWatchedFolderButton_clicked()
+void OptionsDialog::removeWatchedFolder(const QModelIndex &index)
 {
-    const QModelIndexList selected
-        = m_ui->scanFoldersView->selectionModel()->selectedIndexes();
+    if (!index.isValid())
+        return;
 
-    for (const QModelIndex &index : selected)
-        m_ui->scanFoldersView->model()->removeRow(index.row());
-}
+    const Path path {index.data().toString()};
+    const TorrentFilesWatcher::WatchedFolderOptions options = m_watchedFoldersModel->folderOptions(index.row());
+    m_watchedFoldersModel->removeRow(index.row());
+    m_watchedFoldersModel->apply();
 
-void OptionsDialog::handleWatchedFolderViewSelectionChanged()
-{
-    const QModelIndexList selectedIndexes = m_ui->scanFoldersView->selectionModel()->selectedIndexes();
-    m_ui->removeWatchedFolderButton->setEnabled(!selectedIndexes.isEmpty());
-    m_ui->editWatchedFolderButton->setEnabled(selectedIndexes.count() == 1);
+    const Toast *toast = Toast::show(window(), Toast::Type::Plain, tr("Removed “%1”.").arg(path.toString()), tr("Undo"));
+    connect(toast, &Toast::actionTriggered, this, [this, path, options]
+    {
+        try
+        {
+            m_watchedFoldersModel->addFolder(path, options);
+            m_watchedFoldersModel->apply();
+        }
+        catch (const RuntimeError &err)
+        {
+            Toast::show(window(), Toast::Type::Error, err.message());
+        }
+    });
+    m_toast = toast;
 }
 
 void OptionsDialog::editWatchedFolderOptions(const QModelIndex &index)
@@ -2142,18 +2438,18 @@ void OptionsDialog::editWatchedFolderOptions(const QModelIndex &index)
     if (!index.isValid())
         return;
 
-    auto *watchedFoldersModel = static_cast<WatchedFoldersModel *>(m_ui->scanFoldersView->model());
-    auto *dialog = new WatchedFolderOptionsDialog(watchedFoldersModel->folderOptions(index.row()), this);
-    dialog->setFolder(Path(watchedFoldersModel->index(index.row(), 0).data().toString()));
+    auto *dialog = new WatchedFolderOptionsDialog(m_watchedFoldersModel->folderOptions(index.row()), this);
+    dialog->setFolder(Path(index.data().toString()));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dialog, &QDialog::accepted, this, [this, dialog, index, watchedFoldersModel]()
+    connect(dialog, &QDialog::accepted, this, [this, dialog, index = QPersistentModelIndex(index)]
     {
+        // The index could be invalidated while the dialog was displayed,
+        // for example, if you deleted the folder using the Web API.
         if (index.isValid())
         {
-            // The index could be invalidated while the dialog was displayed,
-            // for example, if you deleted the folder using the Web API.
-            watchedFoldersModel->setFolderOptions(index.row(), dialog->watchedFolderOptions());
-            enableApplyButton();
+            m_watchedFoldersModel->setFolderOptions(index.row(), dialog->watchedFolderOptions());
+            m_watchedFoldersModel->apply();
+            Toast::show(window(), Toast::Type::Plain, tr("Saved"));
         }
     });
 
@@ -2173,8 +2469,8 @@ void OptionsDialog::webUIHttpsCertChanged(const Path &path)
     const bool isCertValid = Utils::Net::isSSLCertificatesValid(readResult.value_or(QByteArray()));
 
     m_ui->textWebUIHttpsCert->setSelectedPath(path);
-    m_ui->lblSslCertStatus->setPixmap(UIThemeManager::instance()->getScaledPixmap(
-        (isCertValid ? u"security-high"_s : u"security-low"_s), 24));
+    m_ui->lblSslCertStatus->setPixmap(Design::icon((isCertValid ? u"lock"_s : u"warning"_s)
+        , (isCertValid ? Design::Token::StatusCompleted : Design::Token::StatusWarning)).pixmap(Design::Size::ICON));
 }
 
 void OptionsDialog::webUIHttpsKeyChanged(const Path &path)
@@ -2183,8 +2479,8 @@ void OptionsDialog::webUIHttpsKeyChanged(const Path &path)
     const bool isKeyValid = !Utils::SSLKey::load(readResult.value_or(QByteArray())).isNull();
 
     m_ui->textWebUIHttpsKey->setSelectedPath(path);
-    m_ui->lblSslKeyStatus->setPixmap(UIThemeManager::instance()->getScaledPixmap(
-        (isKeyValid ? u"security-high"_s : u"security-low"_s), 24));
+    m_ui->lblSslKeyStatus->setPixmap(Design::icon((isKeyValid ? u"lock"_s : u"warning"_s)
+        , (isKeyValid ? Design::Token::StatusCompleted : Design::Token::StatusWarning)).pixmap(Design::Size::ICON));
 }
 
 bool OptionsDialog::isWebUIEnabled() const
@@ -2205,51 +2501,40 @@ QString OptionsDialog::webUIPassword() const
 bool OptionsDialog::webUIAuthenticationOk()
 {
     const QString username = webUIUsername();
-    if (!isValidWebUIUsernameLength(username))
-    {
-        QMessageBox::warning(this, tr("Length Error"), tr("The WebUI username must be at least 3 characters long."));
-        return false;
-    }
-    if (!isValidWebUIUsernameCharacterSet(username))
-    {
-        QMessageBox::warning(this, tr("Character Error"), tr("The WebUI username must not contain a colon."));
-        return false;
-    }
-
     const bool dontChangePassword = webUIPassword().isEmpty() && !Preferences::instance()->getWebUIPassword().isEmpty();
-    if (!isValidWebUIPasswordLength(webUIPassword()) && !dontChangePassword)
-    {
-        QMessageBox::warning(this, tr("Length Error"), tr("The WebUI password must be at least 6 characters long."));
-        return false;
-    }
-    return true;
-}
 
-bool OptionsDialog::isAlternativeWebUIPathValid()
-{
-    if (m_ui->groupAltWebUI->isChecked() && m_ui->textWebUIRootFolder->selectedPath().isEmpty())
-    {
-        QMessageBox::warning(this, tr("Location Error"), tr("The alternative WebUI files location cannot be blank."));
-        return false;
-    }
-    return true;
+    QString usernameError;
+    if (!isValidWebUIUsernameLength(username))
+        usernameError = tr("The WebUI username must be at least 3 characters long.");
+    else if (!isValidWebUIUsernameCharacterSet(username))
+        usernameError = tr("The WebUI username must not contain a colon.");
+    m_ui->webUIUsernameError->setText(usernameError);
+
+    const bool isPasswordOk = dontChangePassword || isValidWebUIPasswordLength(webUIPassword());
+    m_ui->webUIPasswordError->setText(isPasswordOk ? QString() : tr("The WebUI password must be at least 6 characters long."));
+
+    if (usernameError.isEmpty() && isPasswordOk)
+        return true;
+
+    showInput(usernameError.isEmpty() ? m_ui->textWebUIPassword : m_ui->textWebUIUsername);
+    return false;
 }
 #endif
 
 void OptionsDialog::showConnectionTab()
 {
-    m_ui->tabSelection->setCurrentRow(TAB_CONNECTION);
+    setCurrentPage(TAB_CONNECTION);
 }
 
 void OptionsDialog::showSpeedWidgetSetting()
 {
-    m_ui->tabSelection->setCurrentRow(TAB_ADVANCED);
-    m_advancedSettings->showSpeedWidgetSetting();
+    setCurrentPage(TAB_ADVANCED);
+    showInput(m_advancedSettings->speedWidgetSetting());
 }
 
 void OptionsDialog::showRSSTab()
 {
-    m_ui->tabSelection->setCurrentRow(TAB_RSS);
+    setCurrentPage(TAB_RSS);
 }
 
 #ifndef DISABLE_WEBUI
@@ -2277,28 +2562,22 @@ void OptionsDialog::handleIPFilterParsed(bool error, int ruleCount)
 {
     setCursor(QCursor(Qt::ArrowCursor));
     if (error)
-        QMessageBox::warning(this, tr("Parsing error"), tr("Failed to parse the provided IP filter"));
+        Toast::show(window(), Toast::Type::Error, tr("Failed to parse the provided IP filter"));
     else
-        QMessageBox::information(this, tr("Successfully refreshed"), tr("Successfully parsed the provided IP filter: %1 rules were applied.", "%1 is a number").arg(ruleCount));
+        Toast::show(window(), Toast::Type::Success, tr("Successfully parsed the provided IP filter: %1 rules were applied.", "%1 is a number").arg(ruleCount));
     m_refreshingIpFilter = false;
     disconnect(BitTorrent::Session::instance(), &BitTorrent::Session::IPFilterParsed, this, &OptionsDialog::handleIPFilterParsed);
-}
-
-bool OptionsDialog::schedTimesOk()
-{
-    if (m_ui->timeEditScheduleFrom->time() == m_ui->timeEditScheduleTo->time())
-    {
-        QMessageBox::warning(this, tr("Time Error"), tr("The start time and the end time can't be the same."));
-        return false;
-    }
-    return true;
 }
 
 void OptionsDialog::on_banListButton_clicked()
 {
     auto *dialog = new BanListOptionsDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dialog, &QDialog::accepted, this, &OptionsDialog::enableApplyButton);
+    connect(dialog, &QDialog::accepted, this, [this]
+    {
+        Preferences::instance()->apply();
+        Toast::show(window(), Toast::Type::Plain, tr("Saved"));
+    });
     dialog->open();
 }
 
@@ -2306,6 +2585,10 @@ void OptionsDialog::on_IPSubnetWhitelistButton_clicked()
 {
     auto *dialog = new IPSubnetWhitelistOptionsDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dialog, &QDialog::accepted, this, &OptionsDialog::enableApplyButton);
+    connect(dialog, &QDialog::accepted, this, [this]
+    {
+        Preferences::instance()->apply();
+        Toast::show(window(), Toast::Type::Plain, tr("Saved"));
+    });
     dialog->open();
 }

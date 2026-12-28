@@ -181,6 +181,7 @@ private slots:
     void on_actionStatistics_triggered();
     void on_actionCreateTorrent_triggered();
     void on_actionOptions_triggered();
+    void closeOptions();
     void on_actionSetGlobalSpeedLimits_triggered();
     void on_actionDocumentation_triggered() const;
     void on_actionOpen_triggered();
@@ -225,6 +226,8 @@ private:
     void updateTransfersPage();
     void updateConnectionStatus();
     void updateNavigation();
+    // Asks what to do with the changes that need the button "Apply"
+    void leaveOptions();
 
     void displayRSSTab(bool enable);
     void displaySearchTab(bool enable);

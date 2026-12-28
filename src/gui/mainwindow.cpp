@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 #include <QAction>
 #include <QActionGroup>
@@ -71,6 +72,7 @@
 #include "base/path.h"
 #include "base/plugins/pluginsengine.h"
 #include "base/preferences.h"
+#include "base/search/searchpluginmanager.h"
 #include "base/rss/rss_folder.h"
 #include "base/rss/rss_session.h"
 #include "base/utils/foreignapps.h"
@@ -102,6 +104,7 @@
 #include "properties/propertieswidget.h"
 #include "properties/proptabbar.h"
 #include "rss/rsswidget.h"
+#include "search/searchpluginselectdialog.h"
 #include "search/searchwidget.h"
 #include "speedlimitdialog.h"
 #include "statsdialog.h"
@@ -197,10 +200,6 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 #endif // Q_OS_MACOS
 
     setTitleSuffix(titleSuffix);
-
-#if (defined(Q_OS_UNIX))
-    m_ui->actionOptions->setText(tr("Preferences"));
-#endif
 
     m_ui->actionOpen->setIcon(UIThemeManager::instance()->getIcon(u"list-add"_s));
     m_ui->actionDownloadFromURL->setIcon(UIThemeManager::instance()->getIcon(u"insert-link"_s));
@@ -580,7 +579,9 @@ void MainWindow::createHeader()
 
     connect(m_header, &PageHeader::backRequested, this, [this]
     {
-        if (m_rssWidget)
+        if (m_options && (m_pages->currentWidget() == m_options))
+            closeOptions();
+        else if (m_rssWidget)
             m_rssWidget->goBack();
     });
     connect(m_header, &PageHeader::sidebarRequested, this, [this]
@@ -760,12 +761,15 @@ void MainWindow::createSidebar()
     connect(m_connectionPopover, &ConnectionPopover::connectionOptionsRequested, this, &MainWindow::showConnectionSettings);
     connect(m_sidebar->connectionButton(), &QAbstractButton::clicked, this, [this] { m_connectionPopover->popup(m_sidebar->connectionButton()); });
     connect(m_sidebar->optionsButton(), &QAbstractButton::clicked, this, &MainWindow::on_actionOptions_triggered);
-#ifdef Q_OS_UNIX
-    m_sidebar->optionsButton()->setText(tr("Preferences"));
-#endif
 
     const auto *closeSidebarShortcut = new QShortcut(Qt::Key_Escape, m_sidebar, nullptr, nullptr, Qt::WidgetWithChildrenShortcut);
-    connect(closeSidebarShortcut, &QShortcut::activated, this, &MainWindow::closeFloatingSidebar);
+    connect(closeSidebarShortcut, &QShortcut::activated, this, [this]
+    {
+        if (m_isFloatingSidebarOpen)
+            closeFloatingSidebar();
+        else if (m_options)
+            closeOptions();
+    });
 
     m_sidebarScrim = new Scrim(m_ui->centralWidget);
     m_sidebarScrim->hide();
@@ -1035,7 +1039,9 @@ void MainWindow::updateLayoutMode()
         m_sidebar->setVisible(isSidebarWanted);
 
     const bool isSidebarVisible = !isNarrow && isSidebarWanted;
-    m_header->setSidebarButtonVisible(!isSidebarVisible);
+    m_header->setSidebarButtonVisible(!isSidebarVisible && !m_options);
+    if (m_options)
+        m_options->setNarrow(!isSidebarVisible);
     m_contentArea->layout()->setContentsMargins((isSidebarVisible ? 0 : CONTENT_MARGIN), 0, CONTENT_MARGIN, CONTENT_MARGIN);
 
     // Details
@@ -1312,11 +1318,16 @@ void MainWindow::handlePageChanged()
     m_searchButton->setChecked((m_searchWidget && (page == m_searchWidget)) || (m_noPythonState && (page == m_noPythonState)));
     m_rssButton->setChecked(m_rssWidget && (page == m_rssWidget));
     m_logButton->setChecked(m_executionLog && (page == m_executionLog));
+    if (m_options && (page != m_options))
+        leaveOptions();
+    updateLayoutMode();
 
     if (page == m_transfersPage)
     {
+        m_header->show();
         m_header->setFixedHeight(Design::Size::PAGE_HEADER);
         m_header->setBackButtonVisible(false);
+        m_sidebar->setNavigationVisible(true);
         m_header->setPageActions(nullptr);
         m_sidebar->setPageContent(m_transferListFiltersWidget);
         updateTransfersPage();
@@ -1357,17 +1368,23 @@ void MainWindow::updatePageView()
         view.title = tr("Execution Log");
         view.actions = m_executionLog->headerActions();
     }
+    else if (m_options && (page == m_options))
+    {
+        view = m_options->currentView();
+    }
     else
     {
         // The transfer list has its own header
         return;
     }
 
+    m_header->setVisible(view.headerHeight > 0);
     m_header->setFixedHeight(view.headerHeight);
     m_header->setTitle(view.title);
     m_header->setCount((view.count > 0) ? QString::number(view.count) : QString());
     m_header->setBackButtonVisible(view.isSubpage);
     m_header->setPageActions(view.actions);
+    m_sidebar->setNavigationVisible(view.isNavigationVisible);
     m_sidebar->setPageContent(view.sidebarContent);
 }
 
@@ -1988,7 +2005,7 @@ void MainWindow::optionsSaved()
 void MainWindow::showStatusBar(bool show)
 {
     const bool hasTorrents = (m_transferListWidget->getSourceModel()->rowCount() > 0);
-    m_statusBar->setVisible(show && hasTorrents);
+    m_statusBar->setVisible((m_pages->currentWidget() == m_transfersPage) && show && hasTorrents);
 }
 
 void MainWindow::showFiltersSidebar(const bool show)
@@ -2150,21 +2167,63 @@ PropertiesWidget *MainWindow::propertiesWidget() const
 // Display Program Options
 void MainWindow::on_actionOptions_triggered()
 {
-    if (m_options)
+    if (!m_options)
     {
-        m_options->activateWindow();
-    }
-    else
-    {
-        m_options = new OptionsDialog(app(), this);
-        m_options->setAttribute(Qt::WA_DeleteOnClose);
+        m_options = new OptionsDialog(app(), m_pages);
+        connect(m_options, &OptionsDialog::closeRequested, this, &MainWindow::closeOptions);
+        connect(m_options, &OptionsDialog::searchFieldRequested, this, &MainWindow::openFloatingSidebar);
         connect(m_options, &OptionsDialog::rssDownloaderRequested, this, [this]
         {
             displayRSSTab();
             m_rssWidget->showDownloader();
         });
-        m_options->open();
+        connect(m_options, &OptionsDialog::searchPluginsRequested, this, [this]
+        {
+            auto *dialog = new SearchPluginSelectDialog(SearchPluginManager::instance(), this);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->open();
+        });
+        m_pages->addWidget(m_options);
     }
+
+    m_pages->setCurrentWidget(m_options);
+    closeFloatingSidebar();
+    m_options->focusNavigation();
+}
+
+void MainWindow::closeOptions()
+{
+    displayTransferTab();
+    m_transferListWidget->setFocus();
+}
+
+void MainWindow::leaveOptions()
+{
+    if (!m_options->hasPendingChanges())
+    {
+        std::exchange(m_options, nullptr)->leave();
+        return;
+    }
+
+    auto *messageBox = new QMessageBox(QMessageBox::Question, tr("Options")
+        , tr("Some settings change only after Apply. Do you want to apply them now?")
+        , QMessageBox::Cancel, this);
+    messageBox->setAttribute(Qt::WA_DeleteOnClose);
+    auto *applyButton = messageBox->addButton(QCoreApplication::translate("QPlatformTheme", "Apply"), QMessageBox::AcceptRole);
+    auto *discardButton = messageBox->addButton(QCoreApplication::translate("QPlatformTheme", "Discard"), QMessageBox::ResetRole);
+    messageBox->setDefaultButton(applyButton);
+    connect(messageBox, &QDialog::finished, this, [this, messageBox, applyButton, discardButton]
+    {
+        if (!m_options)
+            return;
+
+        const QAbstractButton *button = messageBox->clickedButton();
+        if ((button == discardButton) || ((button == applyButton) && m_options->applyPendingChanges()))
+            std::exchange(m_options, nullptr)->leave();
+        else
+            m_pages->setCurrentWidget(m_options);
+    });
+    messageBox->open();
 }
 
 void MainWindow::on_actionShowStatusbar_triggered()

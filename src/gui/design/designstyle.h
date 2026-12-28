@@ -28,7 +28,10 @@
 
 #pragma once
 
+#include <QPointer>
 #include <QProxyStyle>
+
+class QFocusFrame;
 
 // Paints the standard Qt widgets as the components of the design file.
 //
@@ -73,5 +76,6 @@ public:
 private:
     bool eventFilter(QObject *object, QEvent *event) override;
 
+    QPointer<QFocusFrame> m_focusFrame;
     bool m_isKeyboardUsed = false;
 };

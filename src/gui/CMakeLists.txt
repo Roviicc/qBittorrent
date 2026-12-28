@@ -68,6 +68,7 @@ add_library(qbt_gui STATIC
     design/panels.h
     design/popover.h
     design/removablerowdelegate.h
+    design/settings.h
     design/sidebaritemdelegate.h
     design/windowsupport.h
     desktopintegration.h
@@ -197,6 +198,7 @@ add_library(qbt_gui STATIC
     design/panels.cpp
     design/popover.cpp
     design/removablerowdelegate.cpp
+    design/settings.cpp
     design/sidebaritemdelegate.cpp
     design/windowsupport.cpp
     desktopintegration.cpp

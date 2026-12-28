@@ -244,12 +244,15 @@ NavigationSidebar::NavigationSidebar(QWidget *parent)
     layout->setContentsMargins(PADDING, PADDING, PADDING, PADDING);
     layout->setSpacing(0);
 
-    layout->addWidget(m_appMenuButton, 0, Qt::AlignLeft);
-    layout->addSpacing(12);
-
+    m_navigation = new QWidget;
+    auto *navigationLayout = new QVBoxLayout(m_navigation);
+    navigationLayout->setContentsMargins(0, 0, 0, 0);
+    navigationLayout->setSpacing(12);
+    navigationLayout->addWidget(m_appMenuButton, 0, Qt::AlignLeft);
     m_pagesLayout = new QVBoxLayout;
     m_pagesLayout->setSpacing(2);
-    layout->addLayout(m_pagesLayout);
+    navigationLayout->addLayout(m_pagesLayout);
+    layout->addWidget(m_navigation);
 
     auto *contentArea = new QWidget;
     contentArea->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
@@ -299,6 +302,13 @@ void NavigationSidebar::setPageContent(QWidget *widget)
             m_contentLayout->addWidget(widget);
         widget->show();
     }
+}
+
+void NavigationSidebar::setNavigationVisible(const bool value)
+{
+    m_navigation->setVisible(value);
+    m_optionsButton->setVisible(value);
+    m_contentLayout->setContentsMargins(0, (value ? 12 : 0), 0, 12);
 }
 
 void NavigationSidebar::paintEvent([[maybe_unused]] QPaintEvent *event)

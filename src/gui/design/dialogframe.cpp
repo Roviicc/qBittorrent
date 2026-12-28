@@ -63,6 +63,7 @@ namespace
     const QMargins SHADOW_MARGINS {48, 32, 48, 64};
     const int SLIDE_DISTANCE = 8;
     const int RESIZE_BORDER = 6;
+    const int MESSAGE_WIDTH_MAX = 400;
 
     struct ShadowLayer
     {
@@ -322,9 +323,18 @@ void DialogFrame::attachToMessageBox(QMessageBox *messageBox)
     {
         text->setContentsMargins(0, 0, 0, 0);
         text->setIndent(0);
+        // Long questions get more lines instead of a very wide or a cut text
+        text->setMinimumWidth(qMin(text->sizeHint().width(), MESSAGE_WIDTH_MAX));
+        text->setWordWrap(true);
     }
     if (auto *grid = qobject_cast<QGridLayout *>(messageBox->layout()))
+    {
         grid->setHorizontalSpacing(0);
+        // The room between the icon and the text
+        QLayoutItem *indentItem = grid->itemAtPosition(0, 1);
+        if (QSpacerItem *spacer = indentItem ? indentItem->spacerItem() : nullptr)
+            spacer->changeSize(0, 0);
+    }
 
     auto *frame = new DialogFrame(messageBox);
     frame->setCloseButtonVisible(false);
@@ -381,6 +391,15 @@ DialogFrame::DialogFrame(QDialog *dialog)
     m_body = new QWidget(m_surface);
     m_body->setLayout(bodyLayout);
     bodyLayout->setContentsMargins(20, 8, 20, 20);
+    // A scroll area cuts off everything outside of it, also the focus ring of the first and the last field
+    if (const auto *scrollArea = (bodyLayout->count() > 0) ? qobject_cast<QScrollArea *>(bodyLayout->itemAt(0)->widget()) : nullptr
+            ; scrollArea && scrollArea->widget() && scrollArea->widget()->layout())
+    {
+        const QMargins ringMargins {4, 0, 4, 0};
+        bodyLayout->setContentsMargins(bodyLayout->contentsMargins() - ringMargins);
+        QLayout *contentLayout = scrollArea->widget()->layout();
+        contentLayout->setContentsMargins(contentLayout->contentsMargins() + ringMargins);
+    }
 
     m_surfaceLayout = new QVBoxLayout(m_surface);
     m_surfaceLayout->setContentsMargins(1, 1, 1, 1);

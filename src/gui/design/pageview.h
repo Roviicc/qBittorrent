@@ -43,6 +43,9 @@ struct PageView
     bool isSubpage = false;
     // The sidebar can highlight a row of its own content instead of the page
     bool isNavigationHighlighted = true;
+    // The sidebar can show only its own content, for example the list of the options pages
+    bool isNavigationVisible = true;
+    // There is no page header for 0
     int headerHeight = Design::Size::PAGE_HEADER;
     QWidget *actions = nullptr;
     QWidget *sidebarContent = nullptr;

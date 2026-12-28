@@ -116,10 +116,13 @@ public:
     // The part of the sidebar that belongs to the current page, for example the filters of the transfer list.
     // Nothing is shown for a null pointer.
     void setPageContent(QWidget *widget);
+    // Without the navigation only the content and the connection status are shown
+    void setNavigationVisible(bool value);
 
 private:
     void paintEvent(QPaintEvent *event) override;
 
+    QWidget *m_navigation = nullptr;
     AppMenuButton *m_appMenuButton = nullptr;
     SidebarButton *m_connectionButton = nullptr;
     SidebarButton *m_optionsButton = nullptr;
