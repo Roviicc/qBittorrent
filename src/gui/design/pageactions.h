@@ -48,8 +48,7 @@ public:
     // A widget is always visible
     void addWidget(QWidget *widget, int stretch = 0);
     // A checkable action shows a check mark. `kind` is the kind of the button in `DesignStyle`.
-    QPushButton *addAction(QAction *action, const QString &iconName = {}, const QString &kind = QStringLiteral("ghost"));
-    using QWidget::addAction;
+    QPushButton *addActionButton(QAction *action, const QString &iconName = {}, const QString &kind = QStringLiteral("ghost"));
     // The actions themselves do not change, because they can be used in other places too
     void setActionsVisible(const QList<QAction *> &actions, bool visible);
 

@@ -84,7 +84,7 @@ void PageActions::addWidget(QWidget *widget, const int stretch)
     updateGeometry();
 }
 
-QPushButton *PageActions::addAction(QAction *action, const QString &iconName, const QString &kind)
+QPushButton *PageActions::addActionButton(QAction *action, const QString &iconName, const QString &kind)
 {
     auto *button = new QPushButton(this);
     button->setProperty("kind", (action->isCheckable() ? u"toggle"_s : kind));

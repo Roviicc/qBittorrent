@@ -330,19 +330,19 @@ void RSSWidget::createHeaderActions()
     m_rssFilter->setMaximumWidth(FILTER_WIDTH);
     m_headerActions->addWidget(m_rssFilter);
 
-    m_headerActions->addAction(m_ui->actionMarkItemsRead, u"check"_s);
+    m_headerActions->addActionButton(m_ui->actionMarkItemsRead, u"check"_s);
 
     auto *updateAllAction = new QAction(tr("Update all"), this);
     updateAllAction->setToolTip(tr("Refresh RSS streams"));
     connect(updateAllAction, &QAction::triggered, this, &RSSWidget::refreshAllFeeds);
-    m_headerActions->addAction(updateAllAction, u"refresh"_s);
+    m_headerActions->addActionButton(updateAllAction, u"refresh"_s);
 
     auto *downloaderAction = new QAction(tr("RSS Downloader..."), this);
     downloaderAction->setIconText(downloaderAction->text());
     connect(downloaderAction, &QAction::triggered, this, &RSSWidget::showDownloader);
-    m_headerActions->addAction(downloaderAction, u"sliders"_s);
+    m_headerActions->addActionButton(downloaderAction, u"sliders"_s);
 
-    m_headerActions->addAction(m_ui->actionNewSubscription, u"plus"_s, {});
+    m_headerActions->addActionButton(m_ui->actionNewSubscription, u"plus"_s, {});
     m_headerActions->hide();
 }
 

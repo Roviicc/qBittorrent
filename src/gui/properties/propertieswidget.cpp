@@ -404,7 +404,7 @@ void PropertiesWidget::createGeneralPage()
     progressSection->addStretch();
 
     using Row = std::pair<QLabel *, QLabel *>;
-    const auto createSection = [page, createTitle](const QString &title, const QList<Row> &rows)
+    const auto createSection = [createTitle](const QString &title, const QList<Row> &rows)
     {
         auto *section = new QGridLayout;
         section->setHorizontalSpacing(0);

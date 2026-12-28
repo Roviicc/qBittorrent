@@ -124,7 +124,7 @@ AutomatedRssDownloader::AutomatedRssDownloader(QWidget *parent)
         // The text of a button would lose its dots
         action->setIconText(QString(text).remove(u'&'));
         connect(action, &QAction::triggered, this, slot);
-        m_headerActions->addAction(action, iconName, kind);
+        m_headerActions->addActionButton(action, iconName, kind);
     };
     addAction(tr("&Import..."), {}, u"ghost"_s, &AutomatedRssDownloader::onImportBtnClicked);
     addAction(tr("&Export..."), {}, u"ghost"_s, &AutomatedRssDownloader::onExportBtnClicked);

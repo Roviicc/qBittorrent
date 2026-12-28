@@ -92,17 +92,17 @@ ExecutionLogWidget::ExecutionLogWidget(const Log::MsgTypes types, const QList<QA
     m_tabs->setCurrentIndex(m_pages->indexOf(m_generalPage));
 
     for (QAction *action : typeActions)
-        m_headerActions->addAction(action);
+        m_headerActions->addActionButton(action);
     m_copyAction = new QAction(tr("Copy all"), this);
     connect(m_copyAction, &QAction::triggered, this, [this]
     {
         m_messageView->copyAll();
         Toast::show(window(), Toast::Type::Success, tr("The messages were copied."));
     });
-    m_headerActions->addAction(m_copyAction, u"copy"_s, {});
+    m_headerActions->addActionButton(m_copyAction, u"copy"_s, {});
     m_clearAction = new QAction(tr("Clear all"), this);
     connect(m_clearAction, &QAction::triggered, Logger::instance(), &Logger::clearProblems);
-    m_headerActions->addAction(m_clearAction);
+    m_headerActions->addActionButton(m_clearAction);
     m_headerActions->hide();
 
     connect(m_pages, &QStackedWidget::currentChanged, this, &ExecutionLogWidget::updateActions);
