@@ -45,3 +45,6 @@
 
 #define QBT_VERSION "v" PROJECT_VERSION
 #define QBT_VERSION_2 PROJECT_VERSION
+
+// The place for the bug reports of this version of the application
+#define QBT_BUG_REPORT_URL "https://github.com/Roviicc/qBittorrent/issues"

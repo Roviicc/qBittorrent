@@ -328,6 +328,25 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
     {
         if (qobject_cast<QCheckBox *>(object) || qobject_cast<QRadioButton *>(object))
             updateFocusFrame((event->type() == QEvent::FocusIn) ? static_cast<QWidget *>(object) : nullptr);
+
+        // A text with links gets the focus first, and its first link only with one more key press
+        if (auto *label = qobject_cast<QLabel *>(object); label && (event->type() == QEvent::FocusIn)
+                && label->textInteractionFlags().testFlag(Qt::LinksAccessibleByKeyboard))
+        {
+            const Qt::FocusReason reason = static_cast<QFocusEvent *>(event)->reason();
+            if ((reason == Qt::TabFocusReason) || (reason == Qt::BacktabFocusReason))
+            {
+                QMetaObject::invokeMethod(label, [label, reason]
+                {
+                    if (!label->hasFocus())
+                        return;
+                    const bool isForward = (reason == Qt::TabFocusReason);
+                    QKeyEvent keyEvent {QEvent::KeyPress, (isForward ? Qt::Key_Tab : Qt::Key_Backtab)
+                        , (isForward ? Qt::NoModifier : Qt::ShiftModifier)};
+                    QCoreApplication::sendEvent(label, &keyEvent);
+                }, Qt::QueuedConnection);
+            }
+        }
     }
     else if (event->type() == QEvent::Wheel)
     {
@@ -554,6 +573,7 @@ void DesignStyle::drawPrimitive(const PrimitiveElement element, const QStyleOpti
         return;
 
     case PE_FrameDefaultButton:
+    case PE_PanelScrollAreaCorner:
         return;
 
     case PE_IndicatorCheckBox:

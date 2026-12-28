@@ -29,18 +29,55 @@
 
 #include "stacktracedialog.h"
 
+#include <QClipboard>
+#include <QCoreApplication>
+#include <QFontDatabase>
+#include <QPushButton>
 #include <QString>
 #include <QSysInfo>
 
 #include "base/utils/misc.h"
 #include "base/version.h"
+#include "design/dialogframe.h"
 #include "ui_stacktracedialog.h"
+#include "uithememanager.h"
+
+using namespace Qt::Literals::StringLiterals;
+
+namespace
+{
+    const int DIALOG_WIDTH = 576;
+}
 
 StacktraceDialog::StacktraceDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui(new Ui::StacktraceDialog)
 {
     m_ui->setupUi(this);
+
+    // The application can also crash before the icons are ready
+    if (const auto *themeManager = UIThemeManager::instance())
+        setWindowIcon(themeManager->getIcon(u"qbittorrent"_s));
+
+    // The same texts are printed to the terminal
+    setWindowTitle(QCoreApplication::translate("signalHandler", "qBittorrent has crashed"));
+    m_ui->labelReport->setText(QCoreApplication::translate("signalHandler", "Please file a bug report at %1 and provide the following information:")
+        .arg(u"<a href=\"%1\">%1</a>"_s.arg(QStringLiteral(QBT_BUG_REPORT_URL))));
+
+    m_ui->detailsText->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_ui->detailsButton->setContent(m_ui->detailsText);
+    m_ui->detailsButton->setExpanded(false);
+
+    auto *copyButton = m_ui->buttonBox->addButton(tr("Copy details"), QDialogButtonBox::AcceptRole);
+    copyButton->setDefault(true);
+    connect(copyButton, &QAbstractButton::clicked, this, &StacktraceDialog::copyDetails);
+    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    auto *frame = new DialogFrame(this);
+    frame->addFooterWidget(m_ui->labelCopied);
+    frame->setFixedWidth(DIALOG_WIDTH);
+    m_ui->labelCopied->hide();
+    copyButton->setFocus();
 }
 
 StacktraceDialog::~StacktraceDialog()
@@ -52,28 +89,17 @@ void StacktraceDialog::setText(const QString &signalName, const QString &stacktr
 {
     // try not to call signal-unsafe functions
 
-    const QString htmlStr = QStringLiteral(
-        "<p align=center><font size=7 color=red><b>"
-        "qBittorrent has crashed"
-        "</b></font></p>"
-        "<p><font size=4>"
-        "Please file a bug report at "
-        "<a href=\"https://bugs.qbittorrent.org\">https://bugs.qbittorrent.org</a> "
-        "and provide the following information:"
-        "</font></p><br/>"
-        "<hr>"
-        "<p align=center><font size=4>"
-        "qBittorrent version: " QBT_VERSION " %1<br/>"
-        "Libtorrent version: %2<br/>"
-        "Qt version: %3<br/>"
-        "Boost version: %4<br/>"
-        "OpenSSL version: %5<br/>"
-        "zlib version: %6<br/>"
-        "OS version: %7<br/><br/>"
-        "Caught signal: %8"
-        "</font></p>"
-        "<pre><code>```\n%9\n```</code></pre>"
-        "<hr><br/>")
+    // Not translated, because it is for the bug report
+    const QString details = QStringLiteral(
+        "qBittorrent version: " QBT_VERSION " %1\n"
+        "Libtorrent version: %2\n"
+        "Qt version: %3\n"
+        "Boost version: %4\n"
+        "OpenSSL version: %5\n"
+        "zlib version: %6\n"
+        "OS version: %7\n\n"
+        "Caught signal: %8\n"
+        "```\n%9\n```\n")
             .arg(QSysInfo::buildCpuArchitecture()
                  , Utils::Misc::libtorrentVersionString()
                  , Utils::Misc::qtVersionString()
@@ -84,5 +110,12 @@ void StacktraceDialog::setText(const QString &signalName, const QString &stacktr
                  , signalName
                  , stacktrace);
 
-    m_ui->errorText->setHtml(htmlStr);
+    m_ui->detailsText->setPlainText(details);
+}
+
+void StacktraceDialog::copyDetails()
+{
+    // On some systems the copied text is lost when the application ends, so the message stays
+    QGuiApplication::clipboard()->setText(m_ui->detailsText->toPlainText());
+    m_ui->labelCopied->show();
 }
