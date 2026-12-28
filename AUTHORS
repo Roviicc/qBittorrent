@@ -57,6 +57,10 @@ Images Authors:
   license: MIT
   url: https://github.com/lipis/flag-icons/
 
+* files: src/icons/design/*.svg
+  copyright: Roviicc (Roveec Icons, drawn for this version of qBittorrent)
+  license: GPLv2+
+
 * file: src/webui/www/private/images/tabs.gif
   copyright: Greg Houston <gregory.houston@gmail.com>
   license: MIT
