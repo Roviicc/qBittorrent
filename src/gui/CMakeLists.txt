@@ -47,11 +47,13 @@ add_library(qbt_gui STATIC
     advancedsettings.h
     autoexpandabledialog.h
     banlistoptionsdialog.h
-    color.h
     colorscheme.h
     cookiesdialog.h
     cookiesmodel.h
     deletionconfirmationdialog.h
+    design/designicons.h
+    design/designstyle.h
+    design/designtokens.h
     desktopintegration.h
     downloadfromurldialog.h
     executionlogwidget.h
@@ -161,6 +163,9 @@ add_library(qbt_gui STATIC
     cookiesdialog.cpp
     cookiesmodel.cpp
     deletionconfirmationdialog.cpp
+    design/designicons.cpp
+    design/designstyle.cpp
+    design/designtokens.cpp
     desktopintegration.cpp
     downloadfromurldialog.cpp
     executionlogwidget.cpp
@@ -258,7 +263,11 @@ add_library(qbt_gui STATIC
     ${UI_HEADERS}
 )
 
-target_sources(qbt_gui INTERFACE about.qrc)
+target_sources(qbt_gui INTERFACE
+    about.qrc
+    design/fonts/fonts.qrc
+    ../icons/design/design.qrc
+)
 
 # UI headers will be generated in ${CMAKE_CURRENT_BINARY_DIR}
 target_include_directories(qbt_gui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
@@ -266,6 +275,7 @@ target_include_directories(qbt_gui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(qbt_gui
     PRIVATE
         qbt_base
+        Qt::Svg
     PUBLIC
         Qt::Gui
         Qt::Widgets

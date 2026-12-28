@@ -41,6 +41,9 @@
 #include "base/path.h"
 #include "base/profile.h"
 #include "base/preferences.h"
+#include "design/designicons.h"
+#include "design/designstyle.h"
+#include "design/designtokens.h"
 #include "uithemecommon.h"
 
 #ifdef Q_OS_WIN
@@ -53,9 +56,7 @@ namespace
 {
     bool isDarkTheme()
     {
-        const QPalette palette = qApp->palette();
-        const QColor &color = palette.color(QPalette::Active, QPalette::Base);
-        return (color.lightness() < 127);
+        return Design::isDark();
     }
 
     Path resolveThemePath(const Path &themePath)
@@ -90,13 +91,21 @@ UIThemeManager::UIThemeManager()
     updateSystemColorMode();
 #endif
 
-    if (const QString styleName = Preferences::instance()->getStyle(); styleName.compare(u"system", Qt::CaseInsensitive) != 0)
+    Design::initialize();
+    applyColorScheme();
+
+    const QString styleName = Preferences::instance()->getStyle();
+    m_useDesignStyle = (styleName.compare(u"system", Qt::CaseInsensitive) == 0);
+    if (!m_useDesignStyle && !QApplication::setStyle(styleName))
     {
-        if (!QApplication::setStyle(styleName))
-            LogMsg(tr("Set app style failed. Unknown style: \"%1\"").arg(styleName), Log::WARNING);
+        LogMsg(tr("Set app style failed. Unknown style: \"%1\"").arg(styleName), Log::WARNING);
+        m_useDesignStyle = true;
     }
 
-    applyColorScheme();
+    if (m_useDesignStyle)
+        QApplication::setStyle(new DesignStyle);
+    else
+        Design::setUsesPalette(true);
 
     connect(QApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &UIThemeManager::onColorSchemeChanged);
 
@@ -122,7 +131,8 @@ UIThemeManager::UIThemeManager()
 
     if (m_useCustomTheme)
     {
-        applyPalette();
+        if (applyPalette())
+            Design::setUsesPalette(true);
         applyStyleSheet();
     }
 }
@@ -143,6 +153,8 @@ void UIThemeManager::setColorScheme(const ColorScheme value)
         return;
 
     m_colorSchemeSetting = value;
+    applyColorScheme();
+    onColorSchemeChanged();
 }
 
 void UIThemeManager::applyColorScheme() const
@@ -151,12 +163,15 @@ void UIThemeManager::applyColorScheme() const
     {
     case ColorScheme::System:
     default:
+        Design::setColorScheme(Qt::ColorScheme::Unknown);
         qApp->styleHints()->unsetColorScheme();
         break;
     case ColorScheme::Light:
+        Design::setColorScheme(Qt::ColorScheme::Light);
         qApp->styleHints()->setColorScheme(Qt::ColorScheme::Light);
         break;
     case ColorScheme::Dark:
+        Design::setColorScheme(Qt::ColorScheme::Dark);
         qApp->styleHints()->setColorScheme(Qt::ColorScheme::Dark);
         break;
     }
@@ -182,10 +197,13 @@ void UIThemeManager::applyStyleSheet() const
 
 void UIThemeManager::onColorSchemeChanged()
 {
-    emit themeChanged();
-
     // workaround to refresh styled controls once color scheme is changed
-    QApplication::setStyle(QApplication::style()->name());
+    if (m_useDesignStyle)
+        QApplication::setStyle(new DesignStyle);
+    else
+        QApplication::setStyle(QApplication::style()->name());
+
+    emit themeChanged();
 }
 
 QIcon UIThemeManager::getIcon(const QString &iconId, [[maybe_unused]] const QString &fallback, const ColorMode colorMode) const
@@ -207,7 +225,11 @@ QIcon UIThemeManager::getIcon(const QString &iconId, [[maybe_unused]] const QStr
     }
 #endif
 
-    const QIcon icon {m_themeSource->getIconPath(iconId, colorMode).data()};
+    const Path iconPath = m_themeSource->getIconPath(iconId, colorMode);
+    // An icon from a custom theme is used before the design icon
+    const bool isDefaultIcon = iconPath.data().startsWith(u":/icons/");
+    const QIcon designIcon = isDefaultIcon ? Design::iconForId(iconId) : QIcon();
+    const QIcon icon = designIcon.isNull() ? QIcon(iconPath.data()) : designIcon;
     icons[iconId] = icon;
     return icon;
 }
@@ -305,7 +327,7 @@ void UIThemeManager::updateSystemColorMode()
 }
 #endif
 
-void UIThemeManager::applyPalette() const
+bool UIThemeManager::applyPalette() const
 {
     struct ColorDescriptor
     {
@@ -343,14 +365,20 @@ void UIThemeManager::applyPalette() const
         {u"Palette.ButtonTextDisabled"_s, QPalette::ButtonText, QPalette::Disabled}
     };
 
+    bool hasCustomColors = false;
     QPalette palette = qApp->palette();
     for (const ColorDescriptor &colorDescriptor : paletteColorDescriptors)
     {
         // For backward compatibility, the palette color overrides are read from the section of the "light mode" colors
         const QColor newColor = m_themeSource->getColor(colorDescriptor.id, ColorMode::Light);
         if (newColor.isValid())
+        {
             palette.setColor(colorDescriptor.colorGroup, colorDescriptor.colorRole, newColor);
+            hasCustomColors = true;
+        }
     }
 
-    qApp->setPalette(palette);
+    if (hasCustomColors)
+        qApp->setPalette(palette);
+    return hasCustomColors;
 }

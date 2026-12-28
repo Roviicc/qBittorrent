@@ -36,7 +36,7 @@
 #include <QString>
 
 #include "base/global.h"
-#include "color.h"
+#include "design/designtokens.h"
 
 inline const QString CONFIG_FILE_NAME = u"config.json"_s;
 inline const QString STYLESHEET_FILE_NAME = u"stylesheet.qss"_s;
@@ -50,37 +50,44 @@ struct UIThemeColor
     QColor dark;
 };
 
+inline UIThemeColor themeColor(const Design::Token token)
+{
+    return {Design::color(token, false), Design::color(token, true)};
+}
+
 inline QHash<QString, UIThemeColor> defaultUIThemeColors()
 {
+    using Design::Token;
+
     return {
-        {u"Log.TimeStamp"_s, {Color::Primer::Light::fgSubtle, Color::Primer::Dark::fgSubtle}},
+        {u"Log.TimeStamp"_s, themeColor(Token::TextSecondary)},
         {u"Log.Normal"_s, {{}, {}}},
-        {u"Log.Info"_s, {Color::Primer::Light::accentFg, Color::Primer::Dark::accentFg}},
-        {u"Log.Warning"_s, {Color::Primer::Light::severeFg, Color::Primer::Dark::severeFg}},
-        {u"Log.Critical"_s, {Color::Primer::Light::dangerFg, Color::Primer::Dark::dangerFg}},
-        {u"Log.BannedPeer"_s, {Color::Primer::Light::dangerFg, Color::Primer::Dark::dangerFg}},
+        {u"Log.Info"_s, themeColor(Token::TextLink)},
+        {u"Log.Warning"_s, themeColor(Token::StatusWarning)},
+        {u"Log.Critical"_s, themeColor(Token::StatusError)},
+        {u"Log.BannedPeer"_s, themeColor(Token::StatusError)},
 
         {u"RSS.ReadArticle"_s, {{}, {}}},
         {u"RSS.UnreadArticle"_s, {{}, {}}},
 
-        {u"TransferList.Downloading"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.StalledDownloading"_s, {Color::Primer::Light::successEmphasis, Color::Primer::Dark::successEmphasis}},
-        {u"TransferList.DownloadingMetadata"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.ForcedDownloadingMetadata"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.ForcedDownloading"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.Uploading"_s, {Color::Primer::Light::accentFg, Color::Primer::Dark::accentFg}},
-        {u"TransferList.StalledUploading"_s, {Color::Primer::Light::accentEmphasis, Color::Primer::Dark::accentEmphasis}},
-        {u"TransferList.ForcedUploading"_s, {Color::Primer::Light::accentFg, Color::Primer::Dark::accentFg}},
-        {u"TransferList.QueuedDownloading"_s, {Color::Primer::Light::scaleYellow6, Color::Primer::Dark::scaleYellow6}},
-        {u"TransferList.QueuedUploading"_s, {Color::Primer::Light::scaleYellow6, Color::Primer::Dark::scaleYellow6}},
-        {u"TransferList.CheckingDownloading"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.CheckingUploading"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.CheckingResumeData"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.StoppedDownloading"_s, {Color::Primer::Light::fgMuted, Color::Primer::Dark::fgMuted}},
-        {u"TransferList.StoppedUploading"_s, {Color::Primer::Light::doneFg, Color::Primer::Dark::doneFg}},
-        {u"TransferList.Moving"_s, {Color::Primer::Light::successFg, Color::Primer::Dark::successFg}},
-        {u"TransferList.MissingFiles"_s, {Color::Primer::Light::dangerFg, Color::Primer::Dark::dangerFg}},
-        {u"TransferList.Error"_s, {Color::Primer::Light::dangerFg, Color::Primer::Dark::dangerFg}},
+        {u"TransferList.Downloading"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.StalledDownloading"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.DownloadingMetadata"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.ForcedDownloadingMetadata"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.ForcedDownloading"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.Uploading"_s, themeColor(Token::StatusUploading)},
+        {u"TransferList.StalledUploading"_s, themeColor(Token::StatusUploading)},
+        {u"TransferList.ForcedUploading"_s, themeColor(Token::StatusUploading)},
+        {u"TransferList.QueuedDownloading"_s, themeColor(Token::StatusQueued)},
+        {u"TransferList.QueuedUploading"_s, themeColor(Token::StatusQueued)},
+        {u"TransferList.CheckingDownloading"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.CheckingUploading"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.CheckingResumeData"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.StoppedDownloading"_s, themeColor(Token::StatusStopped)},
+        {u"TransferList.StoppedUploading"_s, themeColor(Token::StatusCompleted)},
+        {u"TransferList.Moving"_s, themeColor(Token::StatusDownloading)},
+        {u"TransferList.MissingFiles"_s, themeColor(Token::StatusError)},
+        {u"TransferList.Error"_s, themeColor(Token::StatusError)},
 
         {u"PiecesBar.Border"_s, {{}, {}}},
         {u"PiecesBar.Piece"_s, {{}, {}}},

@@ -75,7 +75,7 @@ signals:
 private:
     UIThemeManager(); // singleton class
 
-    void applyPalette() const;
+    bool applyPalette() const;
     void applyStyleSheet() const;
     void onColorSchemeChanged();
 
@@ -85,6 +85,7 @@ private:
 
     static UIThemeManager *m_instance;
     const bool m_useCustomTheme;
+    bool m_useDesignStyle = true;
     SettingValue<ColorScheme> m_colorSchemeSetting;
     SettingValue<TrayIconStyle> m_trayIconStyleSetting;
 #if (defined(Q_OS_UNIX) && !defined(Q_OS_MACOS))
