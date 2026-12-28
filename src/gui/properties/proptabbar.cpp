@@ -28,108 +28,53 @@
 
 #include "proptabbar.h"
 
+#include <QActionGroup>
 #include <QButtonGroup>
-#include <QFocusEvent>
-#include <QKeySequence>
+#include <QMenu>
 #include <QPushButton>
-#include <QSpacerItem>
 
 #include "base/global.h"
-#include "gui/uithememanager.h"
-
-namespace
-{
-    class PropTabButton final : public QPushButton
-    {
-        Q_OBJECT
-        Q_DISABLE_COPY_MOVE(PropTabButton)
-
-    public:
-        using QPushButton::QPushButton;
-
-        void setPersistentDown(const bool down)
-        {
-            m_persistentDown = down;
-            setDown(down);
-        }
-
-    private:
-        void focusOutEvent(QFocusEvent *event) override
-        {
-            QPushButton::focusOutEvent(event);
-            if (m_persistentDown)
-                setDown(true);
-        }
-
-        bool m_persistentDown = false;
-    };
-}
+#include "gui/design/designicons.h"
 
 PropTabBar::PropTabBar(QWidget *parent)
     : QHBoxLayout(parent)
+    , m_btnGroup {new QButtonGroup(this)}
 {
-    setAlignment(Qt::AlignLeft | Qt::AlignCenter);
     setSpacing(3);
-    m_btnGroup = new QButtonGroup(this);
-    // General tab
-    QPushButton *mainInfosButton = new PropTabButton(
-#ifndef Q_OS_MACOS
-            UIThemeManager::instance()->getIcon(u"help-about"_s, u"document-properties"_s),
-#endif
-            tr("General"), parent);
-    mainInfosButton->setShortcut(Qt::ALT | Qt::Key_G);
-    addWidget(mainInfosButton);
-    m_btnGroup->addButton(mainInfosButton, MainTab);
-    // Trackers tab
-    QPushButton *trackersButton = new PropTabButton(
-#ifndef Q_OS_MACOS
-            UIThemeManager::instance()->getIcon(u"trackers"_s, u"network-server"_s),
-#endif
-            tr("Trackers"), parent);
-    trackersButton->setShortcut(Qt::ALT | Qt::Key_C);
-    addWidget(trackersButton);
-    m_btnGroup->addButton(trackersButton, TrackersTab);
-    // Peers tab
-    QPushButton *peersButton = new PropTabButton(
-#ifndef Q_OS_MACOS
-            UIThemeManager::instance()->getIcon(u"peers"_s),
-#endif
-            tr("Peers"), parent);
-    peersButton->setShortcut(Qt::ALT | Qt::Key_R);
-    addWidget(peersButton);
-    m_btnGroup->addButton(peersButton, PeersTab);
-    // URL seeds tab
-    QPushButton *URLSeedsButton = new PropTabButton(
-#ifndef Q_OS_MACOS
-            UIThemeManager::instance()->getIcon(u"network-server"_s),
-#endif
-            tr("HTTP Sources"), parent);
-    URLSeedsButton->setShortcut(Qt::ALT | Qt::Key_B);
-    addWidget(URLSeedsButton);
-    m_btnGroup->addButton(URLSeedsButton, URLSeedsTab);
-    // Files tab
-    QPushButton *filesButton = new PropTabButton(
-#ifndef Q_OS_MACOS
-            UIThemeManager::instance()->getIcon(u"directory"_s),
-#endif
-            tr("Content"), parent);
-    filesButton->setShortcut(Qt::ALT | Qt::Key_Z);
-    addWidget(filesButton);
-    m_btnGroup->addButton(filesButton, FilesTab);
-    // Spacer
-    addItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Fixed));
-    // Speed tab
-    QPushButton *speedButton = new PropTabButton(
-#ifndef Q_OS_MACOS
-            UIThemeManager::instance()->getIcon(u"chart-line"_s),
-#endif
-            tr("Speed"), parent);
-    speedButton->setShortcut(Qt::ALT | Qt::Key_D);
-    addWidget(speedButton);
-    m_btnGroup->addButton(speedButton, SpeedTab);
-    // SIGNAL/SLOT
-    connect(m_btnGroup, &QButtonGroup::idClicked
-            , this, &PropTabBar::setCurrentIndex);
+
+    const auto addTab = [this, parent](const PropertyTab tab, const QString &text)
+    {
+        auto *button = new QPushButton(text, parent);
+        button->setProperty("kind", u"tab"_s);
+        button->setCheckable(true);
+        addWidget(button);
+        m_btnGroup->addButton(button, tab);
+    };
+    addTab(MainTab, tr("General"));
+    addTab(FilesTab, tr("Content"));
+    addTab(TrackersTab, tr("Trackers"));
+    addTab(PeersTab, tr("Peers"));
+    addTab(SpeedTab, tr("Speed"));
+
+    // HTTP sources are rarely used
+    m_moreButton = new QPushButton(parent);
+    m_moreButton->setProperty("kind", u"tab"_s);
+    m_moreButton->setIcon(Design::icon(u"more"_s));
+    m_moreButton->setCheckable(true);
+    m_moreButton->setToolTip(tr("More"));
+    m_moreButton->setAccessibleName(tr("More"));
+    addWidget(m_moreButton);
+    addStretch();
+
+    m_moreMenu = new QMenu(m_moreButton);
+    m_moreMenu->addAction(tr("HTTP Sources"), this, [this] { setCurrentIndex(URLSeedsTab); });
+    connect(m_moreButton, &QPushButton::clicked, this, [this]
+    {
+        m_moreButton->setChecked(m_currentIndex == URLSeedsTab);
+        m_moreMenu->popup(m_moreButton->mapToGlobal(QPoint(0, (m_moreButton->height() + 4))));
+    });
+
+    connect(m_btnGroup, &QButtonGroup::idClicked, this, &PropTabBar::setCurrentIndex);
 }
 
 int PropTabBar::currentIndex() const
@@ -139,34 +84,20 @@ int PropTabBar::currentIndex() const
 
 void PropTabBar::setCurrentIndex(int index)
 {
-    if (index >= m_btnGroup->buttons().size())
-        index = 0;
-    // If asked to hide or if the currently selected tab is clicked
-    if ((index < 0) || (m_currentIndex == index))
-    {
-        if (m_currentIndex >= 0)
-        {
-          static_cast<PropTabButton *>(m_btnGroup->button(m_currentIndex))->setPersistentDown(false);
-          m_currentIndex = -1;
-          emit visibilityToggled(false);
-        }
+    if ((index < MainTab) || (index > SpeedTab))
+        index = MainTab;
+    if (index == m_currentIndex)
         return;
-    }
-    // Unselect previous tab
-    if (m_currentIndex >= 0)
-    {
-        static_cast<PropTabButton *>(m_btnGroup->button(m_currentIndex))->setPersistentDown(false);
-    }
-    else
-    {
-        // Nothing was selected, show!
-        emit visibilityToggled(true);
-    }
-    // Select the new button
-    static_cast<PropTabButton *>(m_btnGroup->button(index))->setPersistentDown(true);
+
     m_currentIndex = index;
-    // Emit the signal
+
+    const bool isHiddenTab = (index == URLSeedsTab);
+    // A group allows no checked button only when it is not exclusive
+    m_btnGroup->setExclusive(!isHiddenTab);
+    for (QAbstractButton *button : asConst(m_btnGroup->buttons()))
+        button->setChecked(m_btnGroup->id(button) == index);
+    m_moreButton->setChecked(isHiddenTab);
+    m_moreButton->setText(isHiddenTab ? tr("HTTP Sources") : QString());
+
     emit tabChanged(index);
 }
-
-#include "proptabbar.moc"

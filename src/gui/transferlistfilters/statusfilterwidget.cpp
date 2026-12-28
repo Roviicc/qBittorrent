@@ -51,7 +51,7 @@ StatusFilterWidget::StatusFilterWidget(QWidget *parent, TransferListWidget *tran
     downloading->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"downloading"_s));
     auto *seeding = new QListWidgetItem(this);
     seeding->setData(Qt::DisplayRole, tr("Seeding (0)"));
-    seeding->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"upload"_s, u"uploading"_s));
+    seeding->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"uploading"_s, u"upload"_s));
     auto *completed = new QListWidgetItem(this);
     completed->setData(Qt::DisplayRole, tr("Completed (0)"));
     completed->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"checked-completed"_s, u"completed"_s));
@@ -95,10 +95,9 @@ StatusFilterWidget::StatusFilterWidget(QWidget *parent, TransferListWidget *tran
     connect(pref, &Preferences::changed, this, &StatusFilterWidget::configure);
 
     const int storedRow = pref->getTransSelFilter();
-    if (item(((storedRow >= 0) && (storedRow < count())) ? storedRow : 0)->isHidden())
-        setCurrentRow(TorrentFilter::All, QItemSelectionModel::SelectCurrent);
-    else
-        setCurrentRow(storedRow, QItemSelectionModel::SelectCurrent);
+    const bool isValidRow = (storedRow >= 0) && (storedRow < count());
+    setCurrentRow((isValidRow ? storedRow : TorrentFilter::All), QItemSelectionModel::SelectCurrent);
+    updateItemsVisibility();
 }
 
 StatusFilterWidget::~StatusFilterWidget()
@@ -119,7 +118,7 @@ QSize StatusFilterWidget::sizeHint() const
         // Width should be exactly the width of the content
         sizeHintForColumn(0),
         // Height should be exactly the height of the content
-        static_cast<int>((sizeHintForRow(0) + 2 * spacing()) * (numVisibleItems + 0.5))};
+        ((sizeHintForRow(0) + 2 * spacing()) * numVisibleItems)};
 }
 
 void StatusFilterWidget::updateTorrentStatus(const BitTorrent::Torrent *torrent)
@@ -177,24 +176,39 @@ void StatusFilterWidget::updateTexts()
     item(TorrentFilter::Errored)->setData(Qt::DisplayRole, tr("Errored (%1)").arg(m_nbErrored));
 }
 
-void StatusFilterWidget::hideZeroItems()
+void StatusFilterWidget::updateItemsVisibility()
 {
-    item(TorrentFilter::Downloading)->setHidden(m_nbDownloading == 0);
-    item(TorrentFilter::Seeding)->setHidden(m_nbSeeding == 0);
-    item(TorrentFilter::Completed)->setHidden(m_nbCompleted == 0);
-    item(TorrentFilter::Running)->setHidden(m_nbRunning == 0);
-    item(TorrentFilter::Stopped)->setHidden(m_nbStopped == 0);
-    item(TorrentFilter::Active)->setHidden(m_nbActive == 0);
-    item(TorrentFilter::Inactive)->setHidden(m_nbInactive == 0);
-    item(TorrentFilter::Stalled)->setHidden(m_nbStalled == 0);
-    item(TorrentFilter::StalledUploading)->setHidden(m_nbStalledUploading == 0);
-    item(TorrentFilter::StalledDownloading)->setHidden(m_nbStalledDownloading == 0);
-    item(TorrentFilter::Checking)->setHidden(m_nbChecking == 0);
-    item(TorrentFilter::Moving)->setHidden(m_nbMoving == 0);
-    item(TorrentFilter::Errored)->setHidden(m_nbErrored == 0);
+    const bool hideZeroItems = Preferences::instance()->getHideZeroStatusFilters();
+    const auto update = [this, hideZeroItems](const TorrentFilter::Status status, const int torrentsCount, const bool isRare = false)
+    {
+        const bool isHiddenAsRare = isRare && !m_areAllStatusesShown && (currentRow() != status);
+        item(status)->setHidden(isHiddenAsRare || (hideZeroItems && (torrentsCount == 0)));
+    };
+
+    update(TorrentFilter::Downloading, m_nbDownloading);
+    update(TorrentFilter::Seeding, m_nbSeeding);
+    update(TorrentFilter::Completed, m_nbCompleted);
+    update(TorrentFilter::Running, m_nbRunning, true);
+    update(TorrentFilter::Stopped, m_nbStopped);
+    update(TorrentFilter::Active, m_nbActive, true);
+    update(TorrentFilter::Inactive, m_nbInactive, true);
+    update(TorrentFilter::Stalled, m_nbStalled, true);
+    update(TorrentFilter::StalledUploading, m_nbStalledUploading, true);
+    update(TorrentFilter::StalledDownloading, m_nbStalledDownloading, true);
+    update(TorrentFilter::Checking, m_nbChecking, true);
+    update(TorrentFilter::Moving, m_nbMoving, true);
+    update(TorrentFilter::Errored, m_nbErrored);
 
     if (currentItem() && currentItem()->isHidden())
         setCurrentRow(TorrentFilter::All, QItemSelectionModel::SelectCurrent);
+
+    updateGeometry();
+}
+
+void StatusFilterWidget::setAllStatusesShown(const bool value)
+{
+    m_areAllStatusesShown = value;
+    updateItemsVisibility();
 }
 
 void StatusFilterWidget::update(const QList<BitTorrent::Torrent *> &torrents)
@@ -205,10 +219,7 @@ void StatusFilterWidget::update(const QList<BitTorrent::Torrent *> &torrents)
     updateTexts();
 
     if (Preferences::instance()->getHideZeroStatusFilters())
-    {
-        hideZeroItems();
-        updateGeometry();
-    }
+        updateItemsVisibility();
 }
 
 void StatusFilterWidget::showMenu()
@@ -272,23 +283,10 @@ void StatusFilterWidget::torrentAboutToBeDeleted(BitTorrent::Torrent *const torr
     updateTexts();
 
     if (Preferences::instance()->getHideZeroStatusFilters())
-    {
-        hideZeroItems();
-        updateGeometry();
-    }
+        updateItemsVisibility();
 }
 
 void StatusFilterWidget::configure()
 {
-    if (Preferences::instance()->getHideZeroStatusFilters())
-    {
-        hideZeroItems();
-    }
-    else
-    {
-        for (int i = 0; i < count(); ++i)
-            item(i)->setHidden(false);
-    }
-
-    updateGeometry();
+    updateItemsVisibility();
 }

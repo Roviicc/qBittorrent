@@ -789,7 +789,9 @@ void TransferListModel::loadUIThemeResources()
     m_queuedIcon = themeManager->getIcon(u"queued"_s);
     m_stalledDLIcon = themeManager->getIcon(u"stalledDL"_s);
     m_stalledUPIcon = themeManager->getIcon(u"stalledUP"_s);
-    m_uploadingIcon = themeManager->getIcon(u"upload"_s, u"uploading"_s);
+    m_uploadingIcon = themeManager->getIcon(u"uploading"_s, u"upload"_s);
+    m_downloadingMetadataIcon = themeManager->getIcon(u"downloadingMetadata"_s, u"downloading"_s);
+    m_missingFilesIcon = themeManager->getIcon(u"missingFiles"_s, u"error"_s);
 }
 
 QString TransferListModel::statusReason(const BitTorrent::Torrent *torrent) const
@@ -817,9 +819,10 @@ QIcon TransferListModel::getIconByState(const BitTorrent::TorrentState state) co
     {
     case BitTorrent::TorrentState::Downloading:
     case BitTorrent::TorrentState::ForcedDownloading:
+        return m_downloadingIcon;
     case BitTorrent::TorrentState::DownloadingMetadata:
     case BitTorrent::TorrentState::ForcedDownloadingMetadata:
-        return m_downloadingIcon;
+        return m_downloadingMetadataIcon;
     case BitTorrent::TorrentState::StalledDownloading:
         return m_stalledDLIcon;
     case BitTorrent::TorrentState::StalledUploading:
@@ -841,9 +844,10 @@ QIcon TransferListModel::getIconByState(const BitTorrent::TorrentState state) co
     case BitTorrent::TorrentState::Moving:
         return m_movingIcon;
     case BitTorrent::TorrentState::Unknown:
-    case BitTorrent::TorrentState::MissingFiles:
     case BitTorrent::TorrentState::Error:
         return m_errorIcon;
+    case BitTorrent::TorrentState::MissingFiles:
+        return m_missingFilesIcon;
     default:
         Q_UNREACHABLE();
         break;

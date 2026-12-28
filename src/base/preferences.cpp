@@ -175,7 +175,7 @@ void Preferences::showSpeedInTitleBar(const bool show)
 
 bool Preferences::useAlternatingRowColors() const
 {
-    return value(u"Preferences/General/AlternatingRowColors"_s, true);
+    return value(u"Preferences/General/AlternatingRowColors"_s, false);
 }
 
 void Preferences::setAlternatingRowColors(const bool b)
@@ -214,7 +214,7 @@ void Preferences::setProgressBarFollowsTextColor(const bool value)
 
 bool Preferences::getHideZeroValues() const
 {
-    return value(u"Preferences/General/HideZeroValues"_s, false);
+    return value(u"Preferences/General/HideZeroValues"_s, true);
 }
 
 void Preferences::setHideZeroValues(const bool b)
@@ -372,19 +372,6 @@ void Preferences::setLoadTorrentMaxDirectoryDepth(const int value)
     setValue(u"BitTorrent/MaxDirectoryDepth"_s, value);
 }
 
-bool Preferences::isToolbarDisplayed() const
-{
-    return value(u"Preferences/General/ToolbarDisplayed"_s, true);
-}
-
-void Preferences::setToolbarDisplayed(const bool displayed)
-{
-    if (displayed == isToolbarDisplayed())
-        return;
-
-    setValue(u"Preferences/General/ToolbarDisplayed"_s, displayed);
-}
-
 bool Preferences::isTorrentContentDragEnabled() const
 {
     return value(u"Preferences/General/TorrentContentDragEnabled"_s, false);
@@ -413,7 +400,7 @@ void Preferences::setStatusbarDisplayed(const bool displayed)
 
 bool Preferences::isStatusbarFreeDiskSpaceDisplayed() const
 {
-    return value(u"Preferences/General/StatusbarFreeDiskSpaceDisplayed"_s, false);
+    return value(u"Preferences/General/StatusbarFreeDiskSpaceDisplayed"_s, true);
 }
 
 void Preferences::setStatusbarFreeDiskSpaceDisplayed(const bool displayed)
@@ -648,7 +635,7 @@ void Preferences::setMailNotificationSMTPPassword(const QString &password)
 
 int Preferences::getActionOnDblClOnTorrentDl() const
 {
-    return value<int>(u"Preferences/Downloads/DblClOnTorDl"_s, 0);
+    return value<int>(u"Preferences/Downloads/DblClOnTorDl"_s, 5);
 }
 
 void Preferences::setActionOnDblClOnTorrentDl(const int act)
@@ -661,7 +648,7 @@ void Preferences::setActionOnDblClOnTorrentDl(const int act)
 
 int Preferences::getActionOnDblClOnTorrentFn() const
 {
-    return value<int>(u"Preferences/Downloads/DblClOnTorFn"_s, 1);
+    return value<int>(u"Preferences/Downloads/DblClOnTorFn"_s, 5);
 }
 
 void Preferences::setActionOnDblClOnTorrentFn(const int act)
@@ -1734,19 +1721,6 @@ void Preferences::setPeerListState(const QByteArray &state)
     setValue(u"GUI/Qt6/TorrentProperties/PeerListState"_s, state);
 }
 
-QString Preferences::getPropSplitterSizes() const
-{
-    return value<QString>(u"TorrentProperties/SplitterSizes"_s);
-}
-
-void Preferences::setPropSplitterSizes(const QString &sizes)
-{
-    if (sizes == getPropSplitterSizes())
-        return;
-
-    setValue(u"TorrentProperties/SplitterSizes"_s, sizes);
-}
-
 QByteArray Preferences::getPropFileListState() const
 {
     return value<QByteArray>(u"GUI/Qt6/TorrentProperties/FilesListState"_s);
@@ -1957,7 +1931,7 @@ void Preferences::setTagFilterState(const bool checked)
 
 bool Preferences::getTrackerFilterState() const
 {
-    return value(u"TransferListFilters/trackerFilterState"_s, true);
+    return value(u"TransferListFilters/trackerFilterState"_s, false);
 }
 
 void Preferences::setTrackerFilterState(const bool checked)
@@ -2058,19 +2032,6 @@ void Preferences::setRSSWidgetVisible(const bool enabled)
         return;
 
     setValue(u"GUI/RSSWidget/Enabled"_s, enabled);
-}
-
-int Preferences::getToolbarTextPosition() const
-{
-    return value<int>(u"Toolbar/textPosition"_s, -1);
-}
-
-void Preferences::setToolbarTextPosition(const int position)
-{
-    if (position == getToolbarTextPosition())
-        return;
-
-    setValue(u"Toolbar/textPosition"_s, position);
 }
 
 QList<QNetworkCookie> Preferences::getNetworkCookies() const

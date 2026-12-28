@@ -35,6 +35,8 @@
 #include "base/bittorrent/session.h"
 #include "base/global.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/filterlistbehavior.h"
+#include "gui/design/sidebaritemdelegate.h"
 #include "gui/uithememanager.h"
 #include "gui/utils.h"
 #include "tagfiltermodel.h"
@@ -47,7 +49,7 @@ namespace
         if (!index.isValid() || (index.row() == 0))
             return std::nullopt; // All tags
 
-        if (index.row() == 1)
+        if (model->isSpecialItem(index))
             return Tag();  // Untagged
 
         return model->tag(index);
@@ -67,6 +69,8 @@ TagFilterWidget::TagFilterWidget(QWidget *parent)
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setUniformRowHeights(true);
     setHeaderHidden(true);
+    setItemDelegate(new SidebarItemDelegate(this));
+    viewport()->setAutoFillBackground(false);
     setIconSize(Utils::Gui::smallIconSize());
 #if defined(Q_OS_MACOS)
     setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -75,6 +79,7 @@ TagFilterWidget::TagFilterWidget(QWidget *parent)
     setContextMenuPolicy(Qt::CustomContextMenu);
     sortByColumn(0, Qt::AscendingOrder);
     setCurrentIndex(model()->index(0, 0));
+    new FilterListBehavior(this);
 
     connect(this, &TagFilterWidget::collapsed, this, &TagFilterWidget::callUpdateGeometry);
     connect(this, &TagFilterWidget::expanded, this, &TagFilterWidget::callUpdateGeometry);
@@ -108,7 +113,7 @@ void TagFilterWidget::showMenu()
         , this, &TagFilterWidget::addTag);
 
     const auto selectedRows = selectionModel()->selectedRows();
-    if (!selectedRows.empty() && !TagFilterModel::isSpecialItem(selectedRows.first()))
+    if (!selectedRows.empty() && !static_cast<TagFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
         menu->addAction(UIThemeManager::instance()->getIcon(u"edit-clear"_s, u"list-remove"_s), tr("Remove tag")
             , this, &TagFilterWidget::removeTag);
@@ -140,8 +145,8 @@ QSize TagFilterWidget::sizeHint() const
     {
         // Width should be exactly the width of the content
         sizeHintForColumn(0),
-        // Height should be exactly the height of the content
-        static_cast<int>(sizeHintForRow(0) * (model()->rowCount() + 0.5)),
+        // Height should be exactly the height of the content. The first row is hidden.
+        (sizeHintForRow(1) * (model()->rowCount() - 1)),
     };
 }
 
@@ -198,7 +203,7 @@ void TagFilterWidget::addTag()
 void TagFilterWidget::removeTag()
 {
     const auto selectedRows = selectionModel()->selectedRows();
-    if (!selectedRows.empty() && !TagFilterModel::isSpecialItem(selectedRows.first()))
+    if (!selectedRows.empty() && !static_cast<TagFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
         BitTorrent::Session::instance()->removeTag(
             static_cast<TagFilterProxyModel *>(model())->tag(selectedRows.first()));

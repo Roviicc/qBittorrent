@@ -287,24 +287,26 @@ void OptionsDialog::loadBehaviorTabOptions()
     m_ui->comboHideZero->setCurrentIndex(pref->getHideZeroComboValues());
     m_ui->comboHideZero->setEnabled(m_ui->checkHideZero->isChecked());
 
-    m_ui->actionTorrentDlOnDblClBox->setItemData(0, TOGGLE_STOP);
-    m_ui->actionTorrentDlOnDblClBox->setItemData(1, OPEN_DEST);
-    m_ui->actionTorrentDlOnDblClBox->setItemData(2, PREVIEW_FILE);
-    m_ui->actionTorrentDlOnDblClBox->setItemData(3, SHOW_OPTIONS);
-    m_ui->actionTorrentDlOnDblClBox->setItemData(4, NO_ACTION);
+    m_ui->actionTorrentDlOnDblClBox->setItemData(0, SHOW_DETAILS);
+    m_ui->actionTorrentDlOnDblClBox->setItemData(1, TOGGLE_STOP);
+    m_ui->actionTorrentDlOnDblClBox->setItemData(2, OPEN_DEST);
+    m_ui->actionTorrentDlOnDblClBox->setItemData(3, PREVIEW_FILE);
+    m_ui->actionTorrentDlOnDblClBox->setItemData(4, SHOW_OPTIONS);
+    m_ui->actionTorrentDlOnDblClBox->setItemData(5, NO_ACTION);
     int actionDownloading = pref->getActionOnDblClOnTorrentDl();
     if ((actionDownloading < 0) || (actionDownloading >= m_ui->actionTorrentDlOnDblClBox->count()))
-        actionDownloading = TOGGLE_STOP;
+        actionDownloading = SHOW_DETAILS;
     m_ui->actionTorrentDlOnDblClBox->setCurrentIndex(m_ui->actionTorrentDlOnDblClBox->findData(actionDownloading));
 
-    m_ui->actionTorrentFnOnDblClBox->setItemData(0, TOGGLE_STOP);
-    m_ui->actionTorrentFnOnDblClBox->setItemData(1, OPEN_DEST);
-    m_ui->actionTorrentFnOnDblClBox->setItemData(2, PREVIEW_FILE);
-    m_ui->actionTorrentFnOnDblClBox->setItemData(3, SHOW_OPTIONS);
-    m_ui->actionTorrentFnOnDblClBox->setItemData(4, NO_ACTION);
+    m_ui->actionTorrentFnOnDblClBox->setItemData(0, SHOW_DETAILS);
+    m_ui->actionTorrentFnOnDblClBox->setItemData(1, TOGGLE_STOP);
+    m_ui->actionTorrentFnOnDblClBox->setItemData(2, OPEN_DEST);
+    m_ui->actionTorrentFnOnDblClBox->setItemData(3, PREVIEW_FILE);
+    m_ui->actionTorrentFnOnDblClBox->setItemData(4, SHOW_OPTIONS);
+    m_ui->actionTorrentFnOnDblClBox->setItemData(5, NO_ACTION);
     int actionSeeding = pref->getActionOnDblClOnTorrentFn();
     if ((actionSeeding < 0) || (actionSeeding >= m_ui->actionTorrentFnOnDblClBox->count()))
-        actionSeeding = OPEN_DEST;
+        actionSeeding = SHOW_DETAILS;
     m_ui->actionTorrentFnOnDblClBox->setCurrentIndex(m_ui->actionTorrentFnOnDblClBox->findData(actionSeeding));
 
     m_ui->checkBoxHideZeroStatusFilters->setChecked(pref->getHideZeroStatusFilters());

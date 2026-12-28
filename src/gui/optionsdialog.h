@@ -47,7 +47,8 @@ enum DoubleClickAction
     OPEN_DEST = 1,
     PREVIEW_FILE = 2,
     NO_ACTION = 3,
-    SHOW_OPTIONS = 4
+    SHOW_OPTIONS = 4,
+    SHOW_DETAILS = 5
 };
 
 namespace Ui

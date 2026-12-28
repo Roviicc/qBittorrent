@@ -29,9 +29,11 @@
 
 #include "transferlistdelegate.h"
 
+#include <QHeaderView>
 #include <QModelIndex>
 #include <QPainter>
 #include <QTextLayout>
+#include <QTreeView>
 
 #include "base/bittorrent/torrent.h"
 #include "base/preferences.h"
@@ -59,6 +61,24 @@ namespace
 TransferListDelegate::TransferListDelegate(QObject *parent)
     : QStyledItemDelegate(parent)
 {
+}
+
+int TransferListDelegate::firstVisibleColumn(const QHeaderView *header)
+{
+    for (int visualIndex = 0; visualIndex < header->count(); ++visualIndex)
+    {
+        const int logicalIndex = header->logicalIndex(visualIndex);
+        if (!header->isSectionHidden(logicalIndex))
+            return logicalIndex;
+    }
+    return -1;
+}
+
+QRect TransferListDelegate::checkBoxRect(const QRect &cellRect, const Qt::LayoutDirection direction)
+{
+    const int size = Design::Size::ICON;
+    const QRect rect {(cellRect.left() + CHECKBOX_MARGIN), (cellRect.top() + ((cellRect.height() - size) / 2)), size, size};
+    return QStyle::visualRect(direction, cellRect, rect);
 }
 
 bool TransferListDelegate::isCompact() const
@@ -95,6 +115,9 @@ QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
         break;
     }
 
+    if (const auto *view = qobject_cast<const QTreeView *>(option.widget); view && (firstVisibleColumn(view->header()) == index.column()))
+        size.rwidth() += CHECKBOX_COLUMN_WIDTH;
+
     // Two lines of text must fit, also with a large system font
     const int lineHeight = QFontMetrics(Design::font(TextStyle::Body)).height();
     size.setHeight(m_isCompact ? qMax(Design::Size::ROW_COMPACT, (lineHeight + 8)) : qMax(Design::Size::ROW, ((2 * lineHeight) + 4)));
@@ -109,7 +132,17 @@ void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &
     const QWidget *widget = option.widget;
     widget->style()->drawPrimitive(QStyle::PE_PanelItemViewItem, &cellOption, painter, widget);
 
-    const QRect rect = option.rect.adjusted(CELL_PADDING, 0, -CELL_PADDING, 0);
+    const auto position = cellOption.viewItemPosition;
+    const bool isFirst = (position == QStyleOptionViewItem::Beginning) || (position == QStyleOptionViewItem::OnlyOne);
+    const bool isLast = (position == QStyleOptionViewItem::End) || (position == QStyleOptionViewItem::OnlyOne);
+    if (isFirst)
+    {
+        DesignStyle::drawCheckIndicator(painter, checkBoxRect(option.rect, option.direction)
+                , (option.state.testFlag(QStyle::State_Selected) ? Qt::Checked : Qt::Unchecked), true);
+    }
+
+    const QRect rect = QStyle::visualRect(option.direction, option.rect
+            , option.rect.adjusted((CELL_PADDING + (isFirst ? CHECKBOX_COLUMN_WIDTH : 0)), 0, -(CELL_PADDING + (isLast ? CELL_PADDING : 0)), 0));
     if (rect.width() <= 0)
         return;
 
@@ -197,7 +230,8 @@ void TransferListDelegate::paintProgress(QPainter *painter, const QStyleOptionVi
     const QRect textRect = QStyle::visualRect(option.direction, rect, rect.adjusted((PROGRESS_WIDTH + 4), 0, 0, 0));
     painter->setFont(Design::font(TextStyle::Body));
     painter->setPen(Design::color(Token::TextPrimary));
-    painter->drawText(textRect, textFlags(option.direction, Qt::AlignRight), index.data().toString());
+    // Rounded down, so 100% means that nothing is missing. The details show the exact value.
+    painter->drawText(textRect, textFlags(option.direction, Qt::AlignRight), (QString::number(static_cast<int>(progress)) + u'%'));
 }
 
 void TransferListDelegate::paintStatus(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const

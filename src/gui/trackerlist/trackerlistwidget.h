@@ -59,6 +59,7 @@ public slots:
     void deleteSelectedTrackers();
     void editSelectedTracker();
     void showTrackerListMenu();
+    void openAddTrackersDialog();
 
 private:
     void setModel(QAbstractItemModel *model) override;
@@ -67,7 +68,6 @@ private:
     void saveSettings() const;
     QModelIndexList getSelectedTrackerRows() const;
     int visibleColumnsCount() const;
-    void openAddTrackersDialog();
     void displayColumnHeaderMenu();
 
     TrackerListModel *m_model;

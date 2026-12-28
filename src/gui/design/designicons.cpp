@@ -28,6 +28,7 @@
 
 #include "designicons.h"
 
+#include <QFile>
 #include <QGuiApplication>
 #include <QHash>
 #include <QIconEngine>
@@ -138,10 +139,11 @@ namespace
             {u"configure"_s, {u"settings"_s}},
             {u"connected"_s, {u"globe"_s}},
             {u"dialog-warning"_s, {u"warning"_s, Token::StatusWarning}},
-            {u"directory"_s, {u"folder"_s}},
+            {u"directory"_s, {u"folder-open"_s}},
             {u"disconnected"_s, {u"error-circle"_s, Token::StatusError}},
             {u"download"_s, {u"arrow-down"_s, Token::StatusDownloading}},
             {u"downloading"_s, {u"arrow-down-circle"_s, Token::StatusDownloading}},
+            {u"downloadingMetadata"_s, {u"magnet"_s, Token::StatusDownloading}},
             {u"edit-clear"_s, {u"trash"_s}},
             {u"edit-copy"_s, {u"copy"_s}},
             {u"edit-find"_s, {u"search"_s}},
@@ -183,6 +185,8 @@ namespace
             {u"preferences-bittorrent"_s, {u"peers"_s}},
             {u"preferences-desktop"_s, {u"brush"_s}},
             {u"preferences-webui"_s, {u"server"_s}},
+            {u"missingFiles"_s, {u"warning"_s, Token::StatusError}},
+            {u"queue"_s, {u"list"_s}},
             {u"queued"_s, {u"clock"_s, Token::StatusQueued}},
             {u"ratio"_s, {u"chart"_s}},
             {u"reannounce"_s, {u"tracker"_s}},
@@ -190,7 +194,7 @@ namespace
             {u"rss_unread_article"_s, {u"file-text-filled"_s, Token::TextLink}},
             {u"security-high"_s, {u"lock"_s}},
             {u"security-low"_s, {u"shield-alert"_s}},
-            {u"set-location"_s, {u"folder-open"_s}},
+            {u"set-location"_s, {u"pin"_s}},
             {u"slow"_s, {u"gauge-filled"_s, Token::TextLink}},
             {u"slow_off"_s, {u"gauge"_s}},
             {u"speedometer"_s, {u"gauge"_s}},
@@ -204,13 +208,16 @@ namespace
             {u"torrent-creator"_s, {u"file"_s}},
             {u"torrent-magnet"_s, {u"magnet"_s}},
             {u"torrent-start"_s, {u"play"_s}},
-            {u"torrent-start-forced"_s, {u"play-filled"_s}},
+            {u"torrent-export"_s, {u"external-link"_s}},
+            {u"torrent-options"_s, {u"sliders"_s}},
+            {u"torrent-start-forced"_s, {u"arrow-up-circle"_s}},
             {u"torrent-stop"_s, {u"stop"_s}},
             {u"tracker-error"_s, {u"error-circle"_s, Token::StatusError}},
             {u"tracker-warning"_s, {u"warning"_s, Token::StatusWarning}},
             {u"trackerless"_s, {u"tracker"_s}},
             {u"trackers"_s, {u"tracker"_s}},
             {u"upload"_s, {u"arrow-up"_s, Token::StatusUploading}},
+            {u"uploading"_s, {u"arrow-up-circle"_s, Token::StatusUploading}},
             {u"view-categories"_s, {u"folder"_s}},
             {u"view-preview"_s, {u"eye"_s}},
             {u"view-refresh"_s, {u"refresh"_s}},
@@ -230,6 +237,12 @@ QIcon Design::iconForId(const QString &iconId)
 {
     const auto iter = iconMappings().constFind(iconId);
     return (iter != iconMappings().cend()) ? icon(iter->name, iter->token) : QIcon();
+}
+
+QIcon Design::neutralIcon(const QIcon &icon)
+{
+    const QString name = icon.name();
+    return (!name.isEmpty() && QFile::exists(u":/icons/design/" + name + u".svg")) ? Design::icon(name) : icon;
 }
 
 void Design::paintIcon(QPainter *painter, const QRectF &rect, const QString &name, const QColor &color)

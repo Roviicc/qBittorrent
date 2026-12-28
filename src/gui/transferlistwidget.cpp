@@ -39,6 +39,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QRegularExpression>
 #include <QSet>
 #include <QShortcut>
@@ -69,6 +70,7 @@
 #include "torrentoptionsdialog.h"
 #include "trackerentriesdialog.h"
 #include "transferlistdelegate.h"
+#include "transferlistheader.h"
 #include "transferlistsortmodel.h"
 #include "tristateaction.h"
 #include "uithememanager.h"
@@ -82,6 +84,19 @@
 
 namespace
 {
+    const int NAME_MIN_WIDTH = 210;
+
+    const QList<int> DEFAULT_COLUMNS
+    {
+        TransferListModel::TR_NAME,
+        TransferListModel::TR_PROGRESS,
+        TransferListModel::TR_STATUS,
+        TransferListModel::TR_DLSPEED,
+        TransferListModel::TR_UPSPEED,
+        TransferListModel::TR_ETA,
+        TransferListModel::TR_SIZE
+    };
+
     QList<BitTorrent::TorrentID> extractIDs(const QList<BitTorrent::Torrent *> &torrents)
     {
         QList<BitTorrent::TorrentID> torrentIDs;
@@ -119,12 +134,18 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
     : GUIApplicationComponent(app, parent)
     , m_listModel {new TransferListModel(this)}
     , m_sortFilterModel {new TransferListSortModel(this)}
+    , m_delegate {new TransferListDelegate(this)}
+    , m_header {new TransferListHeader(this)}
+    , m_storeCompact {u"GUI/TransferList/CompactRows"_s}
 {
+    setHeader(m_header);
+
     // Load settings
     const bool columnLoaded = loadSettings();
 
     // Create and apply delegate
-    setItemDelegate(new TransferListDelegate(this));
+    m_delegate->setCompact(m_storeCompact.get(false));
+    setItemDelegate(m_delegate);
 
     m_sortFilterModel->setDynamicSortFilter(true);
     m_sortFilterModel->setSourceModel(m_listModel);
@@ -135,6 +156,7 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
     setModel(m_sortFilterModel);
 
     // Visual settings
+    setFrameShape(QFrame::NoFrame);
     setUniformRowHeights(true);
     setRootIsDecorated(false);
     setAllColumnsShowFocus(true);
@@ -156,32 +178,25 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
     // Default hidden columns
     if (!columnLoaded)
     {
-        setColumnHidden(TransferListModel::TR_CREATE_DATE, true);
-        setColumnHidden(TransferListModel::TR_ADD_DATE, true);
-        setColumnHidden(TransferListModel::TR_SEED_DATE, true);
-        setColumnHidden(TransferListModel::TR_UPLIMIT, true);
-        setColumnHidden(TransferListModel::TR_DLLIMIT, true);
-        setColumnHidden(TransferListModel::TR_TRACKER, true);
-        setColumnHidden(TransferListModel::TR_AMOUNT_DOWNLOADED, true);
-        setColumnHidden(TransferListModel::TR_AMOUNT_UPLOADED, true);
-        setColumnHidden(TransferListModel::TR_AMOUNT_DOWNLOADED_SESSION, true);
-        setColumnHidden(TransferListModel::TR_AMOUNT_UPLOADED_SESSION, true);
-        setColumnHidden(TransferListModel::TR_AMOUNT_LEFT, true);
-        setColumnHidden(TransferListModel::TR_TIME_ELAPSED, true);
-        setColumnHidden(TransferListModel::TR_SAVE_PATH, true);
-        setColumnHidden(TransferListModel::TR_DOWNLOAD_PATH, true);
-        setColumnHidden(TransferListModel::TR_INFOHASH_V1, true);
-        setColumnHidden(TransferListModel::TR_INFOHASH_V2, true);
-        setColumnHidden(TransferListModel::TR_COMPLETED, true);
-        setColumnHidden(TransferListModel::TR_RATIO_LIMIT, true);
-        setColumnHidden(TransferListModel::TR_POPULARITY, true);
-        setColumnHidden(TransferListModel::TR_SEEN_COMPLETE_DATE, true);
-        setColumnHidden(TransferListModel::TR_LAST_ACTIVITY, true);
-        setColumnHidden(TransferListModel::TR_TOTAL_SIZE, true);
-        setColumnHidden(TransferListModel::TR_REANNOUNCE, true);
-        setColumnHidden(TransferListModel::TR_PRIVATE, true);
-        setColumnHidden(TransferListModel::TR_SUPER_SEEDING, true);
-        setColumnHidden(TransferListModel::TR_MANAGEMENT_MODE, true);
+        // Few columns, so names can be read. The others are in the display menu.
+        const QHash<int, int> defaultWidths
+        {
+            {TransferListModel::TR_NAME, NAME_MIN_WIDTH},
+            {TransferListModel::TR_PROGRESS, 100},
+            {TransferListModel::TR_STATUS, 196},
+            {TransferListModel::TR_DLSPEED, 100},
+            {TransferListModel::TR_UPSPEED, 88},
+            {TransferListModel::TR_ETA, 72},
+            {TransferListModel::TR_SIZE, 88}
+        };
+        for (int i = 0; i < TransferListModel::NB_COLUMNS; ++i)
+        {
+            setColumnHidden(i, !defaultWidths.contains(i));
+            if (defaultWidths.contains(i))
+                setColumnWidth(i, defaultWidths[i]);
+        }
+        for (int i = 0; i < DEFAULT_COLUMNS.size(); ++i)
+            header()->moveSection(header()->visualIndex(DEFAULT_COLUMNS[i]), i);
     }
 
     //Ensure that at least one column is visible at all times
@@ -214,8 +229,25 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
     header()->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(header(), &QWidget::customContextMenuRequested, this, &TransferListWidget::displayColumnHeaderMenu);
     connect(header(), &QHeaderView::sectionMoved, this, &TransferListWidget::saveSettings);
-    connect(header(), &QHeaderView::sectionResized, this, &TransferListWidget::saveSettings);
+    connect(header(), &QHeaderView::sectionResized, this, [this]
+    {
+        if (m_isFittingColumns)
+            return;
+        saveSettings();
+        // The other columns keep their width while the user drags the border of one
+        QMetaObject::invokeMethod(this, &TransferListWidget::fitColumns, Qt::QueuedConnection);
+    });
     connect(header(), &QHeaderView::sortIndicatorChanged, this, &TransferListWidget::saveSettings);
+
+    const auto onRowsChanged = [this]
+    {
+        m_header->updateCheckState();
+        emit visibleTorrentsCountChanged();
+    };
+    connect(m_sortFilterModel, &QAbstractItemModel::rowsInserted, this, onRowsChanged);
+    connect(m_sortFilterModel, &QAbstractItemModel::rowsRemoved, this, onRowsChanged);
+    connect(m_sortFilterModel, &QAbstractItemModel::modelReset, this, onRowsChanged);
+    connect(m_sortFilterModel, &QAbstractItemModel::layoutChanged, this, onRowsChanged);
 
     const auto *editHotkey = new QShortcut(Qt::Key_F2, this, nullptr, nullptr, Qt::WidgetShortcut);
     connect(editHotkey, &QShortcut::activated, this, &TransferListWidget::renameSelectedTorrent);
@@ -237,6 +269,22 @@ TransferListWidget::~TransferListWidget()
 {
     // Save settings
     saveSettings();
+}
+
+bool TransferListWidget::isCompact() const
+{
+    return m_delegate->isCompact();
+}
+
+void TransferListWidget::setCompact(const bool value)
+{
+    if (value == isCompact())
+        return;
+
+    m_storeCompact = value;
+    m_delegate->setCompact(value);
+    // The row heights are measured again
+    scheduleDelayedItemsLayout();
 }
 
 TransferListModel *TransferListWidget::getSourceModel() const
@@ -314,6 +362,9 @@ void TransferListWidget::torrentDoubleClicked()
         break;
     case SHOW_OPTIONS:
         setTorrentOptions();
+        break;
+    case SHOW_DETAILS:
+        emit detailsRequested();
         break;
     }
 }
@@ -583,9 +634,11 @@ void TransferListWidget::copySelectedComments() const
 
 void TransferListWidget::hideQueuePosColumn(bool hide)
 {
+    // The user shows this column in the display menu
+    if (!hide)
+        return;
+
     setColumnHidden(TransferListModel::TR_QUEUE_POSITION, hide);
-    if (!hide && (columnWidth(TransferListModel::TR_QUEUE_POSITION) == 0))
-        resizeColumnToContents(TransferListModel::TR_QUEUE_POSITION);
 }
 
 void TransferListWidget::openSelectedTorrentsFolder()
@@ -696,46 +749,119 @@ void TransferListWidget::displayColumnHeaderMenu()
     auto *menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->setTitle(tr("Column visibility"));
+
+    QList<int> columns;
+    columns.reserve(TransferListModel::NB_COLUMNS);
+    for (int i = 0; i < TransferListModel::NB_COLUMNS; ++i)
+        columns.append(i);
+    fillColumnsMenu(menu, columns);
+
+    menu->addSeparator();
+    QAction *resizeAction = menu->addAction(tr("Resize columns"), this, &TransferListWidget::resizeColumnsToContents);
+    resizeAction->setToolTip(tr("Resize all non-hidden columns to the size of their contents"));
+
+    menu->popup(QCursor::pos());
+}
+
+void TransferListWidget::fillColumnsMenu(QMenu *menu, const QList<int> &columns)
+{
     menu->setToolTipsVisible(true);
 
-    for (int i = 0; i < TransferListModel::NB_COLUMNS; ++i)
+    for (const int column : columns)
     {
-        if (!BitTorrent::Session::instance()->isQueueingSystemEnabled() && (i == TransferListModel::TR_QUEUE_POSITION))
+        if (!BitTorrent::Session::instance()->isQueueingSystemEnabled() && (column == TransferListModel::TR_QUEUE_POSITION))
             continue;
 
-        const auto columnName = m_listModel->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
-        const QVariant columnToolTip = m_listModel->headerData(i, Qt::Horizontal, Qt::ToolTipRole);
-        QAction *action = menu->addAction(columnName, this, [this, i](const bool checked)
+        const auto columnName = m_listModel->headerData(column, Qt::Horizontal, Qt::DisplayRole).toString();
+        const QVariant columnToolTip = m_listModel->headerData(column, Qt::Horizontal, Qt::ToolTipRole);
+        QAction *action = menu->addAction(columnName, this, [this, column](const bool checked)
         {
             if (!checked && (visibleColumnsCount() <= 1))
                 return;
 
-            setColumnHidden(i, !checked);
-
-            if (checked && (columnWidth(i) <= 5))
-                resizeColumnToContents(i);
-
-            saveSettings();
+            setColumnShown(column, checked);
         });
         action->setCheckable(true);
-        action->setChecked(!isColumnHidden(i));
+        action->setChecked(isColumnShown(column));
         if (!columnToolTip.isNull())
             action->setToolTip(columnToolTip.toString());
     }
+}
 
-    menu->addSeparator();
-    QAction *resizeAction = menu->addAction(tr("Resize columns"), this, [this]()
+void TransferListWidget::resizeColumnsToContents()
+{
+    for (int i = 0, count = header()->count(); i < count; ++i)
     {
-        for (int i = 0, count = header()->count(); i < count; ++i)
-        {
-            if (!isColumnHidden(i))
-                resizeColumnToContents(i);
-        }
-        saveSettings();
-    });
-    resizeAction->setToolTip(tr("Resize all non-hidden columns to the size of their contents"));
+        if (!isColumnHidden(i))
+            resizeColumnToContents(i);
+    }
+    saveSettings();
+    fitColumns();
+}
 
-    menu->popup(QCursor::pos());
+bool TransferListWidget::isColumnShown(const int column) const
+{
+    return !isColumnHidden(column) || m_columnsWithoutRoom.contains(column);
+}
+
+void TransferListWidget::setColumnShown(const int column, const bool shown)
+{
+    m_columnsWithoutRoom.remove(column);
+    setColumnHidden(column, !shown);
+    if (shown && (columnWidth(column) <= 5))
+        resizeColumnToContents(column);
+
+    saveSettings();
+    fitColumns();
+}
+
+void TransferListWidget::fitColumns()
+{
+    if (m_isFittingColumns)
+        return;
+
+    QList<int> shownColumns;
+    for (int i = 0; i < TransferListModel::NB_COLUMNS; ++i)
+    {
+        if (isColumnShown(i))
+            shownColumns.append(i);
+    }
+
+    m_isFittingColumns = true;
+
+    // With other columns the user arranges the widths and can scroll sideways
+    const bool canFit = shownColumns.contains(TransferListModel::TR_NAME)
+            && std::ranges::all_of(shownColumns, [](const int column) { return DEFAULT_COLUMNS.contains(column); });
+
+    int neededWidth = NAME_MIN_WIDTH;
+    QSet<int> columnsWithoutRoom;
+    if (canFit)
+    {
+        // A hidden section has no size, so it must be visible to be measured
+        for (const int column : asConst(m_columnsWithoutRoom))
+            setColumnHidden(column, false);
+        for (const int column : asConst(shownColumns))
+            neededWidth += (column == TransferListModel::TR_NAME) ? 0 : columnWidth(column);
+
+        for (const int column : {TransferListModel::TR_SIZE, TransferListModel::TR_UPSPEED, TransferListModel::TR_ETA, TransferListModel::TR_DLSPEED})
+        {
+            if (neededWidth <= viewport()->width())
+                break;
+            if (!shownColumns.contains(column))
+                continue;
+            neededWidth -= columnWidth(column);
+            columnsWithoutRoom.insert(column);
+        }
+    }
+
+    for (const int column : asConst(shownColumns))
+        setColumnHidden(column, columnsWithoutRoom.contains(column));
+    m_columnsWithoutRoom = columnsWithoutRoom;
+
+    if (canFit)
+        setColumnWidth(TransferListModel::TR_NAME, (NAME_MIN_WIDTH + qMax(0, (viewport()->width() - neededWidth))));
+
+    m_isFittingColumns = false;
 }
 
 void TransferListWidget::setSelectedTorrentsSuperSeeding(const bool enabled) const
@@ -991,6 +1117,91 @@ void TransferListWidget::clearSelectionTags()
 
 void TransferListWidget::displayListMenu()
 {
+    popupListMenu(QCursor::pos());
+}
+
+void TransferListWidget::fillCategoryMenu(QMenu *menu)
+{
+    const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents();
+    const QString firstCategory = torrents.isEmpty() ? QString() : torrents.first()->category();
+    const bool allSameCategory = !torrents.isEmpty() && std::ranges::all_of(torrents
+            , [&firstCategory](const BitTorrent::Torrent *torrent) { return torrent->category() == firstCategory; });
+
+    QStringList categories = BitTorrent::Session::instance()->categories();
+    std::ranges::sort(categories, Utils::Compare::NaturalLessThan<Qt::CaseInsensitive>());
+
+    menu->addAction(UIThemeManager::instance()->getIcon(u"list-add"_s), tr("&New...", "New category...")
+        , this, &TransferListWidget::askNewCategoryForSelection);
+    menu->addAction(UIThemeManager::instance()->getIcon(u"edit-clear"_s), tr("&Reset", "Reset category")
+        , this, [this]() { setSelectionCategory(u""_s); });
+    menu->addSeparator();
+
+    for (const QString &category : asConst(categories))
+    {
+        const QString escapedCategory = QString(category).replace(u'&', u"&&"_s);  // avoid '&' becomes accelerator key
+        QAction *categoryAction = menu->addAction(UIThemeManager::instance()->getIcon(u"view-categories"_s), escapedCategory
+            , this, [this, category]() { setSelectionCategory(category); });
+
+        if (allSameCategory && (category == firstCategory))
+        {
+            categoryAction->setCheckable(true);
+            categoryAction->setChecked(true);
+        }
+    }
+}
+
+void TransferListWidget::fillTagsMenu(QMenu *menu)
+{
+    TagSet tagsInAny;
+    TagSet tagsInAll;
+    bool first = true;
+    for (const BitTorrent::Torrent *torrent : asConst(getSelectedTorrents()))
+    {
+        const TagSet torrentTags = torrent->tags();
+        tagsInAny.unite(torrentTags);
+        if (first)
+            tagsInAll = torrentTags;
+        else
+            tagsInAll.intersect(torrentTags);
+        first = false;
+    }
+
+    menu->addAction(UIThemeManager::instance()->getIcon(u"list-add"_s), tr("&Add...", "Add / assign multiple tags...")
+        , this, &TransferListWidget::askAddTagsForSelection);
+    menu->addAction(UIThemeManager::instance()->getIcon(u"edit-clear"_s), tr("&Remove All", "Remove all tags")
+        , this, [this]()
+    {
+        if (Preferences::instance()->confirmRemoveAllTags())
+            confirmRemoveAllTagsForSelection();
+        else
+            clearSelectionTags();
+    });
+    menu->addSeparator();
+
+    const TagSet tags = BitTorrent::Session::instance()->tags();
+    for (const Tag &tag : asConst(tags))
+    {
+        auto *action = new TriStateAction(Utils::Gui::tagToWidgetText(tag), menu);
+        action->setCloseOnInteraction(false);
+
+        const Qt::CheckState initialState = tagsInAll.contains(tag) ? Qt::Checked
+                                            : tagsInAny.contains(tag) ? Qt::PartiallyChecked : Qt::Unchecked;
+        action->setCheckState(initialState);
+
+        connect(action, &QAction::toggled, this, [this, tag](const bool checked)
+        {
+            if (checked)
+                addSelectionTag(tag);
+            else
+                removeSelectionTag(tag);
+        });
+
+        menu->addAction(action);
+    }
+}
+
+void TransferListWidget::popupListMenu(const QPoint &position)
+{
     const QModelIndexList selectedIndexes = selectionModel()->selectedRows();
     if (selectedIndexes.isEmpty())
         return;
@@ -1011,7 +1222,7 @@ void TransferListWidget::displayListMenu()
     connect(actionDelete, &QAction::triggered, this, &TransferListWidget::softDeleteSelectedTorrents);
     auto *actionPreviewFile = new QAction(UIThemeManager::instance()->getIcon(u"view-preview"_s), tr("Pre&view file..."), listMenu);
     connect(actionPreviewFile, &QAction::triggered, this, &TransferListWidget::previewSelectedTorrents);
-    auto *actionTorrentOptions = new QAction(UIThemeManager::instance()->getIcon(u"configure"_s), tr("Torrent &options..."), listMenu);
+    auto *actionTorrentOptions = new QAction(UIThemeManager::instance()->getIcon(u"torrent-options"_s, u"configure"_s), tr("Torrent &options..."), listMenu);
     connect(actionTorrentOptions, &QAction::triggered, this, &TransferListWidget::setTorrentOptions);
     auto *actionOpenDestinationFolder = new QAction(UIThemeManager::instance()->getIcon(u"directory"_s), tr("Open destination &folder"), listMenu);
     connect(actionOpenDestinationFolder, &QAction::triggered, this, &TransferListWidget::openSelectedTorrentsFolder);
@@ -1056,9 +1267,9 @@ void TransferListWidget::displayListMenu()
     auto *actionAutoTMM = new TriStateAction(tr("Automatic Torrent Management"), listMenu);
     actionAutoTMM->setToolTip(tr("Automatic mode means that various torrent properties (e.g. save path) will be decided by the associated category"));
     connect(actionAutoTMM, &QAction::triggered, this, &TransferListWidget::setSelectedAutoTMMEnabled);
-    auto *actionEditTracker = new QAction(UIThemeManager::instance()->getIcon(u"edit-rename"_s), tr("Edit trac&kers..."), listMenu);
+    auto *actionEditTracker = new QAction(UIThemeManager::instance()->getIcon(u"trackers"_s, u"edit-rename"_s), tr("Edit trac&kers..."), listMenu);
     connect(actionEditTracker, &QAction::triggered, this, &TransferListWidget::editTorrentTrackers);
-    auto *actionExportTorrent = new QAction(UIThemeManager::instance()->getIcon(u"edit-copy"_s), tr("E&xport .torrent..."), listMenu);
+    auto *actionExportTorrent = new QAction(UIThemeManager::instance()->getIcon(u"torrent-export"_s, u"edit-copy"_s), tr("E&xport .torrent..."), listMenu);
     connect(actionExportTorrent, &QAction::triggered, this, &TransferListWidget::exportTorrent);
     // End of actions
 
@@ -1069,13 +1280,9 @@ void TransferListWidget::displayListMenu()
     bool allSameSequentialDownloadMode = true, allSamePrioFirstlast = true;
     bool sequentialDownloadMode = false, prioritizeFirstLast = false;
     bool oneHasMetadata = false, oneNotFinished = false;
-    bool allSameCategory = true;
     bool allSameAutoTMM = true;
     bool firstAutoTMM = false;
-    QString firstCategory;
     bool first = true;
-    TagSet tagsInAny;
-    TagSet tagsInAll;
     bool hasInfohashV1 = false, hasInfohashV2 = false;
     bool oneCanForceReannounce = false;
 
@@ -1085,22 +1292,9 @@ void TransferListWidget::displayListMenu()
         if (!torrent)
             continue;
 
-        if (firstCategory.isEmpty() && first)
-            firstCategory = torrent->category();
-        if (firstCategory != torrent->category())
-            allSameCategory = false;
-
-        const TagSet torrentTags = torrent->tags();
-        tagsInAny.unite(torrentTags);
-
         if (first)
         {
             firstAutoTMM = torrent->isAutoTMMEnabled();
-            tagsInAll = torrentTags;
-        }
-        else
-        {
-            tagsInAll.intersect(torrentTags);
         }
 
         if (firstAutoTMM != torrent->isAutoTMMEnabled())
@@ -1176,7 +1370,7 @@ void TransferListWidget::displayListMenu()
             oneCanForceReannounce = true;
 
         if (oneHasMetadata && oneNotFinished && !allSameSequentialDownloadMode
-            && !allSamePrioFirstlast && !allSameSuperSeeding && !allSameCategory
+            && !allSamePrioFirstlast && !allSameSuperSeeding
             && needsStart && needsForce && needsStop && needsPreview && !allSameAutoTMM
             && hasInfohashV1 && hasInfohashV2 && oneCanForceReannounce)
         {
@@ -1184,6 +1378,7 @@ void TransferListWidget::displayListMenu()
         }
     }
 
+    // Things that are done often come first. Removing a torrent is the last entry, away from the others.
     if (needsStart)
         listMenu->addAction(actionStart);
     if (needsStop)
@@ -1191,98 +1386,10 @@ void TransferListWidget::displayListMenu()
     if (needsForce)
         listMenu->addAction(actionForceStart);
     listMenu->addSeparator();
-    listMenu->addAction(actionDelete);
-    listMenu->addSeparator();
-    listMenu->addAction(actionSetTorrentPath);
-    if (selectedIndexes.size() == 1)
-    {
-        listMenu->addAction(actionRename);
-        listMenu->addAction(actionManageContent);
-    }
-    listMenu->addAction(actionEditTracker);
 
-    // Category Menu
-    QStringList categories = BitTorrent::Session::instance()->categories();
-    std::ranges::sort(categories, Utils::Compare::NaturalLessThan<Qt::CaseInsensitive>());
-
-    QMenu *categoryMenu = listMenu->addMenu(UIThemeManager::instance()->getIcon(u"view-categories"_s), tr("Categor&y"));
-
-    categoryMenu->addAction(UIThemeManager::instance()->getIcon(u"list-add"_s), tr("&New...", "New category...")
-        , this, &TransferListWidget::askNewCategoryForSelection);
-    categoryMenu->addAction(UIThemeManager::instance()->getIcon(u"edit-clear"_s), tr("&Reset", "Reset category")
-        , this, [this]() { setSelectionCategory(u""_s); });
-    categoryMenu->addSeparator();
-
-    for (const QString &category : asConst(categories))
-    {
-        const QString escapedCategory = QString(category).replace(u'&', u"&&"_s);  // avoid '&' becomes accelerator key
-        QAction *categoryAction = categoryMenu->addAction(UIThemeManager::instance()->getIcon(u"view-categories"_s), escapedCategory
-            , this, [this, category]() { setSelectionCategory(category); });
-
-        if (allSameCategory && (category == firstCategory))
-        {
-            categoryAction->setCheckable(true);
-            categoryAction->setChecked(true);
-        }
-    }
-
-    // Tag Menu
-    QMenu *tagsMenu = listMenu->addMenu(UIThemeManager::instance()->getIcon(u"tags"_s, u"view-categories"_s), tr("Ta&gs"));
-
-    tagsMenu->addAction(UIThemeManager::instance()->getIcon(u"list-add"_s), tr("&Add...", "Add / assign multiple tags...")
-        , this, &TransferListWidget::askAddTagsForSelection);
-    tagsMenu->addAction(UIThemeManager::instance()->getIcon(u"edit-clear"_s), tr("&Remove All", "Remove all tags")
-        , this, [this]()
-    {
-        if (Preferences::instance()->confirmRemoveAllTags())
-            confirmRemoveAllTagsForSelection();
-        else
-            clearSelectionTags();
-    });
-    tagsMenu->addSeparator();
-
-    const TagSet tags = BitTorrent::Session::instance()->tags();
-    for (const Tag &tag : asConst(tags))
-    {
-        auto *action = new TriStateAction(Utils::Gui::tagToWidgetText(tag), tagsMenu);
-        action->setCloseOnInteraction(false);
-
-        const Qt::CheckState initialState = tagsInAll.contains(tag) ? Qt::Checked
-                                            : tagsInAny.contains(tag) ? Qt::PartiallyChecked : Qt::Unchecked;
-        action->setCheckState(initialState);
-
-        connect(action, &QAction::toggled, this, [this, tag](const bool checked)
-        {
-            if (checked)
-                addSelectionTag(tag);
-            else
-                removeSelectionTag(tag);
-        });
-
-        tagsMenu->addAction(action);
-    }
-
-    actionAutoTMM->setCheckState(allSameAutoTMM
-        ? (firstAutoTMM ? Qt::Checked : Qt::Unchecked)
-        : Qt::PartiallyChecked);
-    listMenu->addAction(actionAutoTMM);
-
-    listMenu->addSeparator();
-    listMenu->addAction(actionTorrentOptions);
-    if (!oneNotFinished && oneHasMetadata)
-    {
-        actionSuperSeedingMode->setCheckState(allSameSuperSeeding
-            ? (superSeedingMode ? Qt::Checked : Qt::Unchecked)
-            : Qt::PartiallyChecked);
-        listMenu->addAction(actionSuperSeedingMode);
-    }
-    listMenu->addSeparator();
-    bool addedPreviewAction = false;
+    listMenu->addAction(actionOpenDestinationFolder);
     if (needsPreview)
-    {
         listMenu->addAction(actionPreviewFile);
-        addedPreviewAction = true;
-    }
     if (oneNotFinished)
     {
         actionSequentialDownload->setCheckState(allSameSequentialDownloadMode
@@ -1294,27 +1401,18 @@ void TransferListWidget::displayListMenu()
             ? (prioritizeFirstLast ? Qt::Checked : Qt::Unchecked)
             : Qt::PartiallyChecked);
         listMenu->addAction(actionFirstLastPiecePrio);
-
-        addedPreviewAction = true;
     }
-
-    if (addedPreviewAction)
-        listMenu->addSeparator();
-    if (oneHasMetadata)
-        listMenu->addAction(actionForceRecheck);
-    // We can not force reannounce torrents that are stopped/errored/checking/missing files/queued.
-    // We may already have the tracker list from magnet url. So we can force reannounce torrents without metadata anyway.
-    listMenu->addAction(actionForceReannounce);
-    actionForceReannounce->setEnabled(oneCanForceReannounce);
-    if (!oneCanForceReannounce)
-        actionForceReannounce->setToolTip(tr("Can not force reannounce if torrent is Stopped/Queued/Errored/Checking"));
     listMenu->addSeparator();
-    listMenu->addAction(actionOpenDestinationFolder);
+
+    QMenu *categoryMenu = listMenu->addMenu(UIThemeManager::instance()->getIcon(u"view-categories"_s), tr("Categor&y"));
+    fillCategoryMenu(categoryMenu);
+
+    QMenu *tagsMenu = listMenu->addMenu(UIThemeManager::instance()->getIcon(u"tags"_s, u"view-categories"_s), tr("Ta&gs"));
+    fillTagsMenu(tagsMenu);
+
     if (BitTorrent::Session::instance()->isQueueingSystemEnabled() && oneNotFinished)
     {
-        listMenu->addSeparator();
-        QMenu *queueMenu = listMenu->addMenu(
-            UIThemeManager::instance()->getIcon(u"queued"_s), tr("&Queue"));
+        QMenu *queueMenu = listMenu->addMenu(UIThemeManager::instance()->getIcon(u"queue"_s, u"queued"_s), tr("&Queue"));
         queueMenu->addAction(actionTopQueuePos);
         queueMenu->addAction(actionIncreaseQueuePos);
         queueMenu->addAction(actionDecreaseQueuePos);
@@ -1331,11 +1429,57 @@ void TransferListWidget::displayListMenu()
     copySubMenu->addAction(actionCopyID);
     copySubMenu->addAction(actionCopyComment);
     copySubMenu->addAction(actionCopyContentPath);
+    listMenu->addSeparator();
+
+    listMenu->addAction(actionTorrentOptions);
+    listMenu->addAction(actionSetTorrentPath);
+    if (selectedIndexes.size() == 1)
+    {
+        listMenu->addAction(actionRename);
+        listMenu->addAction(actionManageContent);
+    }
+    listMenu->addAction(actionEditTracker);
+
+    actionAutoTMM->setCheckState(allSameAutoTMM
+        ? (firstAutoTMM ? Qt::Checked : Qt::Unchecked)
+        : Qt::PartiallyChecked);
+    listMenu->addAction(actionAutoTMM);
+
+    if (oneHasMetadata)
+        listMenu->addAction(actionForceRecheck);
+    // We can not force reannounce torrents that are stopped/errored/checking/missing files/queued.
+    // We may already have the tracker list from magnet url. So we can force reannounce torrents without metadata anyway.
+    listMenu->addAction(actionForceReannounce);
+    actionForceReannounce->setEnabled(oneCanForceReannounce);
+    if (!oneCanForceReannounce)
+        actionForceReannounce->setToolTip(tr("Can not force reannounce if torrent is Stopped/Queued/Errored/Checking"));
+
+    if (!oneNotFinished && oneHasMetadata)
+    {
+        actionSuperSeedingMode->setCheckState(allSameSuperSeeding
+            ? (superSeedingMode ? Qt::Checked : Qt::Unchecked)
+            : Qt::PartiallyChecked);
+        listMenu->addAction(actionSuperSeedingMode);
+    }
 
     actionExportTorrent->setToolTip(tr("Exported torrent is not necessarily the same as the imported"));
     listMenu->addAction(actionExportTorrent);
+    listMenu->addSeparator();
 
-    listMenu->popup(QCursor::pos());
+    listMenu->addAction(actionDelete);
+    listMenu->setProperty("dangerText", actionDelete->text());
+
+    // The shortcuts belong to other actions, so here they are only text
+    const auto showShortcut = [](QAction *action, const QKeySequence &shortcut)
+    {
+        action->setText(action->text() + u'\t' + shortcut.toString(QKeySequence::NativeText));
+    };
+    showShortcut(actionStart, (Qt::CTRL | Qt::Key_S));
+    showShortcut(actionStop, (Qt::CTRL | Qt::Key_P));
+    showShortcut(actionRename, Qt::Key_F2);
+    showShortcut(actionDelete, Utils::KeySequence::deleteItem());
+
+    listMenu->popup(position);
 }
 
 void TransferListWidget::currentChanged(const QModelIndex &current, const QModelIndex &previous)
@@ -1356,6 +1500,70 @@ void TransferListWidget::currentChanged(const QModelIndex &current, const QModel
         QMetaObject::invokeMethod(this, [this, current] { scrollTo(current); }, Qt::QueuedConnection);
     }
     emit currentTorrentChanged(torrent);
+}
+
+void TransferListWidget::selectionChanged(const QItemSelection &selected, const QItemSelection &deselected)
+{
+    QTreeView::selectionChanged(selected, deselected);
+    m_header->updateCheckState();
+    emit selectionCountChanged(static_cast<int>(selectionModel()->selectedRows().size()));
+}
+
+QModelIndex TransferListWidget::checkBoxIndexAt(const QPoint &pos) const
+{
+    const QModelIndex index = indexAt(pos);
+    if (!index.isValid() || (index.column() != TransferListDelegate::firstVisibleColumn(header())))
+        return {};
+
+    // The whole height of the row belongs to the checkbox, so it is easy to hit
+    const QRect rect = TransferListDelegate::checkBoxRect(visualRect(index), layoutDirection());
+    return ((pos.x() >= (rect.left() - 8)) && (pos.x() <= (rect.right() + 8))) ? index : QModelIndex();
+}
+
+void TransferListWidget::mousePressEvent(QMouseEvent *event)
+{
+    if ((event->button() == Qt::LeftButton) && !(event->modifiers() & Qt::ShiftModifier))
+    {
+        if (const QModelIndex index = checkBoxIndexAt(event->position().toPoint()); index.isValid())
+        {
+            m_isCheckBoxPressed = true;
+            setFocus(Qt::MouseFocusReason);
+            selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+            selectionModel()->select(index, (QItemSelectionModel::Toggle | QItemSelectionModel::Rows));
+            return;
+        }
+    }
+
+    QTreeView::mousePressEvent(event);
+}
+
+void TransferListWidget::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (m_isCheckBoxPressed)
+    {
+        m_isCheckBoxPressed = false;
+        return;
+    }
+
+    QTreeView::mouseReleaseEvent(event);
+}
+
+void TransferListWidget::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    // Two quick clicks on a checkbox are two clicks
+    if ((event->button() == Qt::LeftButton) && checkBoxIndexAt(event->position().toPoint()).isValid())
+    {
+        mousePressEvent(event);
+        return;
+    }
+
+    QTreeView::mouseDoubleClickEvent(event);
+}
+
+void TransferListWidget::resizeEvent(QResizeEvent *event)
+{
+    QTreeView::resizeEvent(event);
+    fitColumns();
 }
 
 void TransferListWidget::applyCategoryFilter(const QString &category)
@@ -1396,17 +1604,21 @@ void TransferListWidget::applyStatusFilter(const int filterIndex)
 {
     const auto filterType = static_cast<TorrentFilter::Status>(filterIndex);
     m_sortFilterModel->setStatusFilter(((filterType >= TorrentFilter::All) && (filterType < TorrentFilter::_Count)) ? filterType : TorrentFilter::All);
-    // Select first item if nothing is selected
-    if (selectionModel()->selectedRows(0).empty() && (m_sortFilterModel->rowCount() > 0))
-    {
-        qDebug("Nothing is selected, selecting first row: %s", qUtf8Printable(m_sortFilterModel->index(0, TransferListModel::TR_NAME).data().toString()));
-        selectionModel()->setCurrentIndex(m_sortFilterModel->index(0, TransferListModel::TR_NAME), QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
-    }
 }
 
 void TransferListWidget::saveSettings()
 {
+    if (m_isFittingColumns)
+        return;
+
+    // A column that has no room now is still a visible column in the settings
+    m_isFittingColumns = true;
+    for (const int column : asConst(m_columnsWithoutRoom))
+        setColumnHidden(column, false);
     Preferences::instance()->setTransHeaderState(header()->saveState());
+    for (const int column : asConst(m_columnsWithoutRoom))
+        setColumnHidden(column, true);
+    m_isFittingColumns = false;
 }
 
 bool TransferListWidget::loadSettings()

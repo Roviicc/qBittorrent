@@ -32,13 +32,18 @@
 #include <functional>
 
 #include <QtContainerFwd>
+#include <QSet>
 #include <QTreeView>
 
 #include "base/bittorrent/infohash.h"
+#include "base/settingvalue.h"
 #include "guiapplicationcomponent.h"
 #include "transferlistmodel.h"
 
 class Path;
+class QMenu;
+class TransferListDelegate;
+class TransferListHeader;
 class TransferListSortModel;
 
 namespace BitTorrent
@@ -62,7 +67,17 @@ public:
     ~TransferListWidget() override;
     TransferListModel *getSourceModel() const;
 
+    bool isCompact() const;
+    void setCompact(bool value);
+
+    // Adds an action per column that shows or hides it
+    void fillColumnsMenu(QMenu *menu, const QList<int> &columns);
+    void fillCategoryMenu(QMenu *menu);
+    void fillTagsMenu(QMenu *menu);
+    void popupListMenu(const QPoint &position);
+
 public slots:
+    void resizeColumnsToContents();
     void setSelectionCategory(const QString &category);
     void addSelectionTag(const Tag &tag);
     void removeSelectionTag(const Tag &tag);
@@ -91,7 +106,8 @@ public slots:
     void copySelectedIDs() const;
     void copySelectedComments() const;
     void openSelectedTorrentsFolder();
-    void openDestinationFolder(const BitTorrent::Torrent *torrent);
+    static void openDestinationFolder(const BitTorrent::Torrent *torrent);
+    void editTorrentTrackers();
     void recheckSelectedTorrents();
     void reannounceSelectedTorrents();
     void setTorrentOptions();
@@ -108,12 +124,16 @@ public slots:
 
 signals:
     void currentTorrentChanged(BitTorrent::Torrent *torrent);
+    void selectionCountChanged(int count);
+    void visibleTorrentsCountChanged();
+    void detailsRequested();
 
 private slots:
     void torrentDoubleClicked();
     void displayListMenu();
     void displayColumnHeaderMenu();
     void currentChanged(const QModelIndex &current, const QModelIndex &previous) override;
+    void selectionChanged(const QItemSelection &selected, const QItemSelection &deselected) override;
     void setSelectedTorrentsSuperSeeding(bool enabled) const;
     void setSelectedTorrentsSequentialDownload(bool enabled) const;
     void setSelectedFirstLastPiecePrio(bool enabled) const;
@@ -125,7 +145,16 @@ private:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    QModelIndex checkBoxIndexAt(const QPoint &pos) const;
+    void setColumnShown(int column, bool shown);
+    bool isColumnShown(int column) const;
+    // Gives the free width to the name and hides less important columns if there is not enough width
+    void fitColumns();
     void openPreviewSelectDialog(const BitTorrent::Torrent *torrent);
     bool previewTorrentFile(const BitTorrent::Torrent *torrent, int fileIndex, QWidget *errorParent);
     QModelIndex mapToSource(const QModelIndex &index) const;
@@ -134,7 +163,6 @@ private:
     bool loadSettings();
     QList<BitTorrent::Torrent *> getSelectedTorrents() const;
     void askAddTagsForSelection();
-    void editTorrentTrackers();
     void manageTorrentContent();
     void exportTorrent();
     void confirmRemoveAllTagsForSelection();
@@ -145,4 +173,11 @@ private:
 
     TransferListModel *m_listModel = nullptr;
     TransferListSortModel *m_sortFilterModel = nullptr;
+    TransferListDelegate *m_delegate = nullptr;
+    TransferListHeader *m_header = nullptr;
+    // Columns that the user wants to see, but there is no room for them now
+    QSet<int> m_columnsWithoutRoom;
+    bool m_isFittingColumns = false;
+    bool m_isCheckBoxPressed = false;
+    SettingValue<bool> m_storeCompact;
 };

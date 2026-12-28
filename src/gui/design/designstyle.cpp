@@ -37,6 +37,7 @@
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
@@ -57,6 +58,7 @@ using Design::Token;
 namespace
 {
     const int BUTTON_PADDING = 12;
+    const int BUTTON_PADDING_SMALL = 8;
     const int BUTTON_SPACING = 6;
     const int FIELD_PADDING = 10;
     const int CHECK_SIZE = 16;
@@ -125,6 +127,17 @@ namespace
         return {};
     }
 
+    // Buttons without a border
+    bool isPlainKind(const QString &kind)
+    {
+        return (kind == u"ghost") || (kind == u"tab") || (kind == u"quiet");
+    }
+
+    bool hasSmallPadding(const QString &kind)
+    {
+        return (kind == u"tab") || (kind == u"quiet");
+    }
+
     bool isFilledKind(const QString &kind)
     {
         return (kind == u"primary") || (kind == u"danger");
@@ -180,6 +193,66 @@ DesignStyle::DesignStyle()
 QPalette DesignStyle::standardPalette() const
 {
     return Design::palette();
+}
+
+void DesignStyle::polish(QApplication *app)
+{
+    QProxyStyle::polish(app);
+    app->installEventFilter(this);
+}
+
+void DesignStyle::unpolish(QApplication *app)
+{
+    app->removeEventFilter(this);
+    QProxyStyle::unpolish(app);
+}
+
+bool DesignStyle::eventFilter(QObject *object, QEvent *event)
+{
+    // The focus ring is shown only while the user works with the keyboard.
+    // Qt itself notices only the Tab key.
+    const auto setKeyboardUsed = [this](QWidget *widget, const bool isUsed)
+    {
+        m_isKeyboardUsed = isUsed;
+        QWidget *window = widget->window();
+        if (window->testAttribute(Qt::WA_KeyboardFocusChange) == isUsed)
+            return;
+
+        window->setAttribute(Qt::WA_KeyboardFocusChange, isUsed);
+        if (QWidget *focusWidget = window->focusWidget())
+            focusWidget->update();
+        if (const auto *view = qobject_cast<QAbstractItemView *>(window->focusWidget()))
+            view->viewport()->update();
+    };
+
+    if (event->type() == QEvent::MouseButtonPress)
+    {
+        if (auto *widget = qobject_cast<QWidget *>(object))
+            setKeyboardUsed(widget, false);
+    }
+    else if (event->type() == QEvent::KeyPress)
+    {
+        switch (static_cast<QKeyEvent *>(event)->key())
+        {
+        case Qt::Key_Tab:
+        case Qt::Key_Backtab:
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+        case Qt::Key_Left:
+        case Qt::Key_Right:
+        case Qt::Key_Home:
+        case Qt::Key_End:
+        case Qt::Key_PageUp:
+        case Qt::Key_PageDown:
+            if (auto *widget = qobject_cast<QWidget *>(object))
+                setKeyboardUsed(widget, true);
+            break;
+        default:
+            break;
+        }
+    }
+
+    return QProxyStyle::eventFilter(object, event);
 }
 
 void DesignStyle::polish(QPalette &palette)
@@ -289,7 +362,7 @@ void DesignStyle::drawPrimitive(const PrimitiveElement element, const QStyleOpti
             const QColor fill = Design::color(Token::BgFillDanger);
             drawBox(painter, rect, radius, (pressed ? fill.darker(125) : hovered ? fill.darker(112) : fill));
         }
-        else if (kind == u"ghost")
+        else if (isPlainKind(kind))
         {
             if (pressed || option->state.testFlag(State_On))
                 drawBox(painter, rect, radius, Design::color(Token::BgNavSelected));
@@ -317,7 +390,8 @@ void DesignStyle::drawPrimitive(const PrimitiveElement element, const QStyleOpti
     }
 
     case PE_FrameFocusRect:
-        if (!option->state.testFlag(State_KeyboardFocusChange) && widget && !qobject_cast<const QAbstractItemView *>(widget))
+        // Lists do not say who asks for the frame
+        if (!m_isKeyboardUsed)
             return;
         drawFocusRing(painter, option->rect, qMin<qreal>(Design::Size::RADIUS_CONTROL, (option->rect.height() / 2.0)));
         return;
@@ -512,7 +586,8 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
         {
             proxy()->drawPrimitive(PE_PanelButtonCommand, button, painter, widget);
             QStyleOptionButton labelOption = *button;
-            labelOption.rect = button->rect.adjusted(BUTTON_PADDING, 0, -BUTTON_PADDING, 0);
+            const int padding = hasSmallPadding(buttonKind(widget, option)) ? BUTTON_PADDING_SMALL : BUTTON_PADDING;
+            labelOption.rect = button->text.isEmpty() ? button->rect : button->rect.adjusted(padding, 0, -padding, 0);
             proxy()->drawControl(CE_PushButtonLabel, &labelOption, painter, widget);
             if (showsKeyboardFocus(option))
                 drawFocusRing(painter, option->rect, (option->rect.height() / 2.0));
@@ -528,9 +603,10 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             const bool filled = isFilledKind(kind);
             if (!enabled)
                 painter->setOpacity(filled ? 0.8 : 0.45);
-            const QColor color = Design::color(filled ? Token::TextOnFill : Token::TextPrimary);
+            const bool isSecondary = (kind == u"quiet") || ((kind == u"tab") && !option->state.testFlag(State_On));
+            const QColor color = Design::color(filled ? Token::TextOnFill : isSecondary ? Token::TextSecondary : Token::TextPrimary);
 
-            painter->setFont(Design::font(Design::TextStyle::BodyMedium));
+            painter->setFont(Design::font((kind == u"quiet") ? Design::TextStyle::Body : Design::TextStyle::BodyMedium));
             const QFontMetrics metrics = painter->fontMetrics();
             const bool hasIcon = !button->icon.isNull();
             const bool hasMenu = button->features.testFlag(QStyleOptionButton::HasMenu);
@@ -567,7 +643,7 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
                 Design::paintIcon(painter, takeIcon(!ltr), u"chevron-down"_s, (filled ? color : Design::color(Token::TextSecondary)));
 
             painter->setPen(color);
-            painter->drawText(rect, (flags | Qt::AlignHCenter), button->text);
+            painter->drawText(rect, (flags | Qt::AlignHCenter | Qt::TextDontClip), button->text);
             return;
         }
         break;
@@ -717,17 +793,26 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             if (!enabled)
                 painter->setOpacity(0.45);
 
-            const bool danger = item->menuItemType != QStyleOptionMenuItem::Separator && widget && widget->property("dangerText").toString() == item->text && !item->text.isEmpty();
+            const bool danger = item->menuItemType != QStyleOptionMenuItem::Separator && widget && !item->text.isEmpty() && (item->text.section(u'\t', 0, 0) == widget->property("dangerText").toString());
             const QColor textColor = Design::color(danger ? Token::StatusError : Token::TextPrimary);
             const QRect inner = option->rect.adjusted(8, 0, -8, 0);
             const auto place = [option, &inner](const QRect &rect) { return visualRect(option->direction, inner, rect); };
 
-            const int iconColumn = (item->maxIconWidth > 0 || item->menuHasCheckableItems) ? (MENU_ICON_SPACE - 4) : 0;
+            const int iconColumn = (item->maxIconWidth > 0) ? (MENU_ICON_SPACE - 4) : 0;
             const QRect iconRect = place({inner.left(), (inner.top() + ((inner.height() - Design::Size::ICON) / 2)), Design::Size::ICON, Design::Size::ICON});
-            if ((item->checkType != QStyleOptionMenuItem::NotCheckable) && item->checked)
-                Design::paintIcon(painter, iconRect, u"check"_s, textColor);
-            else if (!item->icon.isNull())
-                item->icon.paint(painter, iconRect, Qt::AlignCenter, (enabled ? QIcon::Normal : QIcon::Disabled));
+            const QRect endRect = place({(inner.right() - Design::Size::ICON + 1), (inner.top() + ((inner.height() - Design::Size::ICON) / 2)), Design::Size::ICON, Design::Size::ICON});
+            const bool isCheckable = (item->checkType != QStyleOptionMenuItem::NotCheckable);
+            if (isCheckable && option->state.testFlag(State_NoChange))
+                Design::paintIcon(painter, endRect, u"minus"_s, textColor);
+            else if (isCheckable && item->checked)
+                Design::paintIcon(painter, endRect, u"check"_s, textColor);
+            if (!item->icon.isNull())
+            {
+                if (danger)
+                    Design::paintIcon(painter, iconRect, item->icon.name(), textColor);
+                else
+                    item->icon.paint(painter, iconRect, Qt::AlignCenter, (enabled ? QIcon::Normal : QIcon::Disabled));
+            }
 
             painter->setFont((item->menuItemType == QStyleOptionMenuItem::DefaultItem) ? Design::font(Design::TextStyle::BodyMedium) : item->font);
             QString text = item->text;
@@ -744,14 +829,14 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
 
             if (item->menuItemType == QStyleOptionMenuItem::SubMenu)
             {
-                const QRect arrowRect = place({(inner.right() - Design::Size::ICON + 1), (inner.top() + ((inner.height() - Design::Size::ICON) / 2)), Design::Size::ICON, Design::Size::ICON});
-                Design::paintIcon(painter, arrowRect, ((option->direction == Qt::LeftToRight) ? u"chevron-right"_s : u"chevron-left"_s), Design::color(Token::TextSecondary));
+                Design::paintIcon(painter, endRect, ((option->direction == Qt::LeftToRight) ? u"chevron-right"_s : u"chevron-left"_s), Design::color(Token::TextSecondary));
             }
             else if (!shortcut.isEmpty())
             {
                 painter->setFont(Design::font(Design::TextStyle::Caption));
                 painter->setPen(Design::color(Token::TextSecondary));
-                painter->drawText(textRect, static_cast<int>(Qt::AlignVCenter | Qt::TextSingleLine | visualAlignment(option->direction, Qt::AlignRight)), shortcut);
+                const QRect shortcutRect = place(inner.adjusted(iconColumn, 0, (isCheckable ? -MENU_ICON_SPACE : 0), 0));
+                painter->drawText(shortcutRect, static_cast<int>(Qt::AlignVCenter | Qt::TextSingleLine | visualAlignment(option->direction, Qt::AlignRight)), shortcut);
             }
             return;
         }
@@ -795,9 +880,26 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
         }
         break;
 
+    case CE_ShapedFrame:
+        if (const auto *frame = qstyleoption_cast<const QStyleOptionFrame *>(option)
+            ; frame && ((frame->frameShape == QFrame::HLine) || (frame->frameShape == QFrame::VLine)))
+        {
+            QRect line = frame->rect;
+            if (frame->frameShape == QFrame::HLine)
+                line = QRect(line.left(), line.center().y(), line.width(), 1);
+            else
+                line = QRect(line.center().x(), line.top(), 1, line.height());
+            painter->fillRect(line, Design::color(Token::BorderDefault));
+            return;
+        }
+        break;
+
     case CE_Splitter:
     {
         const bool active = option->state.testFlag(State_MouseOver) || option->state.testFlag(State_Sunken);
+        const bool isPlain = widget && widget->parentWidget() && widget->parentWidget()->property("plain").toBool();
+        if (isPlain && !active)
+            return;
         const QColor color = Design::color(active ? Token::BorderFocus : Token::BorderDefault);
         const QRect rect = option->rect;
         if (option->state.testFlag(State_Horizontal))
@@ -1075,12 +1177,12 @@ QSize DesignStyle::sizeFromContents(const ContentsType type, const QStyleOption 
             const QFontMetrics metrics {Design::font(Design::TextStyle::BodyMedium)};
             int width = 0;
             if (!button->text.isEmpty())
-                width += metrics.size(Qt::TextShowMnemonic, button->text).width();
+                width += metrics.size(Qt::TextShowMnemonic, button->text).width() + 1;
             if (!button->icon.isNull())
                 width += Design::Size::ICON + (button->text.isEmpty() ? 0 : BUTTON_SPACING);
             if (button->features.testFlag(QStyleOptionButton::HasMenu))
                 width += Design::Size::ICON + (button->text.isEmpty() ? 0 : BUTTON_SPACING);
-            width += button->text.isEmpty() ? (Design::Size::CONTROL - Design::Size::ICON) : (2 * BUTTON_PADDING);
+            width += button->text.isEmpty() ? (Design::Size::CONTROL - Design::Size::ICON) : (2 * (hasSmallPadding(buttonKind(widget, option)) ? BUTTON_PADDING_SMALL : BUTTON_PADDING));
             return {qMax(width, Design::Size::CONTROL), Design::Size::CONTROL};
         }
         break;
@@ -1114,13 +1216,13 @@ QSize DesignStyle::sizeFromContents(const ContentsType type, const QStyleOption 
             if (item->menuItemType == QStyleOptionMenuItem::Separator)
                 return item->text.isEmpty() ? QSize(10, 9) : QSize((contentsSize.width() + 16), 26);
 
-            const int iconColumn = ((item->maxIconWidth > 0) || item->menuHasCheckableItems) ? (MENU_ICON_SPACE - 4) : 0;
+            const int iconColumn = (item->maxIconWidth > 0) ? (MENU_ICON_SPACE - 4) : 0;
             const qsizetype tab = item->text.indexOf(u'\t');
             const QFontMetrics metrics {item->font};
             int width = metrics.size((Qt::TextSingleLine | Qt::TextShowMnemonic), ((tab >= 0) ? item->text.left(tab) : item->text)).width() + iconColumn + 16;
             if (tab >= 0)
                 width += QFontMetrics(Design::font(Design::TextStyle::Caption)).horizontalAdvance(item->text.mid(tab + 1)) + 24;
-            if (item->menuItemType == QStyleOptionMenuItem::SubMenu)
+            if ((item->menuItemType == QStyleOptionMenuItem::SubMenu) || (item->checkType != QStyleOptionMenuItem::NotCheckable))
                 width += Design::Size::ICON + 16;
             return {qMax(width, 160), Design::Size::CONTROL};
         }

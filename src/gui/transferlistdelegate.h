@@ -31,6 +31,8 @@
 
 #include <QStyledItemDelegate>
 
+class QHeaderView;
+
 class TransferListDelegate final : public QStyledItemDelegate
 {
     Q_OBJECT
@@ -41,6 +43,12 @@ public:
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+
+    // The first visible column also has the checkbox of the row
+    static int firstVisibleColumn(const QHeaderView *header);
+    static QRect checkBoxRect(const QRect &cellRect, Qt::LayoutDirection direction);
+    static constexpr int CHECKBOX_COLUMN_WIDTH = 34;
+    static constexpr int CHECKBOX_MARGIN = 12;
 
     bool isCompact() const;
     void setCompact(bool value);

@@ -44,6 +44,8 @@ class DesignStyle final : public QProxyStyle
 public:
     DesignStyle();
 
+    void polish(QApplication *app) override;
+    void unpolish(QApplication *app) override;
     void polish(QPalette &palette) override;
     void polish(QWidget *widget) override;
     void unpolish(QWidget *widget) override;
@@ -66,4 +68,9 @@ public:
     static void drawFocusRing(QPainter *painter, const QRectF &rect, qreal radius);
     static void drawCheckIndicator(QPainter *painter, const QRectF &rect, Qt::CheckState state, bool enabled, bool hovered = false);
     static void drawProgress(QPainter *painter, const QRectF &rect, qreal ratio, const QColor &fill);
+
+private:
+    bool eventFilter(QObject *object, QEvent *event) override;
+
+    bool m_isKeyboardUsed = false;
 };

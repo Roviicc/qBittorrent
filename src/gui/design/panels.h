@@ -1,6 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2006  Christophe Dumez <chris@qbittorrent.org>
+ * Copyright (C) 2026  Roviicc
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -26,25 +26,55 @@
  * exception statement from your version.
  */
 
+
 #pragma once
 
-#include <QTabWidget>
+#include <QWidget>
 
-#ifdef Q_OS_MACOS
-class QPaintEvent;
-#endif
-
-class HidableTabWidget final : public QTabWidget
+// The rounded area next to the sidebar. It holds the current page.
+class ContentPanel final : public QWidget
 {
 public:
-    explicit HidableTabWidget(QWidget *parent = nullptr);
+    using QWidget::QWidget;
 
 private:
-    void tabInserted(int index) override;
-    void tabRemoved(int index) override;
-    void tabsCountChanged();
-
-#ifdef Q_OS_MACOS
     void paintEvent(QPaintEvent *event) override;
-#endif
 };
+
+// The surface behind the details of a torrent
+class SidePanel final : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+    // A floating panel lies over the page and has a border on its inner side
+    void setFloating(bool value);
+
+private:
+    void paintEvent(QPaintEvent *event) override;
+
+    bool m_isFloating = false;
+};
+
+// Darkens the page behind a panel. A click on it closes the panel.
+class Scrim final : public QWidget
+{
+    Q_OBJECT
+    Q_DISABLE_COPY_MOVE(Scrim)
+
+public:
+    using QWidget::QWidget;
+
+signals:
+    void clicked();
+
+private:
+    void mousePressEvent(QMouseEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+};
+
+namespace Design
+{
+    // Moves a panel the last few pixels to its place. Does nothing if the user prefers less motion.
+    void slideIn(QWidget *panel, const QPoint &offset);
+}

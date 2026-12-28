@@ -34,6 +34,7 @@
 #include <QRegularExpression>
 
 #include "base/global.h"
+#include "designicons.h"
 #include "designstyle.h"
 #include "designtokens.h"
 
@@ -43,12 +44,13 @@ namespace
 {
     const int PADDING = 8;
     const int SPACING = 8;
+    const int ROW_GAP = 2;
 }
 
 QSize SidebarItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     QSize size = QStyledItemDelegate::sizeHint(option, index);
-    size.setHeight(qMax(Design::Size::CONTROL, (option.fontMetrics.height() + 8)));
+    size.setHeight(qMax(Design::Size::CONTROL, (option.fontMetrics.height() + 8)) + ROW_GAP);
     return size;
 }
 
@@ -59,11 +61,13 @@ void SidebarItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
     const QString text = index.data(Qt::DisplayRole).toString();
     const QRegularExpressionMatch match = countPattern.match(text);
 
-    const bool selected = option.state.testFlag(QStyle::State_Selected);
+    // The first row means "All": no filter is active, so it is not highlighted
+    const bool isAllRow = (index.row() == 0) && !index.parent().isValid();
+    const bool selected = option.state.testFlag(QStyle::State_Selected) && !isAllRow;
     const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
     const bool focused = option.state.testFlags(QStyle::State_HasFocus | QStyle::State_KeyboardFocusChange);
 
-    paintRow(painter, option.rect, index.data(Qt::DecorationRole).value<QIcon>()
+    paintRow(painter, option.rect.adjusted(0, (ROW_GAP / 2), 0, -(ROW_GAP / 2)), Design::neutralIcon(index.data(Qt::DecorationRole).value<QIcon>())
             , (match.hasMatch() ? match.captured(1) : text), (match.hasMatch() ? match.captured(2) : QString())
             , selected, hovered, focused, option.direction);
 }

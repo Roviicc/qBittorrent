@@ -390,6 +390,11 @@
                     </property>
                     <item>
                      <property name="text">
+                      <string>Show details</string>
+                     </property>
+                    </item>
+                    <item>
+                     <property name="text">
                       <string>Start / stop torrent</string>
                      </property>
                     </item>
@@ -440,6 +445,11 @@
                   </item>
                   <item row="1" column="1">
                    <widget class="QComboBox" name="actionTorrentFnOnDblClBox">
+                    <item>
+                     <property name="text">
+                      <string>Show details</string>
+                     </property>
+                    </item>
                     <item>
                      <property name="text">
                       <string>Start / stop torrent</string>

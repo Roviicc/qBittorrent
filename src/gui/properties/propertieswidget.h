@@ -35,6 +35,8 @@
 #include "base/settingvalue.h"
 #include "gui/filterpatternformat.h"
 
+class QBoxLayout;
+class QLabel;
 class QPushButton;
 class QTreeView;
 
@@ -61,12 +63,6 @@ class PropertiesWidget : public QWidget
     Q_DISABLE_COPY_MOVE(PropertiesWidget)
 
 public:
-    enum SlideState
-    {
-        REDUCED,
-        VISIBLE
-    };
-
     explicit PropertiesWidget(QWidget *parent);
     ~PropertiesWidget() override;
 
@@ -77,11 +73,16 @@ public:
     PropTabBar *tabBar() const;
     LineEdit *contentFilterLine() const;
 
+    // Side by side sections for a wide and low panel, or one column for a narrow panel
+    void setWide(bool wide);
+
 signals:
+    void closeRequested();
+    void moreActionsRequested(const QPoint &position);
+    void editTrackersRequested();
     void openAdvancedSettingsLinkActivated();
 
 public slots:
-    void setVisibility(bool visible);
     void loadTorrentInfos(BitTorrent::Torrent *torrent);
     void loadDynamicData();
     void clear();
@@ -104,22 +105,26 @@ private slots:
     void updateSavePath(BitTorrent::Torrent *torrent);
 
 private:
-    QPushButton *getButtonFromIndex(int index);
+    void showEvent(QShowEvent *event) override;
+
+    void createHeader();
+    void createGeneralPage();
+    void updateHeader();
     void showContentFilterContextMenu();
     void setContentFilterPattern();
 
     Ui::PropertiesWidget *m_ui = nullptr;
     BitTorrent::Torrent *m_torrent = nullptr;
-    SlideState m_state;
     PeerListWidget *m_peerList = nullptr;
     TrackerListWidget *m_trackerList = nullptr;
     QWidget *m_speedWidget = nullptr;
-    QList<int> m_slideSizes;
     DownloadedPiecesBar *m_downloadedPieces = nullptr;
     PieceAvailabilityBar *m_piecesAvailability = nullptr;
     PropTabBar *m_tabBar = nullptr;
     LineEdit *m_contentFilterLine = nullptr;
-    int m_handleWidth = -1;
+    QLabel *m_nameLabel = nullptr;
+    QPushButton *m_startStopButton = nullptr;
+    QBoxLayout *m_sectionsLayout = nullptr;
 
     SettingValue<FilterPatternFormat> m_storeFilterPatternFormat;
 };

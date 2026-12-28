@@ -36,18 +36,18 @@
 #include <QList>
 
 #include "base/global.h"
+#include "gui/design/designtokens.h"
 #include "gui/uithememanager.h"
 
 namespace
 {
-    QColor dlPieceColor(const QColor &pieceColor)
+    QColor dlPieceColor()
     {
         const QColor color = UIThemeManager::instance()->getColor(u"PiecesBar.PartialPiece"_s);
         if (color.isValid())
             return color;
 
-        const QColor green {Qt::green};
-        return QColor::fromHsl(green.hslHue(), pieceColor.hslSaturation(), pieceColor.lightness());
+        return Design::color(Design::Token::StatusDownloading);
     }
 }
 
@@ -212,5 +212,5 @@ void DownloadedPiecesBar::updateColors()
 
 void DownloadedPiecesBar::updateColorsImpl()
 {
-    m_dlPieceColor = dlPieceColor(pieceColor());
+    m_dlPieceColor = dlPieceColor();
 }

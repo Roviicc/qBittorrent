@@ -1,6 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2006  Christophe Dumez <chris@qbittorrent.org>
+ * Copyright (C) 2026  Roviicc
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -26,47 +26,34 @@
  * exception statement from your version.
  */
 
-#include "hidabletabwidget.h"
 
-#include <QTabBar>
+#pragma once
 
-#ifdef Q_OS_MACOS
-#include <QPaintEvent>
-#include <QStyle>
-#endif
+#include <QWidget>
 
-HidableTabWidget::HidableTabWidget(QWidget *parent)
-    : QTabWidget(parent)
+class QHBoxLayout;
+class QLabel;
+class QPushButton;
+
+// Shown in place of a list that has no items: an icon, what happened, and what to do next
+class EmptyState final : public QWidget
 {
-    // Skip single tab in keyboard navigation (no point navigating to it)
-    tabBar()->setFocusPolicy(Qt::NoFocus);
-}
+    Q_OBJECT
+    Q_DISABLE_COPY_MOVE(EmptyState)
 
-void HidableTabWidget::tabInserted(const int index)
-{
-    QTabWidget::tabInserted(index);
-    tabsCountChanged();
-}
+public:
+    explicit EmptyState(const QString &iconName, QWidget *parent = nullptr);
 
-void HidableTabWidget::tabRemoved(const int index)
-{
-    QTabWidget::tabRemoved(index);
-    tabsCountChanged();
-}
+    void setTitle(const QString &title);
+    void setText(const QString &text);
+    QPushButton *addButton(const QString &iconName, const QString &text, bool isPrimary = false);
 
-void HidableTabWidget::tabsCountChanged()
-{
-    const qsizetype tabsCount = count();
-    tabBar()->setVisible(tabsCount != 1);
-    // Skip single tab in keyboard navigation (no point navigating to it)
-    tabBar()->setFocusPolicy((tabsCount > 1) ? Qt::StrongFocus : Qt::NoFocus);
-}
+private:
+    void paintEvent(QPaintEvent *event) override;
 
-#ifdef Q_OS_MACOS
-void HidableTabWidget::paintEvent(QPaintEvent *event)
-{
-    // Hide the pane for macintosh style
-    if (!style()->inherits("QMacStyle"))
-        QTabWidget::paintEvent(event);
-}
-#endif
+    const QString m_iconName;
+    QWidget *m_iconArea = nullptr;
+    QLabel *m_titleLabel = nullptr;
+    QLabel *m_textLabel = nullptr;
+    QHBoxLayout *m_buttonsLayout = nullptr;
+};

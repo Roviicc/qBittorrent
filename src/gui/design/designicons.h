@@ -43,5 +43,8 @@ namespace Design
     // Returns a null icon if there is none.
     QIcon iconForId(const QString &iconId);
 
+    // The same icon without its status color. Other icons are returned as they are.
+    QIcon neutralIcon(const QIcon &icon);
+
     void paintIcon(QPainter *painter, const QRectF &rect, const QString &name, const QColor &color);
 }

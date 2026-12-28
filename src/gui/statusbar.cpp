@@ -28,123 +28,124 @@
 
 #include "statusbar.h"
 
-#include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QPainter>
 #include <QPushButton>
-#include <QStyle>
 
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/sessionstatus.h"
 #include "base/preferences.h"
 #include "base/utils/misc.h"
+#include "design/designicons.h"
+#include "design/designtokens.h"
 #include "speedlimitdialog.h"
-#include "uithememanager.h"
-#include "utils.h"
+
+using Design::TextStyle;
+using Design::Token;
 
 namespace
 {
-    QWidget *createSeparator(QWidget *parent)
+    // Below this width only the most important items are shown
+    const int NARROW_WIDTH = 620;
+
+    class IconArea final : public QWidget
     {
-        auto *separator = new QFrame(parent);
-        separator->setFrameStyle(QFrame::VLine);
-#ifndef Q_OS_MACOS
-        separator->setFrameShadow(QFrame::Raised);
-#endif
-        return separator;
+    public:
+        IconArea(const QString &iconName, const Token token, QWidget *parent)
+            : QWidget(parent)
+            , m_iconName {iconName}
+            , m_token {token}
+        {
+            setFixedSize(Design::Size::ICON, Design::Size::ICON);
+        }
+
+    private:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            Design::paintIcon(&painter, rect(), m_iconName, Design::color(m_token));
+        }
+
+        const QString m_iconName;
+        const Token m_token;
+    };
+
+    QWidget *createItem(const QString &iconName, const Token token, QLabel *label, QWidget *parent)
+    {
+        auto *item = new QWidget(parent);
+        auto *layout = new QHBoxLayout(item);
+        layout->setContentsMargins(0, 0, 12, 0);
+        layout->setSpacing(6);
+        layout->addWidget(new IconArea(iconName, token, item));
+        layout->addWidget(label);
+        label->setFont(Design::font(TextStyle::Body));
+        label->setForegroundRole(QPalette::PlaceholderText);
+        return item;
     }
 
-    QPushButton *createSpeedButton(const QIcon &icon, QWidget *parent)
+    QPushButton *createSpeedButton(const QString &iconName, const Token token, QWidget *parent)
     {
-        auto *button = new QPushButton(icon, {}, parent);
-        button->setCursor(Qt::PointingHandCursor);
-        button->setFlat(true);
-        button->setFocusPolicy(Qt::NoFocus);
-        button->setMinimumWidth(200);
-        button->setStyleSheet(u"text-align: left;"_s);
+        auto *button = new QPushButton(Design::icon(iconName, token), {}, parent);
+        button->setProperty("kind", u"quiet"_s);
+        button->setToolTip(StatusBar::tr("Click to change the speed limits"));
         return button;
     }
 }
 
 StatusBar::StatusBar(QWidget *parent)
-    : QStatusBar(parent)
+    : QWidget(parent)
 {
-    QString styleSheet = u"QWidget { margin: 0; }"_s;
-#ifndef Q_OS_MACOS
-    // Redefining global stylesheet breaks certain elements on mac like tabs.
-    // Qt checks whether the stylesheet class inherits("QMacStyle") and this becomes false.
-    styleSheet += u"QStatusBar::item { border-width: 0; }";
-#endif
-    setStyleSheet(styleSheet);
+    setFixedHeight(Design::Size::STATUS_BAR);
 
     const auto *session = BitTorrent::Session::instance();
     connect(session, &BitTorrent::Session::speedLimitModeChanged, this, &StatusBar::updateAltSpeedsBtn);
 
-    m_connecStatusLblIcon = new QPushButton(UIThemeManager::instance()->getIcon(u"firewalled"_s), {}, this);
-    m_connecStatusLblIcon->setCursor(Qt::PointingHandCursor);
-    m_connecStatusLblIcon->setFlat(true);
-    m_connecStatusLblIcon->setFocusPolicy(Qt::NoFocus);
-    m_connecStatusLblIcon->setToolTip(u"<b>%1</b><br><i>%2</i>"_s.arg(tr("Connection status:")
-        , tr("No direct connections. This may indicate network configuration problems.")));
-    connect(m_connecStatusLblIcon, &QAbstractButton::clicked, this, &StatusBar::connectionButtonClicked);
+    auto *restartLbl = new QLabel(tr("qBittorrent needs to be restarted!"), this);
+    m_restartItem = createItem(u"warning"_s, Token::StatusWarning, restartLbl, this);
+    restartLbl->setForegroundRole(QPalette::WindowText);
+    m_restartItem->hide();
 
-    m_dlSpeedLbl = createSpeedButton(UIThemeManager::instance()->getIcon(u"downloading"_s, u"downloading_small"_s), this);
+    m_freeDiskSpaceLbl = new QLabel(tr("Free space: N/A"), this);
+    m_freeDiskSpaceItem = createItem(u"folder"_s, Token::TextSecondary, m_freeDiskSpaceLbl, this);
+    m_DHTLbl = new QLabel(tr("DHT: %1 nodes").arg(0), this);
+    m_DHTItem = createItem(u"globe"_s, Token::TextSecondary, m_DHTLbl, this);
+    m_externalIPsLbl = new QLabel(tr("External IP: N/A"), this);
+    m_externalIPsItem = createItem(u"globe"_s, Token::TextSecondary, m_externalIPsLbl, this);
+
+    m_dlSpeedLbl = createSpeedButton(u"arrow-down"_s, Token::StatusDownloading, this);
     connect(m_dlSpeedLbl, &QAbstractButton::clicked, this, &StatusBar::capSpeed);
-
-    m_upSpeedLbl = createSpeedButton(UIThemeManager::instance()->getIcon(u"upload"_s, u"seeding"_s), this);
+    m_upSpeedLbl = createSpeedButton(u"arrow-up"_s, Token::StatusUploading, this);
     connect(m_upSpeedLbl, &QAbstractButton::clicked, this, &StatusBar::capSpeed);
 
-    m_freeDiskSpaceLbl = new QLabel(tr("Free space: N/A"));
-    m_freeDiskSpaceLbl->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    m_freeDiskSpaceSeparator = createSeparator(this);
-
-    m_lastExternalIPsLbl = new QLabel(tr("External IP: N/A"));
-    m_lastExternalIPsLbl->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    m_lastExternalIPsSeparator = createSeparator(this);
-
-    const bool isDHTVisible = session->isDHTEnabled();
-    m_DHTLbl = new QLabel(tr("DHT: %1 nodes").arg(0), this);
-    m_DHTLbl->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    m_DHTLbl->setVisible(isDHTVisible);
-    m_DHTSeparator = createSeparator(this);
-    m_DHTSeparator->setVisible(isDHTVisible);
-
     m_altSpeedsBtn = new QPushButton(this);
-    m_altSpeedsBtn->setCursor(Qt::PointingHandCursor);
-    m_altSpeedsBtn->setFlat(true);
-    m_altSpeedsBtn->setFocusPolicy(Qt::NoFocus);
+    m_altSpeedsBtn->setProperty("kind", u"ghost"_s);
+    m_altSpeedsBtn->setIcon(Design::icon(u"gauge"_s, Token::TextPrimary));
+    m_altSpeedsBtn->setCheckable(true);
+    m_altSpeedsBtn->setAccessibleName(tr("Alternative speed limits"));
+    connect(m_altSpeedsBtn, &QAbstractButton::clicked, this, [this]
+    {
+        // The session tells when the mode has changed
+        m_altSpeedsBtn->setChecked(BitTorrent::Session::instance()->isAltGlobalSpeedLimitEnabled());
+        emit alternativeSpeedsButtonClicked();
+    });
+
+    auto *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(17, 1, 8, 0);
+    layout->setSpacing(4);
+    layout->addWidget(m_restartItem);
+    layout->addWidget(m_freeDiskSpaceItem);
+    layout->addWidget(m_DHTItem);
+    layout->addWidget(m_externalIPsItem);
+    layout->addStretch(1);
+    layout->addWidget(m_dlSpeedLbl);
+    layout->addWidget(m_upSpeedLbl);
+    layout->addWidget(m_altSpeedsBtn);
+
     updateAltSpeedsBtn(session->isAltGlobalSpeedLimitEnabled());
-    connect(m_altSpeedsBtn, &QAbstractButton::clicked, this, &StatusBar::alternativeSpeedsButtonClicked);
-
-    // Because on some platforms the default icon size is bigger
-    // and it will result in taller/fatter statusbar, even if the
-    // icons are actually 16x16
-    const QSize smallIconSize = Utils::Gui::smallIconSize();
-    const QSize midIconSize = Utils::Gui::mediumIconSize();
-    m_connecStatusLblIcon->setIconSize(smallIconSize);
-    m_dlSpeedLbl->setIconSize(smallIconSize);
-    m_upSpeedLbl->setIconSize(smallIconSize);
-    m_altSpeedsBtn->setIconSize({midIconSize.width(), smallIconSize.height()});
-
-    addPermanentWidget(m_freeDiskSpaceLbl);
-    addPermanentWidget(m_freeDiskSpaceSeparator);
-    addPermanentWidget(m_lastExternalIPsLbl);
-    addPermanentWidget(m_lastExternalIPsSeparator);
-    addPermanentWidget(m_DHTLbl);
-    addPermanentWidget(m_DHTSeparator);
-    addPermanentWidget(m_connecStatusLblIcon);
-    addPermanentWidget(createSeparator(this));
-    addPermanentWidget(m_altSpeedsBtn);
-    addPermanentWidget(createSeparator(this));
-    addPermanentWidget(m_dlSpeedLbl);
-    addPermanentWidget(createSeparator(this));
-    addPermanentWidget(m_upSpeedLbl);
-
-    updateExternalAddressesVisibility();
-
-    refresh();
     connect(session, &BitTorrent::Session::statsUpdated, this, &StatusBar::refresh);
 
-    updateFreeDiskSpaceVisibility();
+    updateItemsVisibility();
     updateFreeDiskSpaceLabel(session->freeDiskSpace());
     connect(session, &BitTorrent::Session::freeDiskSpaceChecked, this, &StatusBar::updateFreeDiskSpaceLabel);
 
@@ -154,60 +155,12 @@ StatusBar::StatusBar(QWidget *parent)
 void StatusBar::showRestartRequired()
 {
     // Restart required notification
-    const QString restartText = tr("qBittorrent needs to be restarted!");
-
-    const QPixmap pixmap = style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(Utils::Gui::smallIconSize());
-    auto *restartIconLbl = new QLabel(this);
-    restartIconLbl->setPixmap(pixmap);
-    restartIconLbl->setToolTip(restartText);
-    insertWidget(0, restartIconLbl);
-
-    auto *restartLbl = new QLabel(this);
-    restartLbl->setText(restartText);
-    insertWidget(1, restartLbl);
-}
-
-void StatusBar::updateConnectionStatus()
-{
-    const BitTorrent::SessionStatus &sessionStatus = BitTorrent::Session::instance()->status();
-
-    if (!BitTorrent::Session::instance()->isListening())
-    {
-        m_connecStatusLblIcon->setIcon(UIThemeManager::instance()->getIcon(u"disconnected"_s));
-        const QString tooltip = u"<b>%1</b><br>%2"_s.arg(tr("Connection Status:"), tr("Offline. This usually means that qBittorrent failed to listen on the selected port for incoming connections."));
-        m_connecStatusLblIcon->setToolTip(tooltip);
-    }
-    else
-    {
-        if (sessionStatus.hasIncomingConnections)
-        {
-            // Connection OK
-            m_connecStatusLblIcon->setIcon(UIThemeManager::instance()->getIcon(u"connected"_s));
-            const QString tooltip = u"<b>%1</b><br>%2"_s.arg(tr("Connection Status:"), tr("Online"));
-            m_connecStatusLblIcon->setToolTip(tooltip);
-        }
-        else
-        {
-            m_connecStatusLblIcon->setIcon(UIThemeManager::instance()->getIcon(u"firewalled"_s));
-            const QString tooltip = u"<b>%1</b><br><i>%2</i>"_s.arg(tr("Connection Status:"), tr("No direct connections. This may indicate network configuration problems."));
-            m_connecStatusLblIcon->setToolTip(tooltip);
-        }
-    }
+    m_restartItem->show();
 }
 
 void StatusBar::updateDHTNodesNumber()
 {
-    if (BitTorrent::Session::instance()->isDHTEnabled())
-    {
-        m_DHTLbl->setVisible(true);
-        m_DHTSeparator->setVisible(true);
-        m_DHTLbl->setText(tr("DHT: %1 nodes").arg(BitTorrent::Session::instance()->status().dhtNodes));
-    }
-    else
-    {
-        m_DHTLbl->setVisible(false);
-        m_DHTSeparator->setVisible(false);
-    }
+    m_DHTLbl->setText(tr("DHT: %1 nodes").arg(BitTorrent::Session::instance()->status().dhtNodes));
 }
 
 void StatusBar::updateFreeDiskSpaceLabel(const qint64 value)
@@ -215,35 +168,28 @@ void StatusBar::updateFreeDiskSpaceLabel(const qint64 value)
     m_freeDiskSpaceLbl->setText(tr("Free space: ") + Utils::Misc::friendlyUnit(value));
 }
 
-void StatusBar::updateFreeDiskSpaceVisibility()
-{
-    const bool isVisible = Preferences::instance()->isStatusbarFreeDiskSpaceDisplayed();
-    m_freeDiskSpaceLbl->setVisible(isVisible);
-    m_freeDiskSpaceSeparator->setVisible(isVisible);
-}
-
-void StatusBar::updateExternalAddressesLabel()
+QString StatusBar::externalAddressesText()
 {
     const QString lastExternalIPv4Address = BitTorrent::Session::instance()->lastExternalIPv4Address();
     const QString lastExternalIPv6Address = BitTorrent::Session::instance()->lastExternalIPv6Address();
-    QString addressText = tr("External IP: N/A");
 
     const bool hasIPv4Address = !lastExternalIPv4Address.isEmpty();
     const bool hasIPv6Address = !lastExternalIPv6Address.isEmpty();
 
     if (hasIPv4Address && hasIPv6Address)
-        addressText = tr("External IPs: %1, %2").arg(lastExternalIPv4Address, lastExternalIPv6Address);
-    else if (hasIPv4Address || hasIPv6Address)
-        addressText = tr("External IP: %1%2").arg(lastExternalIPv4Address, lastExternalIPv6Address);
-
-    m_lastExternalIPsLbl->setText(addressText);
+        return tr("External IPs: %1, %2").arg(lastExternalIPv4Address, lastExternalIPv6Address);
+    if (hasIPv4Address || hasIPv6Address)
+        return tr("External IP: %1%2").arg(lastExternalIPv4Address, lastExternalIPv6Address);
+    return tr("External IP: N/A");
 }
 
-void StatusBar::updateExternalAddressesVisibility()
+void StatusBar::updateItemsVisibility()
 {
-    const bool isVisible = Preferences::instance()->isStatusbarExternalIPDisplayed();
-    m_lastExternalIPsLbl->setVisible(isVisible);
-    m_lastExternalIPsSeparator->setVisible(isVisible);
+    const auto *pref = Preferences::instance();
+    const bool isNarrow = width() < NARROW_WIDTH;
+    m_freeDiskSpaceItem->setVisible(pref->isStatusbarFreeDiskSpaceDisplayed());
+    m_DHTItem->setVisible(!isNarrow && BitTorrent::Session::instance()->isDHTEnabled());
+    m_externalIPsItem->setVisible(!isNarrow && pref->isStatusbarExternalIPDisplayed());
 }
 
 void StatusBar::updateSpeedLabels()
@@ -267,38 +213,38 @@ void StatusBar::updateSpeedLabels()
 
 void StatusBar::refresh()
 {
-    updateConnectionStatus();
     updateDHTNodesNumber();
-    updateExternalAddressesLabel();
+    m_externalIPsLbl->setText(externalAddressesText());
     updateSpeedLabels();
 }
 
 void StatusBar::updateAltSpeedsBtn(const bool alternative)
 {
-    if (alternative)
-    {
-        m_altSpeedsBtn->setIcon(UIThemeManager::instance()->getIcon(u"slow"_s));
-        m_altSpeedsBtn->setToolTip(tr("Click to switch to regular speed limits"));
-        m_altSpeedsBtn->setDown(true);
-    }
-    else
-    {
-        m_altSpeedsBtn->setIcon(UIThemeManager::instance()->getIcon(u"slow_off"_s));
-        m_altSpeedsBtn->setToolTip(tr("Click to switch to alternative speed limits"));
-        m_altSpeedsBtn->setDown(false);
-    }
+    m_altSpeedsBtn->setChecked(alternative);
+    m_altSpeedsBtn->setToolTip(alternative ? tr("Click to switch to regular speed limits") : tr("Click to switch to alternative speed limits"));
     refresh();
 }
 
 void StatusBar::capSpeed()
 {
-    auto *dialog = new SpeedLimitDialog {parentWidget()};
+    auto *dialog = new SpeedLimitDialog {window()};
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
 
 void StatusBar::optionsSaved()
 {
-    updateFreeDiskSpaceVisibility();
-    updateExternalAddressesVisibility();
+    updateItemsVisibility();
+}
+
+void StatusBar::paintEvent([[maybe_unused]] QPaintEvent *event)
+{
+    QPainter painter {this};
+    painter.fillRect(QRect(0, 0, width(), 1), Design::color(Token::BorderDefault));
+}
+
+void StatusBar::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateItemsVisibility();
 }

@@ -48,12 +48,18 @@ add_library(qbt_gui STATIC
     autoexpandabledialog.h
     banlistoptionsdialog.h
     colorscheme.h
+    connectionpopover.h
     cookiesdialog.h
     cookiesmodel.h
     deletionconfirmationdialog.h
     design/designicons.h
     design/designstyle.h
     design/designtokens.h
+    design/emptystate.h
+    design/filterlistbehavior.h
+    design/navigationsidebar.h
+    design/pageheader.h
+    design/panels.h
     design/sidebaritemdelegate.h
     desktopintegration.h
     downloadfromurldialog.h
@@ -65,7 +71,6 @@ add_library(qbt_gui STATIC
     fspathedit_p.h
     guiaddtorrentmanager.h
     guiapplicationcomponent.h
-    hidabletabwidget.h
     interfaces/iguiapplication.h
     ipsubnetwhitelistoptionsdialog.h
     lineedit.h
@@ -126,6 +131,7 @@ add_library(qbt_gui STATIC
     trackerlist/trackerlistwidget.h
     trackersadditiondialog.h
     transferlistdelegate.h
+    transferlistheader.h
     transferlistfilters/basefilterwidget.h
     transferlistfilters/categoryfiltermodel.h
     transferlistfilters/categoryfilterproxymodel.h
@@ -161,12 +167,18 @@ add_library(qbt_gui STATIC
     advancedsettings.cpp
     autoexpandabledialog.cpp
     banlistoptionsdialog.cpp
+    connectionpopover.cpp
     cookiesdialog.cpp
     cookiesmodel.cpp
     deletionconfirmationdialog.cpp
     design/designicons.cpp
     design/designstyle.cpp
     design/designtokens.cpp
+    design/emptystate.cpp
+    design/filterlistbehavior.cpp
+    design/navigationsidebar.cpp
+    design/pageheader.cpp
+    design/panels.cpp
     design/sidebaritemdelegate.cpp
     desktopintegration.cpp
     downloadfromurldialog.cpp
@@ -176,7 +188,6 @@ add_library(qbt_gui STATIC
     fspathedit.cpp
     fspathedit_p.cpp
     guiaddtorrentmanager.cpp
-    hidabletabwidget.cpp
     ipsubnetwhitelistoptionsdialog.cpp
     lineedit.cpp
     log/logfiltermodel.cpp
@@ -236,6 +247,7 @@ add_library(qbt_gui STATIC
     trackerlist/trackerlistwidget.cpp
     trackersadditiondialog.cpp
     transferlistdelegate.cpp
+    transferlistheader.cpp
     transferlistfilters/basefilterwidget.cpp
     transferlistfilters/categoryfiltermodel.cpp
     transferlistfilters/categoryfilterproxymodel.cpp

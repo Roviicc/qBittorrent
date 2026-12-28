@@ -164,6 +164,8 @@ private:
     QIcon m_stalledDLIcon;
     QIcon m_stalledUPIcon;
     QIcon m_uploadingIcon;
+    QIcon m_downloadingMetadataIcon;
+    QIcon m_missingFilesIcon;
 };
 
 Q_DECLARE_METATYPE(TransferListModel::Column)

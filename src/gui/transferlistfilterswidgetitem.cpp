@@ -28,54 +28,19 @@
 
 #include "transferlistfilterswidgetitem.h"
 
-#include <QCheckBox>
-#include <QFont>
-#include <QPainter>
 #include <QString>
-#include <QStyleOptionViewItem>
 #include <QVBoxLayout>
 
-namespace
-{
-    class ArrowCheckBox final : public QCheckBox
-    {
-    public:
-        using QCheckBox::QCheckBox;
-
-    private:
-        void paintEvent(QPaintEvent *) override
-        {
-            QPainter painter {this};
-
-            QStyleOptionViewItem indicatorOption;
-            indicatorOption.initFrom(this);
-            indicatorOption.rect = style()->subElementRect(QStyle::SE_CheckBoxIndicator, &indicatorOption, this);
-            indicatorOption.state |= (QStyle::State_Children
-                | (isChecked() ? QStyle::State_Open : QStyle::State_None));
-            style()->drawPrimitive(QStyle::PE_IndicatorBranch, &indicatorOption, &painter, this);
-
-            QStyleOptionButton labelOption;
-            initStyleOption(&labelOption);
-            labelOption.rect = style()->subElementRect(QStyle::SE_CheckBoxContents, &labelOption, this);
-            style()->drawControl(QStyle::CE_CheckBoxLabel, &labelOption, &painter, this);
-        }
-    };
-}
+#include "design/navigationsidebar.h"
 
 TransferListFiltersWidgetItem::TransferListFiltersWidgetItem(const QString &caption, QWidget *filterWidget, QWidget *parent)
     : QWidget(parent)
-    , m_caption {new ArrowCheckBox(caption, this)}
+    , m_caption {new SidebarSectionButton(caption, this)}
     , m_filterWidget {filterWidget}
 {
-    QFont font;
-    font.setBold(true);
-    font.setCapitalization(QFont::AllUppercase);
-    m_caption->setFont(font);
-
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 2, 0, 0);
-    layout->setSpacing(2);
-    layout->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(1);
     layout->addWidget(m_caption);
     layout->addWidget(m_filterWidget);
 

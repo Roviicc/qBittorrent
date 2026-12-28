@@ -32,6 +32,8 @@
 
 #include "base/bittorrent/session.h"
 #include "base/global.h"
+#include "gui/design/filterlistbehavior.h"
+#include "gui/design/sidebaritemdelegate.h"
 #include "gui/torrentcategorydialog.h"
 #include "gui/uithememanager.h"
 #include "gui/utils.h"
@@ -45,10 +47,10 @@ namespace
         QString categoryFilter; // Defaults to All
         if (index.isValid())
         {
-            if (!index.parent().isValid() && (index.row() == 1))
-                categoryFilter = u""_s; // Uncategorized
-            else if (index.parent().isValid() || (index.row() > 1))
+            if (!model->isSpecialItem(index))
                 categoryFilter = model->categoryName(index);
+            else if (index.row() > 0)
+                categoryFilter = u""_s; // Uncategorized
         }
 
         return categoryFilter;
@@ -68,6 +70,8 @@ CategoryFilterWidget::CategoryFilterWidget(QWidget *parent)
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setUniformRowHeights(true);
     setHeaderHidden(true);
+    setItemDelegate(new SidebarItemDelegate(this));
+    viewport()->setAutoFillBackground(false);
     setIconSize(Utils::Gui::smallIconSize());
 #ifdef Q_OS_MACOS
     setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -75,6 +79,7 @@ CategoryFilterWidget::CategoryFilterWidget(QWidget *parent)
     setContextMenuPolicy(Qt::CustomContextMenu);
     sortByColumn(0, Qt::AscendingOrder);
     setCurrentIndex(model()->index(0, 0));
+    new FilterListBehavior(this);
 
     connect(this, &QTreeView::collapsed, this, &CategoryFilterWidget::callUpdateGeometry);
     connect(this, &QTreeView::expanded, this, &CategoryFilterWidget::callUpdateGeometry);
@@ -119,7 +124,7 @@ void CategoryFilterWidget::showMenu()
         , this, &CategoryFilterWidget::addCategory);
 
     const auto selectedRows = selectionModel()->selectedRows();
-    if (!selectedRows.empty() && !CategoryFilterModel::isSpecialItem(selectedRows.first()))
+    if (!selectedRows.empty() && !static_cast<CategoryFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
         menu->addAction(UIThemeManager::instance()->getIcon(u"list-add"_s), tr("Add subcategory...")
             , this, &CategoryFilterWidget::addSubcategory);
@@ -158,7 +163,7 @@ QSize CategoryFilterWidget::sizeHint() const
     return
     {
         viewportSize.width(),
-        viewportSize.height() + static_cast<int>(0.5 * sizeHintForRow(0))
+        viewportSize.height()
     };
 }
 
@@ -226,7 +231,7 @@ void CategoryFilterWidget::editCategory()
 void CategoryFilterWidget::removeCategory()
 {
     const auto selectedRows = selectionModel()->selectedRows();
-    if (!selectedRows.empty() && !CategoryFilterModel::isSpecialItem(selectedRows.first()))
+    if (!selectedRows.empty() && !static_cast<CategoryFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
         BitTorrent::Session::instance()->removeCategory(
                     static_cast<CategoryFilterProxyModel *>(model())->categoryName(selectedRows.first()));

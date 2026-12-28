@@ -226,8 +226,16 @@ QIcon UIThemeManager::getIcon(const QString &iconId, [[maybe_unused]] const QStr
 #endif
 
     const Path iconPath = m_themeSource->getIconPath(iconId, colorMode);
+    // Some design icons have no icon in older themes. Then the theme can still have the fallback.
+    if (iconPath.isEmpty() && !fallback.isEmpty())
+    {
+        const Path fallbackPath = m_themeSource->getIconPath(fallback, colorMode);
+        if (!fallbackPath.isEmpty() && !fallbackPath.data().startsWith(u":/icons/"))
+            return QIcon(fallbackPath.data());
+    }
+
     // An icon from a custom theme is used before the design icon
-    const bool isDefaultIcon = iconPath.data().startsWith(u":/icons/");
+    const bool isDefaultIcon = iconPath.isEmpty() || iconPath.data().startsWith(u":/icons/");
     const QIcon designIcon = isDefaultIcon ? Design::iconForId(iconId) : QIcon();
     const QIcon icon = designIcon.isNull() ? QIcon(iconPath.data()) : designIcon;
     icons[iconId] = icon;

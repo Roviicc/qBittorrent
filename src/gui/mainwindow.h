@@ -38,24 +38,32 @@
 #include "guiapplicationcomponent.h"
 #include "windowstate.h"
 
+class QActionGroup;
 class QCloseEvent;
-class QComboBox;
 class QFileSystemWatcher;
+class QPushButton;
 class QSplitter;
+class QStackedWidget;
 class QString;
-class QTabWidget;
 class QTimer;
 
 class AboutDialog;
+class ConnectionPopover;
 class DownloadFromURLDialog;
+class EmptyState;
 class ExecutionLogWidget;
 class LineEdit;
+class NavigationSidebar;
 class OptionsDialog;
+class PageHeader;
 class PowerManagement;
 class ProgramUpdater;
 class PropertiesWidget;
 class RSSWidget;
+class Scrim;
 class SearchWidget;
+class SidebarButton;
+class SidePanel;
 class StatsDialog;
 class StatusBar;
 class TorrentCreatorDialog;
@@ -116,7 +124,7 @@ private slots:
     void saveSettings() const;
     void loadSettings();
     void saveSplitterSettings() const;
-    void tabChanged(int newTab);
+    void handlePageChanged();
     bool defineUILockPassword();
     void clearUILockPassword();
     bool unlockUI();
@@ -125,7 +133,7 @@ private slots:
     void minimizeWindow();
     // Keyboard shortcuts
     void createKeyboardShortcuts();
-    void displayTransferTab() const;
+    void displayTransferTab();
     void displaySearchTab();
     void displayRSSTab();
     void displayExecutionLogTab();
@@ -136,7 +144,6 @@ private slots:
     void optionsSaved();
     void toggleAlternativeSpeeds();
 
-    void addToolbarContextMenu();
     void manageCookies();
 #ifdef ENABLE_PLUGINS
     void managePlugins();
@@ -144,13 +151,11 @@ private slots:
 
     void downloadFromURLList(const QStringList &urlList);
     void updateAltSpeedsBtn(bool alternative);
-    void updateNbTorrents();
     void handleRSSUnreadCountUpdated(int count);
 
     void on_actionSearchWidget_triggered();
     void on_actionRSSReader_triggered();
     void on_actionSpeedInTitleBar_triggered();
-    void on_actionTopToolBar_triggered();
     void on_actionShowStatusbar_triggered();
     void on_actionShowFiltersSidebar_triggered(bool checked);
     void on_actionDonateMoney_triggered();
@@ -177,12 +182,6 @@ private slots:
     // Check for non-stopped downloading or seeding torrents and prevent system suspend/sleep according to preferences
     void updatePowerManagementState() const;
 
-    void toolbarMenuRequested();
-    void toolbarIconsOnly();
-    void toolbarTextOnly();
-    void toolbarTextBeside();
-    void toolbarTextUnder();
-    void toolbarFollowSystem();
 #ifndef Q_OS_MACOS
     void toggleVisibility();
 #endif
@@ -196,9 +195,33 @@ private:
     void closeEvent(QCloseEvent *) override;
     void showEvent(QShowEvent *) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     bool event(QEvent *e) override;
+    bool eventFilter(QObject *object, QEvent *event) override;
+
+    void createSidebar();
+    void createHeader();
+    void createTransfersPage();
+    void createAppMenu();
+    void createFilterOptions();
+    void showDisplayMenu();
+    void showDetailsTab(int tab);
+    void setDetailsShown(bool shown);
+    bool isDetailsFloating() const;
+    void updateLayoutMode();
+    void updateDetailsPanel();
+    void updateFloatingPanels();
+    void openFloatingSidebar();
+    void closeFloatingSidebar();
+    void updateTransfersPage();
+    void updateConnectionStatus();
+    void updateNavigation();
+
     void displayRSSTab(bool enable);
     void displaySearchTab(bool enable);
+    // Tells the user what is missing if the search engine cannot work
+    bool checkPython();
     void createTorrentTriggered(const Path &path);
     void showStatusBar(bool show);
     void showFiltersSidebar(bool show);
@@ -227,7 +250,7 @@ private:
 
     QFileSystemWatcher *m_executableWatcher = nullptr;
     // GUI related
-    QPointer<QTabWidget> m_tabs;
+    QPointer<QStackedWidget> m_pages;
     QPointer<StatusBar> m_statusBar;
     QPointer<OptionsDialog> m_options;
     QPointer<AboutDialog> m_aboutDlg;
@@ -244,24 +267,46 @@ private:
     bool m_forceExit = false;
     bool m_uiLocked = false;
     bool m_unlockDlgShowing = false;
-    QWidget *m_columnFilterWidget = nullptr;
     LineEdit *m_columnFilterEdit = nullptr;
-    QAction *m_columnFilterAction = nullptr;
-    QComboBox *m_columnFilterComboBox = nullptr;
+    int m_filterColumn = 0;
     // Widgets
-    QAction *m_queueSeparator = nullptr;
     QAction *m_queueSeparatorMenu = nullptr;
     QSplitter *m_splitter = nullptr;
+    QSplitter *m_transfersSplitter = nullptr;
+    QWidget *m_contentArea = nullptr;
+    QWidget *m_transfersPage = nullptr;
+    QStackedWidget *m_listStack = nullptr;
+    EmptyState *m_noTorrentsState = nullptr;
+    EmptyState *m_nothingFoundState = nullptr;
+    QPushButton *m_clearFilterButton = nullptr;
+    SidePanel *m_detailsPanel = nullptr;
+    NavigationSidebar *m_sidebar = nullptr;
+    SidebarButton *m_transfersButton = nullptr;
+    SidebarButton *m_searchButton = nullptr;
+    SidebarButton *m_rssButton = nullptr;
+    SidebarButton *m_logButton = nullptr;
+    Scrim *m_sidebarScrim = nullptr;
+    PageHeader *m_header = nullptr;
+    ConnectionPopover *m_connectionPopover = nullptr;
+    bool m_isNarrow = false;
+    bool m_isFloatingSidebarOpen = false;
+    bool m_isFloatingDetailsOpen = false;
+    bool m_isAltPressedAlone = false;
+    bool m_isCleaningUp = false;
     QPointer<SearchWidget> m_searchWidget;
     QPointer<RSSWidget> m_rssWidget;
     QPointer<ExecutionLogWidget> m_executionLog;
     // Power Management
     PowerManagement *m_pwr = nullptr;
     QTimer *m_preventTimer = nullptr;
-    QMenu *m_toolbarMenu = nullptr;
 
     SettingValue<bool> m_storeExecutionLogEnabled;
     SettingValue<bool> m_storeDownloadTrackerFavicon;
+    SettingValue<bool> m_storeSearchPageShown;
+    SettingValue<bool> m_storeRSSPageShown;
+    SettingValue<bool> m_storeDetailsAtBottom;
+    SettingValue<int> m_storeDetailsWidth;
+    SettingValue<int> m_storeDetailsHeight;
     CachedSettingValue<Log::MsgTypes> m_storeExecutionLogTypes;
 
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
