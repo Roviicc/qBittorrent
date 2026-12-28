@@ -2178,7 +2178,7 @@ void Preferences::setAddNewTorrentDialogSavePathHistoryLength(const int value)
 
 bool Preferences::isAddNewTorrentDialogAttached() const
 {
-    return value(u"AddNewTorrentDialog/Attached"_s, false);
+    return value(u"AddNewTorrentDialog/Attached"_s, true);
 }
 
 void Preferences::setAddNewTorrentDialogAttached(const bool attached)

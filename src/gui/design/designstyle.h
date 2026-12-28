@@ -36,6 +36,7 @@
 //  - QPushButton "kind": "primary", "danger", "ghost". The accept button of a dialog is "primary" by default.
 //  - QCheckBox "switch": true
 //  - QFrame "card": true
+//  - QLabel "textStyle": "field", "section", "caption", "secondary"
 class DesignStyle final : public QProxyStyle
 {
     Q_OBJECT

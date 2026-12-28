@@ -30,18 +30,15 @@
 #include "torrentcontentitemdelegate.h"
 
 #include <QtVersionChecks>
+#include <QApplication>
 #include <QComboBox>
 #include <QHelpEvent>
 #include <QModelIndex>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QProgressBar>
-#include <QToolTip>
-
-#if defined(Q_OS_MACOS) && (QT_VERSION < QT_VERSION_CHECK(6, 12, 1))
-#include <QApplication>
 #include <QStyle>
-#endif
+#include <QToolTip>
 
 #include "base/bittorrent/downloadpriority.h"
 #include "base/bittorrent/torrent.h"
@@ -234,6 +231,32 @@ void TorrentContentItemDelegate::paint(QPainter *painter, const QStyleOptionView
         }
         break;
 #endif
+    case TorrentContentModelItem::COL_PRIO:
+        {
+            // The arrow shows that the priority can be changed here
+            const int arrowWidth = Design::Size::ICON + PRIORITY_SPACING;
+            QStyleOptionViewItem background {option};
+            initStyleOption(&background, index);
+            background.text.clear();
+            const QWidget *widget = option.widget;
+            const QStyle *style = widget ? widget->style() : QApplication::style();
+            style->drawControl(QStyle::CE_ItemViewItem, &background, painter, widget);
+
+            QStyleOptionViewItem textOption {option};
+            const QRect textRect = option.rect.adjusted(0, 0, -arrowWidth, 0);
+            const QRect iconRect {(option.rect.right() + 1 - arrowWidth), (option.rect.top() + ((option.rect.height() - Design::Size::ICON) / 2))
+                    , Design::Size::ICON, Design::Size::ICON};
+            initStyleOption(&textOption, index);
+            painter->save();
+            painter->setFont(textOption.font);
+            painter->setPen(Design::color(Token::TextPrimary));
+            const QRect visualText = QStyle::visualRect(option.direction, option.rect, textRect.adjusted(4, 0, 0, 0));
+            painter->drawText(visualText, static_cast<int>(QStyle::visualAlignment(option.direction, Qt::AlignLeft) | Qt::AlignVCenter | Qt::TextSingleLine)
+                    , painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, visualText.width()));
+            painter->restore();
+            Design::paintIcon(painter, QStyle::visualRect(option.direction, option.rect, iconRect), u"chevron-up-down"_s, Design::color(Token::TextSecondary));
+        }
+        break;
     default:
         QStyledItemDelegate::paint(painter, option, index);
         break;

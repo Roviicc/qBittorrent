@@ -589,16 +589,7 @@ void MainWindow::createHeader()
     });
     connect(m_header->displayButton(), &QPushButton::clicked, this, &MainWindow::showDisplayMenu);
     connect(m_header->detailsButton(), &QPushButton::clicked, this, &MainWindow::setDetailsShown);
-    connect(m_header->addButton(), &QPushButton::clicked, this, [this]
-    {
-        const QPushButton *button = m_header->addButton();
-        auto *menu = new QMenu(this);
-        menu->setAttribute(Qt::WA_DeleteOnClose);
-        menu->addAction(m_ui->actionOpen);
-        menu->addAction(m_ui->actionDownloadFromURL);
-        const int left = isRightToLeft() ? 0 : (button->width() - menu->sizeHint().width());
-        menu->popup(button->mapToGlobal(QPoint(left, (button->height() + 4))));
-    });
+    connect(m_header->addButton(), &QPushButton::clicked, this, &MainWindow::on_actionDownloadFromURL_triggered);
 }
 
 void MainWindow::createTransfersPage()
@@ -609,8 +600,7 @@ void MainWindow::createTransfersPage()
     m_noTorrentsState = new EmptyState(u"download"_s);
     m_noTorrentsState->setTitle(tr("Add your first torrent"));
     m_noTorrentsState->setText(tr("Add a torrent file or a magnet link. You can also drop it anywhere in this window."));
-    connect(m_noTorrentsState->addButton(u"plus"_s, tr("Add torrent"), true), &QPushButton::clicked, this, &MainWindow::on_actionOpen_triggered);
-    connect(m_noTorrentsState->addButton(u"link"_s, tr("Add link")), &QPushButton::clicked, this, &MainWindow::on_actionDownloadFromURL_triggered);
+    connect(m_noTorrentsState->addButton(u"plus"_s, tr("Add torrent"), true), &QPushButton::clicked, this, &MainWindow::on_actionDownloadFromURL_triggered);
 
     m_nothingFoundState = new EmptyState(u"search"_s);
     m_clearFilterButton = m_nothingFoundState->addButton({}, tr("Clear filter"));
@@ -1169,19 +1159,13 @@ void MainWindow::manageCookies()
 
 bool MainWindow::defineUILockPassword()
 {
-    bool ok = false;
-    const QString newPassword = AutoExpandableDialog::getText(this, tr("UI lock password")
-        , tr("Please type the UI lock password:"), QLineEdit::Password, {}, &ok);
-    if (!ok)
+    const std::optional<QString> newPassword = AutoExpandableDialog::getValidText(this, tr("UI lock password"), tr("Please type the UI lock password:"), {}
+            , [](const QString &text) { return (text.size() < 3) ? tr("The password must be at least 3 characters long") : QString(); }
+            , Qt::ImhNone, QLineEdit::Password);
+    if (!newPassword)
         return false;
 
-    if (newPassword.size() < 3)
-    {
-        QMessageBox::warning(this, tr("Invalid password"), tr("The password must be at least 3 characters long"));
-        return false;
-    }
-
-    Preferences::instance()->setUILockPassword(Utils::Password::PBKDF2::generate(newPassword));
+    Preferences::instance()->setUILockPassword(Utils::Password::PBKDF2::generate(*newPassword));
     return true;
 }
 
@@ -1563,19 +1547,15 @@ bool MainWindow::unlockUI()
     if (m_unlockDlgShowing)
         return false;
 
-    bool ok = false;
-    const QString password = AutoExpandableDialog::getText(this, tr("UI lock password")
-        , tr("Please type the UI lock password:"), QLineEdit::Password, {}, &ok);
-    if (!ok) return false;
-
     Preferences *const pref = Preferences::instance();
 
-    const QByteArray secret = pref->getUILockPassword();
-    if (!Utils::Password::PBKDF2::verify(secret, password))
+    const std::optional<QString> password = AutoExpandableDialog::getValidText(this, tr("UI lock password"), tr("Please type the UI lock password:"), {}
+            , [pref](const QString &text)
     {
-        QMessageBox::warning(this, tr("Invalid password"), tr("The password is invalid"));
+        return Utils::Password::PBKDF2::verify(pref->getUILockPassword(), text) ? QString() : tr("The password is invalid");
+    }, Qt::ImhNone, QLineEdit::Password);
+    if (!password)
         return false;
-    }
 
     m_uiLocked = false;
     pref->setUILocked(false);
@@ -1872,6 +1852,11 @@ bool MainWindow::event(QEvent *e)
 // torrents to download list
 void MainWindow::on_actionOpen_triggered()
 {
+    openTorrentFiles();
+}
+
+bool MainWindow::openTorrentFiles()
+{
     Preferences *const pref = Preferences::instance();
     // Open File Open Dialog
     // Note: it is possible to select more than one file
@@ -1879,7 +1864,7 @@ void MainWindow::on_actionOpen_triggered()
             , pref->getMainLastDir().data(),  tr("Torrent Files") + u" (*" + TORRENT_FILE_EXTENSION + u')');
 
     if (pathsList.isEmpty())
-        return;
+        return false;
 
     for (const QString &file : pathsList)
         app()->addTorrentManager()->addTorrent(file);
@@ -1888,6 +1873,7 @@ void MainWindow::on_actionOpen_triggered()
     const Path topDir {pathsList.at(0)};
     const Path parentDir = topDir.parentPath();
     pref->setMainLastDir(parentDir.isEmpty() ? topDir : parentDir);
+    return true;
 }
 
 void MainWindow::activate()
@@ -2178,6 +2164,12 @@ void MainWindow::on_actionDownloadFromURL_triggered()
         m_downloadFromURLDialog = new DownloadFromURLDialog(this);
         m_downloadFromURLDialog->setAttribute(Qt::WA_DeleteOnClose);
         connect(m_downloadFromURLDialog.data(), &DownloadFromURLDialog::urlsReadyToBeDownloaded, this, &MainWindow::downloadFromURLList);
+        connect(m_downloadFromURLDialog.data(), &DownloadFromURLDialog::browseRequested, this, [this]
+        {
+            // The dialog stays open when no file is chosen
+            if (openTorrentFiles() && m_downloadFromURLDialog && !m_downloadFromURLDialog->hasLinks())
+                m_downloadFromURLDialog->reject();
+        });
         m_downloadFromURLDialog->open();
     }
 }

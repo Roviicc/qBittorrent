@@ -224,6 +224,7 @@ private:
     bool checkPython();
     void createTorrentTriggered(const Path &path);
     void showStatusBar(bool show);
+    bool openTorrentFiles();
     void showFiltersSidebar(bool show);
     void applyTransferListFilter();
     void refreshWindowTitle();

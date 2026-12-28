@@ -30,50 +30,68 @@
 #include "deletionconfirmationdialog.h"
 
 #include <QPushButton>
+#include <QSet>
 
 #include "base/bittorrent/session.h"
+#include "base/bittorrent/torrent.h"
+#include "base/global.h"
+#include "base/path.h"
 #include "base/preferences.h"
-#include "uithememanager.h"
-#include "utils.h"
+#include "base/utils/misc.h"
+#include "design/dialogframe.h"
 
 using namespace Qt::Literals::StringLiterals;
 
-DeletionConfirmationDialog::DeletionConfirmationDialog(QWidget *parent, const int torrentsCount, const QString &name, const bool defaultDeleteFiles)
+DeletionConfirmationDialog::DeletionConfirmationDialog(QWidget *parent, const QList<BitTorrent::Torrent *> &torrents, const bool defaultDeleteFiles)
     : QDialog(parent)
     , m_ui {new Ui::DeletionConfirmationDialog}
 {
+    Q_ASSERT(!torrents.isEmpty());
+
     m_ui->setupUi(this);
 
-    if (torrentsCount == 1)
-        m_ui->label->setText(tr("Are you sure you want to remove '%1' from the transfer list?", "Are you sure you want to remove 'ubuntu-linux-iso' from the transfer list?").arg(name.toHtmlEscaped()));
+    if (torrents.size() == 1)
+        m_ui->label->setText(tr("Are you sure you want to remove '%1' from the transfer list?", "Are you sure you want to remove 'ubuntu-linux-iso' from the transfer list?").arg(torrents.first()->name().toHtmlEscaped()));
     else
-        m_ui->label->setText(tr("Are you sure you want to remove these %1 torrents from the transfer list?", "Are you sure you want to remove these 5 torrents from the transfer list?").arg(QString::number(torrentsCount)));
+        m_ui->label->setText(tr("Are you sure you want to remove these %1 torrents from the transfer list?", "Are you sure you want to remove these 5 torrents from the transfer list?").arg(QString::number(torrents.size())));
 
-    // Icons
-    const QSize iconSize = Utils::Gui::largeIconSize();
-    m_ui->labelWarning->setPixmap(UIThemeManager::instance()->getIcon(u"dialog-warning"_s).pixmap(iconSize));
-    m_ui->labelWarning->setFixedWidth(iconSize.width());
-    m_ui->rememberBtn->setIcon(UIThemeManager::instance()->getIcon(u"object-locked"_s));
-    m_ui->rememberBtn->setIconSize(Utils::Gui::mediumIconSize());
-    connect(m_ui->rememberBtn, &QCheckBox::clicked, this, [this]
+    qint64 contentSize = 0;
+    QSet<Path> folders;
+    for (const BitTorrent::Torrent *torrent : torrents)
     {
-        Preferences::instance()->setRemoveTorrentContent(m_ui->checkRemoveContent->isChecked());
-        m_ui->rememberBtn->setEnabled(false);
-    });
+        contentSize += torrent->completedSize();
+        folders.insert(torrent->actualStorageLocation());
+    }
+    const QString size = Utils::Misc::friendlyUnit(contentSize);
+    m_ui->contentLabel->setText((folders.size() == 1)
+            ? tr("This deletes %1 in %2.", "This deletes 2.1 GiB in /home/user/Downloads.").arg(size, folders.cbegin()->toString())
+            : tr("This deletes %1 in %2 folders.", "This deletes 2.1 GiB in 3 folders.").arg(size, QString::number(folders.size())));
 
-    const bool removeTorrentContent = defaultDeleteFiles || Preferences::instance()->removeTorrentContent();
-    m_ui->checkRemoveContent->setChecked(removeTorrentContent);
-    connect(m_ui->checkRemoveContent, &QCheckBox::clicked, this, [this]
+    m_ui->checkRemoveContent->setChecked(defaultDeleteFiles || Preferences::instance()->removeTorrentContent());
+    connect(m_ui->checkRemoveContent, &QCheckBox::toggled, this, &DeletionConfirmationDialog::updateState);
+
+    connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, [this]
     {
-        const bool removeTorrentContent = m_ui->checkRemoveContent->isChecked();
-        m_ui->rememberBtn->setEnabled(removeTorrentContent != Preferences::instance()->removeTorrentContent());
-        m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(removeTorrentContent ? tr("Remove torrent and content") : tr("Remove torrent"));
+        if (m_ui->checkRemember->isChecked())
+            Preferences::instance()->setRemoveTorrentContent(m_ui->checkRemoveContent->isChecked());
+        accept();
     });
-    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(removeTorrentContent ? tr("Remove torrent and content") : tr("Remove torrent"));
-    m_ui->buttonBox->button(QDialogButtonBox::Cancel)->setFocus();
-
-    connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    auto *frame = new DialogFrame(this);
+    frame->setCloseButtonVisible(false);
+    updateState();
+    m_ui->buttonBox->button(QDialogButtonBox::Cancel)->setFocus();
+}
+
+void DeletionConfirmationDialog::updateState()
+{
+    const bool isContentRemoved = m_ui->checkRemoveContent->isChecked();
+    m_ui->contentLabel->setVisible(isContentRemoved);
+    QPushButton *button = m_ui->buttonBox->button(QDialogButtonBox::Ok);
+    button->setText(isContentRemoved ? tr("Remove torrent and content") : tr("Remove torrent"));
+    button->setProperty("kind", (isContentRemoved ? u"danger"_s : u"primary"_s));
+    button->update();
 }
 
 DeletionConfirmationDialog::~DeletionConfirmationDialog()

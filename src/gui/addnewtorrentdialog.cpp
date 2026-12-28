@@ -66,6 +66,9 @@
 #include "base/utils/fs.h"
 #include "base/utils/misc.h"
 #include "base/utils/string.h"
+#include "design/designicons.h"
+#include "design/dialogframe.h"
+#include "design/feedback.h"
 #include "filterpatternformatmenu.h"
 #include "lineedit.h"
 #include "torrenttagsdialog.h"
@@ -176,15 +179,28 @@ AddNewTorrentDialog::AddNewTorrentDialog(const BitTorrent::TorrentDescriptor &to
     , m_storeDialogSize {SETTINGS_KEY(u"DialogSize"_s)}
     , m_storeDefaultCategory {SETTINGS_KEY(u"DefaultCategory"_s)}
     , m_storeRememberLastSavePath {SETTINGS_KEY(u"RememberLastSavePath"_s)}
-    , m_storeTreeHeaderState {u"GUI/Qt6/" SETTINGS_KEY(u"TreeHeaderState"_s)}
-    , m_storeSplitterState {u"GUI/Qt6/" SETTINGS_KEY(u"SplitterState"_s)}
+    , m_storeMoreOptions {u"GUI/" SETTINGS_KEY(u"MoreOptions"_s)}
     , m_storeFilterPatternFormat {u"GUI/" SETTINGS_KEY(u"FilterPatternFormat"_s)}
 {
     m_ui->setupUi(this);
-    Utils::Gui::nameNestedGroupBoxes(this);
 
+    m_frame = new DialogFrame(this);
+    m_frame->setBodyFlush();
+    m_frame->addFooterWidget(m_ui->buttonSave);
+    m_frame->addFooterWidget(m_ui->checkBoxNeverShow);
+
+    m_spaceBanner = new Banner(Banner::Type::Warning, this);
+    m_spaceBanner->hide();
+    m_frame->insertBanner(m_spaceBanner);
+
+    m_ui->verticalLine->setBackgroundRole(QPalette::Mid);
     m_ui->scrollArea->viewport()->setAutoFillBackground(false);
     m_ui->scrollAreaWidgetContents->setAutoFillBackground(false);
+    m_ui->tagsEditButton->setIcon(Design::icon(u"more"_s, Design::Token::TextPrimary));
+    m_ui->tagsEditButton->setAccessibleName(m_ui->tagsEditButton->toolTip());
+    m_ui->moreOptionsButton->setContent(m_ui->moreOptionsWidget);
+    m_ui->moreOptionsButton->setExpanded(m_storeMoreOptions);
+    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("Add torrent"));
 
     m_ui->savePath->setMode(FileSystemPathEdit::Mode::DirectorySave);
     m_ui->savePath->setDialogCaption(tr("Choose save path"));
@@ -208,10 +224,11 @@ AddNewTorrentDialog::AddNewTorrentDialog(const BitTorrent::TorrentDescriptor &to
 
     // Torrent content filtering
     m_filterLine->setPlaceholderText(tr("Filter files..."));
+    m_filterLine->setProperty("search", true);
     m_filterLine->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_filterLine->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_filterLine, &QWidget::customContextMenuRequested, this, &AddNewTorrentDialog::showContentFilterContextMenu);
-    m_ui->contentFilterLayout->insertWidget(3, m_filterLine);
+    m_ui->contentFilterLayout->insertWidget(0, m_filterLine);
     const auto *focusSearchHotkey = new QShortcut(QKeySequence::Find, this);
     connect(focusSearchHotkey, &QShortcut::activated, this, [this]()
     {
@@ -221,21 +238,34 @@ AddNewTorrentDialog::AddNewTorrentDialog(const BitTorrent::TorrentDescriptor &to
 
     loadState();
 
-    if (const QByteArray state = m_storeTreeHeaderState; !state.isEmpty())
-        m_ui->contentTreeView->header()->restoreState(state);
-    // Hide useless columns after loading the header state
+    // Hide useless columns
     m_ui->contentTreeView->hideColumn(TorrentContentWidget::Progress);
     m_ui->contentTreeView->hideColumn(TorrentContentWidget::Remaining);
     m_ui->contentTreeView->hideColumn(TorrentContentWidget::Availability);
     m_ui->contentTreeView->setColumnsVisibilityMode(TorrentContentWidget::ColumnsVisibilityMode::Locked);
     m_ui->contentTreeView->setDoubleClickAction(TorrentContentWidget::DoubleClickAction::Rename);
+    QHeaderView *contentHeader = m_ui->contentTreeView->header();
+    contentHeader->setStretchLastSection(false);
+    contentHeader->setSectionResizeMode(QHeaderView::Fixed);
+    contentHeader->setSectionResizeMode(TorrentContentWidget::Name, QHeaderView::Stretch);
+    contentHeader->resizeSection(TorrentContentWidget::Size, 76);
+    contentHeader->resizeSection(TorrentContentWidget::Priority, 92);
+    m_ui->contentTreeView->setIndentation(16);
 
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_ui->buttonSave, &QPushButton::clicked, this, &AddNewTorrentDialog::saveTorrentFile);
     connect(m_ui->savePath, &FileSystemPathEdit::selectedPathChanged, this, &AddNewTorrentDialog::onSavePathChanged);
     connect(m_ui->downloadPath, &FileSystemPathEdit::selectedPathChanged, this, &AddNewTorrentDialog::onDownloadPathChanged);
-    connect(m_ui->groupBoxDownloadPath, &QGroupBox::toggled, this, &AddNewTorrentDialog::onUseDownloadPathChanged);
+    connect(m_ui->useDownloadPathCheckBox, &QCheckBox::toggled, this, &AddNewTorrentDialog::onUseDownloadPathChanged);
+    m_ui->savePath->setErrorLabel(m_ui->savePathError);
+    m_ui->downloadPath->setErrorLabel(m_ui->downloadPathError);
+    m_ui->categoryError->setField(m_ui->categoryComboBox);
+    connect(m_ui->categoryComboBox, &QComboBox::currentTextChanged, this, [this](const QString &name)
+    {
+        m_ui->categoryError->setText((name.isEmpty() || BitTorrent::Session::isValidCategoryName(name)) ? QString() : tr("Invalid category name"));
+        updateAddButton();
+    });
     connect(m_ui->comboTMM, &QComboBox::currentIndexChanged, this, &AddNewTorrentDialog::TMMChanged);
     connect(m_ui->startTorrentCheckBox, &QCheckBox::toggled, this, [this](const bool checked)
     {
@@ -280,9 +310,7 @@ bool AddNewTorrentDialog::isDoNotDeleteTorrentChecked() const
 void AddNewTorrentDialog::loadState()
 {
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
-
-    m_ui->splitter->restoreState(m_storeSplitterState);
+        m_frame->resize(dialogSize);
 }
 
 void AddNewTorrentDialog::saveState()
@@ -291,13 +319,8 @@ void AddNewTorrentDialog::saveState()
     if (!m_currentContext) [[unlikely]]
         return;
 
-    const BitTorrent::TorrentDescriptor &torrentDescr = m_currentContext->torrentDescr;
-    const bool hasMetadata = torrentDescr.info().has_value();
-
-    m_storeDialogSize = size();
-    m_storeSplitterState = m_ui->splitter->saveState();
-    if (hasMetadata)
-        m_storeTreeHeaderState = m_ui->contentTreeView->header()->saveState();
+    m_storeDialogSize = m_frame->size();
+    m_storeMoreOptions = m_ui->moreOptionsButton->isChecked();
 }
 
 void AddNewTorrentDialog::showEvent(QShowEvent *event)
@@ -388,11 +411,12 @@ void AddNewTorrentDialog::setCurrentContext(const std::shared_ptr<Context> conte
 
     m_ui->labelInfohash1Data->setText(infoHash.v1().isValid() ? infoHash.v1().toString() : tr("N/A"));
     m_ui->labelInfohash2Data->setText(infoHash.v2().isValid() ? infoHash.v2().toString() : tr("N/A"));
+    m_ui->labelInfohash1Data->setCursorPosition(0);
+    m_ui->labelInfohash2Data->setCursorPosition(0);
 
     if (hasMetadata)
     {
-        m_ui->lblMetaLoading->setVisible(false);
-        m_ui->progMetaLoading->setVisible(false);
+        setMetadataProgressIndicator(false);
         m_ui->buttonSave->setVisible(true);
         setupTreeview();
     }
@@ -445,7 +469,7 @@ void AddNewTorrentDialog::updateCurrentContext()
         addTorrentParams.savePath = savePath;
         updatePathHistory(KEY_SAVEPATHHISTORY, savePath, savePathHistoryLength);
 
-        addTorrentParams.useDownloadPath = m_ui->groupBoxDownloadPath->isChecked();
+        addTorrentParams.useDownloadPath = m_ui->useDownloadPathCheckBox->isChecked();
         if (addTorrentParams.useDownloadPath)
         {
             const Path downloadPath = m_ui->downloadPath->selectedPath();
@@ -488,11 +512,20 @@ void AddNewTorrentDialog::updateDiskSpaceLabel()
         }
     }
 
-    const QString freeSpace = Utils::Misc::friendlyUnit(Utils::Fs::freeDiskSpaceOnPath(m_ui->savePath->selectedPath()));
+    const qint64 freeBytes = Utils::Fs::freeDiskSpaceOnPath(m_ui->savePath->selectedPath());
+    const QString freeSpace = Utils::Misc::friendlyUnit(freeBytes);
     const QString sizeString = tr("%1 (Free space on disk: %2)").arg(
         ((torrentSize > 0) ? Utils::Misc::friendlyUnit(torrentSize) : tr("Not available", "This size is unavailable."))
         , freeSpace);
-    m_ui->labelSizeData->setText(sizeString);
+    m_frame->setSubtitle(sizeString);
+
+    const bool isSpaceLow = (torrentSize > 0) && (freeBytes >= 0) && (torrentSize > freeBytes);
+    if (isSpaceLow)
+    {
+        m_spaceBanner->setText(tr("The selected files need %1. This disk has %2 free.")
+                .arg(Utils::Misc::friendlyUnit(torrentSize), freeSpace));
+    }
+    m_spaceBanner->setVisible(isSpaceLow);
 }
 
 void AddNewTorrentDialog::onSavePathChanged([[maybe_unused]] const Path &newPath)
@@ -500,6 +533,7 @@ void AddNewTorrentDialog::onSavePathChanged([[maybe_unused]] const Path &newPath
     // Remember index
     m_savePathIndex = m_ui->savePath->currentIndex();
     updateDiskSpaceLabel();
+    updateAddButton();
 }
 
 void AddNewTorrentDialog::onDownloadPathChanged([[maybe_unused]] const Path &newPath)
@@ -508,11 +542,28 @@ void AddNewTorrentDialog::onDownloadPathChanged([[maybe_unused]] const Path &new
     const int currentPathIndex = m_ui->downloadPath->currentIndex();
     if (currentPathIndex >= 0)
         m_downloadPathIndex = m_ui->downloadPath->currentIndex();
+    updateAddButton();
+}
+
+void AddNewTorrentDialog::setSavePathEnabled(const bool value)
+{
+    m_ui->savePath->setEnabled(value);
+    m_ui->checkBoxRememberLastSavePath->setEnabled(value);
+    m_ui->useDownloadPathCheckBox->setEnabled(value);
+    m_ui->downloadPath->setEnabled(value && m_ui->useDownloadPathCheckBox->isChecked());
+}
+
+void AddNewTorrentDialog::updateAddButton()
+{
+    const bool isPathWrong = m_ui->savePath->isEnabled() && m_ui->savePathError->isActive();
+    const bool isDownloadPathWrong = m_ui->downloadPath->isEnabled() && m_ui->downloadPathError->isActive();
+    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!isPathWrong && !isDownloadPathWrong && !m_ui->categoryError->isActive());
 }
 
 void AddNewTorrentDialog::onUseDownloadPathChanged(const bool checked)
 {
     m_useDownloadPath = checked;
+    m_ui->downloadPath->setEnabled(checked && m_ui->useDownloadPathCheckBox->isEnabled());
     m_ui->downloadPath->setCurrentIndex(checked ? m_downloadPathIndex : -1);
 }
 
@@ -529,7 +580,7 @@ void AddNewTorrentDialog::categoryChanged([[maybe_unused]] const int index)
         const Path downloadPath = btSession->categoryDownloadPath(categoryName);
         m_ui->downloadPath->setSelectedPath(downloadPath);
 
-        m_ui->groupBoxDownloadPath->setChecked(!m_ui->downloadPath->selectedPath().isEmpty());
+        m_ui->useDownloadPathCheckBox->setChecked(!m_ui->downloadPath->selectedPath().isEmpty());
 
         updateDiskSpaceLabel();
     }
@@ -662,12 +713,12 @@ void AddNewTorrentDialog::populateSavePaths()
     if (m_downloadPathIndex >= 0)
     {
         m_ui->downloadPath->setCurrentIndex(m_useDownloadPath ? std::min(m_downloadPathIndex, (m_ui->downloadPath->count() - 1)) : -1);
-        m_ui->groupBoxDownloadPath->setChecked(m_useDownloadPath);
+        m_ui->useDownloadPathCheckBox->setChecked(m_useDownloadPath);
     }
     else
     {
         const bool useDownloadPath = addTorrentParams.useDownloadPath.value_or(btSession->isDownloadPathEnabled());
-        m_ui->groupBoxDownloadPath->setChecked(useDownloadPath);
+        m_ui->useDownloadPathCheckBox->setChecked(useDownloadPath);
 
         if (!addTorrentParams.downloadPath.isEmpty())
             setPath(m_ui->downloadPath, addTorrentParams.downloadPath);
@@ -682,7 +733,7 @@ void AddNewTorrentDialog::populateSavePaths()
     }
 
     m_ui->downloadPath->blockSignals(false);
-    m_ui->groupBoxDownloadPath->blockSignals(false);
+    m_ui->useDownloadPathCheckBox->blockSignals(false);
 }
 
 void AddNewTorrentDialog::accept()
@@ -690,8 +741,8 @@ void AddNewTorrentDialog::accept()
     // Check "Save at" path selected is valid (only in Manual mode)
     if ((m_ui->comboTMM->currentIndex() == 0) && (!m_ui->savePath->selectedPath().isValid()))
     {
-        QMessageBox::warning(this, tr("Invalid save path"),
-                             tr("The \"Save at\" path contains invalid characters."));
+        m_ui->savePathError->setText(tr("The \"Save at\" path contains invalid characters."));
+        m_ui->savePath->setFocus();
         return;
     }
 
@@ -755,7 +806,7 @@ void AddNewTorrentDialog::updateMetadata(const BitTorrent::TorrentInfo &metadata
 
     // Update UI
     setupTreeview();
-    setMetadataProgressIndicator(false, tr("Metadata retrieval complete"));
+    setMetadataProgressIndicator(false);
 
     if (const auto stopCondition = m_ui->stopConditionComboBox->currentData().value<BitTorrent::Torrent::StopCondition>()
             ; stopCondition == BitTorrent::Torrent::StopCondition::MetadataReceived)
@@ -778,10 +829,11 @@ void AddNewTorrentDialog::updateMetadata(const BitTorrent::TorrentInfo &metadata
 
 void AddNewTorrentDialog::setMetadataProgressIndicator(bool visibleIndicator, const QString &labelText)
 {
-    // Always show info label when waiting for metadata
-    m_ui->lblMetaLoading->setVisible(true);
+    // The place of the files says that they are not known yet
     m_ui->lblMetaLoading->setText(labelText);
-    m_ui->progMetaLoading->setVisible(visibleIndicator);
+    m_ui->contentStack->setCurrentWidget(visibleIndicator ? m_ui->metadataPage : m_ui->contentPage);
+    for (QWidget *widget : std::initializer_list<QWidget *> {m_filterLine, m_ui->buttonSelectAll, m_ui->buttonSelectNone})
+        widget->setEnabled(!visibleIndicator);
 }
 
 void AddNewTorrentDialog::setupTreeview()
@@ -857,13 +909,13 @@ void AddNewTorrentDialog::TMMChanged(int index)
     if (index != 1)
     { // 0 is Manual mode and 1 is Automatic mode. Handle all non 1 values as manual mode.
         populateSavePaths();
-        m_ui->groupBoxSavePath->setEnabled(true);
+        setSavePathEnabled(true);
     }
     else
     {
         const auto *session = BitTorrent::Session::instance();
 
-        m_ui->groupBoxSavePath->setEnabled(false);
+        setSavePathEnabled(false);
 
         m_ui->savePath->blockSignals(true);
         m_ui->savePath->clear();
@@ -875,11 +927,15 @@ void AddNewTorrentDialog::TMMChanged(int index)
         const Path downloadPath = session->categoryDownloadPath(m_ui->categoryComboBox->currentText());
         m_ui->downloadPath->addItem(downloadPath);
 
-        m_ui->groupBoxDownloadPath->blockSignals(true);
-        m_ui->groupBoxDownloadPath->setChecked(!downloadPath.isEmpty());
+        m_ui->useDownloadPathCheckBox->blockSignals(true);
+        m_ui->useDownloadPathCheckBox->setChecked(!downloadPath.isEmpty());
+        m_ui->useDownloadPathCheckBox->blockSignals(false);
+        m_ui->savePath->blockSignals(false);
+        m_ui->downloadPath->blockSignals(false);
     }
 
     updateDiskSpaceLabel();
+    updateAddButton();
 }
 
 AddNewTorrentDialog::TorrentContentAdaptor::TorrentContentAdaptor(const BitTorrent::TorrentInfo &torrentInfo

@@ -376,26 +376,19 @@ void SearchPluginSelectDialog::on_installButton_clicked()
 
 void SearchPluginSelectDialog::askForPluginUrl()
 {
-    bool ok = false;
     QString clipTxt = qApp->clipboard()->text();
     auto defaultUrl = u"http://"_s;
     if (Net::DownloadManager::hasSupportedScheme(clipTxt) && clipTxt.endsWith(u".py"))
       defaultUrl = clipTxt;
-    QString url = AutoExpandableDialog::getText(
-                this, tr("New search engine plugin URL"),
-                tr("URL:"), QLineEdit::Normal, defaultUrl, &ok
-                );
-
-    while (ok && !url.isEmpty() && !url.endsWith(u".py"))
+    const QString url = AutoExpandableDialog::getValidText(this, tr("New search engine plugin URL"), tr("URL:"), defaultUrl
+            , [](const QString &text) -> QString
     {
-        QMessageBox::warning(this, tr("Invalid link"), tr("The link doesn't seem to point to a search engine plugin."));
-        url = AutoExpandableDialog::getText(
-                    this, tr("New search engine plugin URL"),
-                    tr("URL:"), QLineEdit::Normal, url, &ok
-                    );
-    }
+        if (!text.isEmpty() && !text.endsWith(u".py"))
+            return tr("The link doesn't seem to point to a search engine plugin.");
+        return {};
+    }, Qt::ImhUrlCharactersOnly).value_or(QString());
 
-    if (ok && !url.isEmpty())
+    if (!url.isEmpty())
     {
         startAsyncOp();
         m_pluginManager->installPlugin(url);

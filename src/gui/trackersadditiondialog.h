@@ -48,6 +48,8 @@ namespace Ui
     class TrackersAdditionDialog;
 }
 
+class DialogFrame;
+
 class TrackersAdditionDialog : public QDialog
 {
     Q_OBJECT
@@ -67,6 +69,7 @@ private:
     void loadSettings();
 
     Ui::TrackersAdditionDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     BitTorrent::Torrent *const m_torrent = nullptr;
 
     SettingValue<QSize> m_storeDialogSize;

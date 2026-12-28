@@ -109,6 +109,7 @@ namespace Private
         virtual void setValidator(QValidator *validator) = 0;
         virtual QString placeholder() const = 0;
         virtual void setPlaceholder(const QString &val) = 0;
+        virtual void setWarningIconVisible(bool value) = 0;
         virtual QWidget *widget() = 0;
     };
 
@@ -121,12 +122,15 @@ namespace Private
         FileLineEdit(QWidget *parent = nullptr);
         ~FileLineEdit();
 
+        static QString warningText(FileSystemPathValidator::TestResult result);
+
         void completeDirectoriesOnly(bool completeDirsOnly) override;
         void setFilenameFilters(const QStringList &filters) override;
         void setBrowseAction(QAction *action) override;
         void setValidator(QValidator *validator) override;
         QString placeholder() const override;
         void setPlaceholder(const QString &val) override;
+        void setWarningIconVisible(bool value) override;
         QWidget *widget() override;
 
     protected:
@@ -137,13 +141,12 @@ namespace Private
         void showCompletionPopup();
         void validateText();
 
-        static QString warningText(FileSystemPathValidator::TestResult result);
-
         QFileSystemModel *m_completerModel = nullptr;
         QAction *m_browseAction = nullptr;
         QAction *m_warningAction = nullptr;
         QFileIconProvider *m_iconProvider = nullptr;
         bool m_completeDirectoriesOnly = false;
+        bool m_isWarningIconVisible = true;
         QStringList m_filenameFilters;
     };
 
@@ -161,6 +164,7 @@ namespace Private
         void setValidator(QValidator *validator) override;
         QString placeholder() const override;
         void setPlaceholder(const QString &val) override;
+        void setWarningIconVisible(bool value) override;
         QWidget *widget() override;
 
     protected:

@@ -41,6 +41,7 @@
 #include "interfaces/iguiapplication.h"
 #include "mainwindow.h"
 #include "raisedmessagebox.h"
+#include "transferlistwidget.h"
 
 namespace
 {
@@ -101,6 +102,9 @@ bool GUIAddTorrentManager::addTorrent(const QString &source, const BitTorrent::A
 
     if (source.isEmpty())
         return false;
+
+    // A torrent that was removed a moment ago can be added again
+    app()->mainWindow()->transferListWidget()->finishRemoval();
 
     const auto *pref = Preferences::instance();
 
@@ -267,6 +271,8 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
     // Also improves the general convenience of adding multiple torrents.
     if (!attached)
         dlg->setWindowFlags(Qt::Window);
+    else
+        dlg->setWindowModality(Qt::WindowModal);
 
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     m_dialogs[infoHash] = dlg;

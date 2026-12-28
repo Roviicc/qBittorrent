@@ -29,10 +29,10 @@
 #include "peersadditiondialog.h"
 
 #include <QHostAddress>
-#include <QMessageBox>
 
 #include "base/bittorrent/peeraddress.h"
 #include "base/global.h"
+#include "gui/design/dialogframe.h"
 #include "ui_peersadditiondialog.h"
 
 PeersAdditionDialog::PeersAdditionDialog(QWidget *parent)
@@ -43,6 +43,11 @@ PeersAdditionDialog::PeersAdditionDialog(QWidget *parent)
 
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &PeersAdditionDialog::validateInput);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    m_ui->peersError->setField(m_ui->textEditPeers);
+    connect(m_ui->textEditPeers, &QPlainTextEdit::textChanged, this, [this] { m_ui->peersError->setText({}); });
+
+    new DialogFrame(this);
 }
 
 PeersAdditionDialog::~PeersAdditionDialog()
@@ -61,9 +66,7 @@ void PeersAdditionDialog::validateInput()
 {
     if (m_ui->textEditPeers->toPlainText().trimmed().isEmpty())
     {
-        QMessageBox::warning(this, tr("No peer entered"),
-                    tr("Please type at least one peer."),
-                    QMessageBox::Ok);
+        m_ui->peersError->setText(tr("Please type at least one peer."));
         return;
     }
     for (const QString &peer : asConst(m_ui->textEditPeers->toPlainText().trimmed().split(u'\n')))
@@ -75,9 +78,7 @@ void PeersAdditionDialog::validateInput()
         }
         else
         {
-            QMessageBox::warning(this, tr("Invalid peer"),
-                    tr("The peer '%1' is invalid.").arg(peer),
-                    QMessageBox::Ok);
+            m_ui->peersError->setText(tr("The peer '%1' is invalid.").arg(peer));
             m_peersList.clear();
             return;
         }

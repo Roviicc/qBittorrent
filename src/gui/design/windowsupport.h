@@ -1,7 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2023  Vladimir Golovnev <glassez@yandex.ru>
- * Copyright (C) 2006  Christophe Dumez <chris@qbittorrent.org>
+ * Copyright (C) 2026  Roviicc
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -27,46 +26,13 @@
  * exception statement from your version.
  */
 
-#include "previewlistdelegate.h"
 
-#include <QModelIndex>
-#include <QPainter>
+#pragma once
 
-#include "base/utils/string.h"
-#include "previewselectdialog.h"
+class QWidget;
 
-PreviewListDelegate::PreviewListDelegate(QObject *parent)
-    : QStyledItemDelegate(parent)
+namespace Design
 {
-}
-
-void PreviewListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
-{
-    painter->save();
-
-    switch (index.column())
-    {
-    case PreviewSelectDialog::PROGRESS:
-        {
-            const qreal progress = (index.data().toReal() * 100);
-            const QString text = (progress >= 100)
-                ? u"100%"_s
-                : (Utils::String::fromDouble(progress, 1) + u'%');
-
-            m_progressBarPainter.paint(painter, option, text, static_cast<int>(progress));
-        }
-        break;
-
-    default:
-        QStyledItemDelegate::paint(painter, option, index);
-        break;
-    }
-
-    painter->restore();
-}
-
-QWidget *PreviewListDelegate::createEditor(QWidget *, const QStyleOptionViewItem &, const QModelIndex &) const
-{
-    // No editor here
-    return nullptr;
+    // False if the desktop cannot show transparent windows. This is possible on X11 only.
+    bool hasTransparentWindows();
 }

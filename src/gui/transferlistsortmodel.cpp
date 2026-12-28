@@ -123,6 +123,13 @@ void TransferListSortModel::sort(const int column, const Qt::SortOrder order)
     QSortFilterProxyModel::sort(column, order);
 }
 
+void TransferListSortModel::setHiddenTorrents(const QSet<BitTorrent::TorrentID> &torrentIDs)
+{
+    beginFilterChange();
+    m_hiddenTorrents = torrentIDs;
+    endFilterChange(Direction::Rows);
+}
+
 void TransferListSortModel::setStatusFilter(const TorrentFilter::Status status)
 {
     beginFilterChange();
@@ -305,5 +312,5 @@ bool TransferListSortModel::matchFilter(const int sourceRow, const QModelIndex &
     const BitTorrent::Torrent *torrent = model->torrentHandle(model->index(sourceRow, 0, sourceParent));
     if (!torrent) return false;
 
-    return m_filter.match(torrent);
+    return !m_hiddenTorrents.contains(torrent->id()) && m_filter.match(torrent);
 }

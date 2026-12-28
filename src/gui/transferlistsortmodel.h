@@ -28,8 +28,10 @@
 
 #pragma once
 
+#include <QSet>
 #include <QSortFilterProxyModel>
 
+#include "base/bittorrent/infohash.h"
 #include "base/settingvalue.h"
 #include "base/torrentfilter.h"
 #include "base/utils/compare.h"
@@ -49,6 +51,9 @@ public:
 
     void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
 
+    // Torrents that the user has removed, while it can still be undone
+    void setHiddenTorrents(const QSet<BitTorrent::TorrentID> &torrentIDs);
+
     void setStatusFilter(TorrentFilter::Status status);
     void setCategoryFilter(const QString &category);
     void disableCategoryFilter();
@@ -67,6 +72,7 @@ private:
     TorrentFilter m_filter;
     CachedSettingValue<int> m_subSortColumn;
     CachedSettingValue<int> m_subSortOrder;
+    QSet<BitTorrent::TorrentID> m_hiddenTorrents;
     int m_lastSortColumn = -1;
     int m_lastSortOrder = 0;
 

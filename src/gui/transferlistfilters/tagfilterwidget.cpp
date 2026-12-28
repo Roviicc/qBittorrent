@@ -165,38 +165,25 @@ void TagFilterWidget::rowsInserted(const QModelIndex &parent, int start, int end
 
 Tag TagFilterWidget::askTagName()
 {
-    bool ok = false;
-    Tag tag;
-    bool invalid = true;
-    while (invalid)
+    const std::optional<QString> name = AutoExpandableDialog::getValidText(this, tr("Add tag"), tr("Tag:"), {}
+            , [](const QString &text) -> QString
     {
-        invalid = false;
-        tag = Tag(AutoExpandableDialog::getText(this, tr("Add tag"), tr("Tag:")
-                , QLineEdit::Normal, tag.toString(), &ok));
-        if (ok && !tag.isEmpty())
-        {
-            if (!tag.isValid())
-            {
-                QMessageBox::warning(
-                    this, tr("Invalid tag name")
-                    , tr("Tag name '%1' is invalid").arg(tag.toString()));
-                invalid = true;
-            }
-        }
-    }
+        const Tag tag {text.trimmed()};
+        if (tag.isEmpty())
+            return {};
+        if (!tag.isValid())
+            return tr("Tag name '%1' is invalid").arg(tag.toString());
+        if (BitTorrent::Session::instance()->tags().contains(tag))
+            return tr("Tag name already exists.");
+        return {};
+    });
 
-    return ok ? tag : Tag();
+    return Tag(name.value_or(QString()).trimmed());
 }
 
 void TagFilterWidget::addTag()
 {
-    const Tag tag = askTagName();
-    if (tag.isEmpty())
-        return;
-
-    if (BitTorrent::Session::instance()->tags().contains(tag))
-        QMessageBox::warning(this, tr("Tag exists"), tr("Tag name already exists."));
-    else
+    if (const Tag tag = askTagName(); !tag.isEmpty())
         BitTorrent::Session::instance()->addTag(tag);
 }
 

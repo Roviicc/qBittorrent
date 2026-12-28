@@ -56,12 +56,16 @@ add_library(qbt_gui STATIC
     design/designicons.h
     design/designstyle.h
     design/designtokens.h
+    design/dialogframe.h
+    design/droparea.h
     design/emptystate.h
+    design/feedback.h
     design/filterlistbehavior.h
     design/navigationsidebar.h
     design/pageheader.h
     design/panels.h
     design/sidebaritemdelegate.h
+    design/windowsupport.h
     desktopintegration.h
     downloadfromurldialog.h
     executionlogwidget.h
@@ -82,7 +86,6 @@ add_library(qbt_gui STATIC
     optionsdialog.h
     powermanagement/inhibitor.h
     powermanagement/powermanagement.h
-    previewlistdelegate.h
     previewselectdialog.h
     progressbarpainter.h
     properties/downloadedpiecesbar.h
@@ -176,12 +179,16 @@ add_library(qbt_gui STATIC
     design/designicons.cpp
     design/designstyle.cpp
     design/designtokens.cpp
+    design/dialogframe.cpp
+    design/droparea.cpp
     design/emptystate.cpp
+    design/feedback.cpp
     design/filterlistbehavior.cpp
     design/navigationsidebar.cpp
     design/pageheader.cpp
     design/panels.cpp
     design/sidebaritemdelegate.cpp
+    design/windowsupport.cpp
     desktopintegration.cpp
     downloadfromurldialog.cpp
     executionlogwidget.cpp
@@ -199,7 +206,6 @@ add_library(qbt_gui STATIC
     optionsdialog.cpp
     powermanagement/inhibitor.cpp
     powermanagement/powermanagement.cpp
-    previewlistdelegate.cpp
     previewselectdialog.cpp
     progressbarpainter.cpp
     properties/downloadedpiecesbar.cpp

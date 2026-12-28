@@ -37,6 +37,8 @@ namespace Ui
     class DownloadFromURLDialog;
 }
 
+class DialogFrame;
+
 class DownloadFromURLDialog final : public QDialog
 {
     Q_OBJECT
@@ -46,8 +48,11 @@ public:
     explicit DownloadFromURLDialog(QWidget *parent);
     ~DownloadFromURLDialog() override;
 
+    bool hasLinks() const;
+
 signals:
     void urlsReadyToBeDownloaded(const QStringList &torrentURLs);
+    void browseRequested();
 
 private slots:
     void onSubmit();
@@ -55,6 +60,10 @@ private slots:
 private:
     void keyPressEvent(QKeyEvent *event) override;
 
+    QStringList links() const;
+    void updateState();
+
     Ui::DownloadFromURLDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
 };

@@ -35,6 +35,7 @@
 
 #include "base/bittorrent/trackerentry.h"
 #include "ui_trackerentriesdialog.h"
+#include "design/dialogframe.h"
 #include "utils.h"
 
 #define SETTINGS_KEY(name) u"TrackerEntriesDialog/" name
@@ -49,6 +50,7 @@ TrackerEntriesDialog::TrackerEntriesDialog(QWidget *parent)
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
+    m_frame = new DialogFrame(this);
     loadSettings();
 }
 
@@ -85,11 +87,11 @@ QList<BitTorrent::TrackerEntry> TrackerEntriesDialog::trackers() const
 
 void TrackerEntriesDialog::saveSettings()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
 }
 
 void TrackerEntriesDialog::loadSettings()
 {
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }

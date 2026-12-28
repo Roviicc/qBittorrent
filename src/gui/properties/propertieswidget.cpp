@@ -937,22 +937,23 @@ void PropertiesWidget::configure()
 
 void PropertiesWidget::askWebSeed()
 {
-    bool ok = false;
     // Ask user for a new url seed
-    const QString urlSeed = AutoExpandableDialog::getText(this, tr("Add web seed", "Add HTTP source"),
-                                                           tr("Add web seed:"), QLineEdit::Normal,
-                                                           u"http://www."_s, &ok);
-    if (!ok) return;
-    qDebug("Adding %s web seed", qUtf8Printable(urlSeed));
-    if (!m_ui->listWebSeeds->findItems(urlSeed, Qt::MatchFixedString).empty())
-    {
-        QMessageBox::warning(this, u"qBittorrent"_s, tr("This web seed is already in the list."), QMessageBox::Ok);
+    const std::optional<QString> urlSeed = AutoExpandableDialog::getValidText(this, tr("Add web seed", "Add HTTP source")
+            , tr("Add web seed:"), u"http://www."_s, [this](const QString &text) { return checkWebSeed(text); }, Qt::ImhUrlCharactersOnly);
+    if (!urlSeed)
         return;
-    }
+
     if (m_torrent)
-        m_torrent->addUrlSeeds({urlSeed});
+        m_torrent->addUrlSeeds({*urlSeed});
     // Refresh the seeds list
     loadUrlSeeds();
+}
+
+QString PropertiesWidget::checkWebSeed(const QString &url) const
+{
+    if (!m_ui->listWebSeeds->findItems(url, Qt::MatchFixedString).empty())
+        return tr("This web seed is already in the list.");
+    return {};
 }
 
 void PropertiesWidget::deleteSelectedUrlSeeds()
@@ -988,23 +989,13 @@ void PropertiesWidget::editWebSeed()
     const QList<QListWidgetItem *> selectedItems = m_ui->listWebSeeds->selectedItems();
     if (selectedItems.size() != 1) return;
 
-    const QListWidgetItem *selectedItem = selectedItems.last();
-    const QString oldSeed = selectedItem->text();
-    bool result;
-    const QString newSeed = AutoExpandableDialog::getText(this, tr("Web seed editing"),
-                                                           tr("Web seed URL:"), QLineEdit::Normal,
-                                                           oldSeed, &result);
-    if (!result) return;
-
-    if (!m_ui->listWebSeeds->findItems(newSeed, Qt::MatchFixedString).empty())
-    {
-        QMessageBox::warning(this, u"qBittorrent"_s,
-                             tr("This web seed is already in the list."),
-                             QMessageBox::Ok);
+    const QString oldSeed = selectedItems.last()->text();
+    const std::optional<QString> newSeed = AutoExpandableDialog::getValidText(this, tr("Web seed editing"), tr("Web seed URL:"), oldSeed
+            , [this, &oldSeed](const QString &text) { return (text == oldSeed) ? QString() : checkWebSeed(text); }, Qt::ImhUrlCharactersOnly);
+    if (!newSeed || (*newSeed == oldSeed) || !m_torrent)
         return;
-    }
 
     m_torrent->removeUrlSeeds({oldSeed});
-    m_torrent->addUrlSeeds({newSeed});
+    m_torrent->addUrlSeeds({*newSeed});
     loadUrlSeeds();
 }

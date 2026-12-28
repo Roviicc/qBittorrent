@@ -32,6 +32,7 @@
 #include <functional>
 
 #include <QtContainerFwd>
+#include <QPointer>
 #include <QSet>
 #include <QTreeView>
 
@@ -42,6 +43,7 @@
 
 class Path;
 class QMenu;
+class Toast;
 class TransferListDelegate;
 class TransferListHeader;
 class TransferListSortModel;
@@ -93,8 +95,9 @@ public slots:
     void stopVisibleTorrents();
     void softDeleteSelectedTorrents();
     void permDeleteSelectedTorrents();
-    void deleteSelectedTorrents(bool deleteLocalFiles);
     void deleteVisibleTorrents();
+    // Removes the torrents that can still be brought back with Undo
+    void finishRemoval();
     void increaseQueuePosSelectedTorrents();
     void decreaseQueuePosSelectedTorrents();
     void topQueuePosSelectedTorrents();
@@ -142,6 +145,9 @@ private slots:
     void saveSettings();
 
 private:
+    void deleteSelectedTorrents(bool deleteLocalFiles);
+    void confirmRemoval(const QList<BitTorrent::Torrent *> &torrents, bool deleteLocalFiles);
+    void removeTorrents(const QList<BitTorrent::TorrentID> &torrentIDs, bool deleteLocalFiles);
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
@@ -180,4 +186,6 @@ private:
     bool m_isFittingColumns = false;
     bool m_isCheckBoxPressed = false;
     SettingValue<bool> m_storeCompact;
+    QList<BitTorrent::TorrentID> m_removedTorrents;
+    QPointer<Toast> m_removalToast;
 };

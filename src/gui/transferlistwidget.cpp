@@ -59,6 +59,7 @@
 #include "base/utils/string.h"
 #include "autoexpandabledialog.h"
 #include "deletionconfirmationdialog.h"
+#include "design/feedback.h"
 #include "interfaces/iguiapplication.h"
 #include "mainwindow.h"
 #include "optionsdialog.h"
@@ -120,13 +121,13 @@ namespace
         return false;
     }
 
-    void removeTorrents(const QList<BitTorrent::Torrent *> &torrents, const bool isDeleteFileSelected)
+    QList<BitTorrent::TorrentID> toTorrentIDs(const QList<BitTorrent::Torrent *> &torrents)
     {
-        auto *session = BitTorrent::Session::instance();
-        const BitTorrent::TorrentRemoveOption removeOption = isDeleteFileSelected
-                ? BitTorrent::TorrentRemoveOption::RemoveContent : BitTorrent::TorrentRemoveOption::KeepContent;
+        QList<BitTorrent::TorrentID> ids;
+        ids.reserve(torrents.size());
         for (const BitTorrent::Torrent *torrent : torrents)
-            session->removeTorrent(torrent->id(), removeOption);
+            ids.append(torrent->id());
+        return ids;
     }
 }
 
@@ -267,6 +268,8 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
 
 TransferListWidget::~TransferListWidget()
 {
+    finishRemoval();
+
     // Save settings
     saveSettings();
 }
@@ -472,7 +475,8 @@ void TransferListWidget::stopVisibleTorrents()
 
 void TransferListWidget::softDeleteSelectedTorrents()
 {
-    deleteSelectedTorrents(false);
+    // Nothing is lost when the files stay, so there is no question. The user can take it back.
+    deleteSelectedTorrents(Preferences::instance()->removeTorrentContent());
 }
 
 void TransferListWidget::permDeleteSelectedTorrents()
@@ -487,22 +491,12 @@ void TransferListWidget::deleteSelectedTorrents(const bool deleteLocalFiles)
     const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents();
     if (torrents.empty()) return;
 
-    if (Preferences::instance()->confirmTorrentDeletion())
-    {
-        auto *dialog = new DeletionConfirmationDialog(this, torrents.size(), torrents[0]->name(), deleteLocalFiles);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dialog, &DeletionConfirmationDialog::accepted, this, [this, dialog]()
-        {
-            // Some torrents might be removed when waiting for user input, so refetch the torrent list
-            // NOTE: this will only work when dialog is modal
-            removeTorrents(getSelectedTorrents(), dialog->isRemoveContentSelected());
-        });
-        dialog->open();
-    }
+    if (!deleteLocalFiles)
+        removeTorrents(toTorrentIDs(torrents), false);
+    else if (Preferences::instance()->confirmTorrentDeletion())
+        confirmRemoval(torrents, true);
     else
-    {
-        removeTorrents(torrents, deleteLocalFiles);
-    }
+        removeTorrents(toTorrentIDs(torrents), true);
 }
 
 void TransferListWidget::deleteVisibleTorrents()
@@ -511,21 +505,70 @@ void TransferListWidget::deleteVisibleTorrents()
     if (torrents.empty()) return;
 
     if (Preferences::instance()->confirmTorrentDeletion())
-    {
-        auto *dialog = new DeletionConfirmationDialog(this, torrents.size(), torrents[0]->name(), false);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dialog, &DeletionConfirmationDialog::accepted, this, [this, dialog]()
-        {
-            // Some torrents might be removed when waiting for user input, so refetch the torrent list
-            // NOTE: this will only work when dialog is modal
-            removeTorrents(getVisibleTorrents(), dialog->isRemoveContentSelected());
-        });
-        dialog->open();
-    }
+        confirmRemoval(torrents, false);
     else
+        removeTorrents(toTorrentIDs(torrents), false);
+}
+
+void TransferListWidget::confirmRemoval(const QList<BitTorrent::Torrent *> &torrents, const bool deleteLocalFiles)
+{
+    // Only the torrents that the dialog has counted are removed, even if the list changes in the meantime
+    const QList<BitTorrent::TorrentID> torrentIDs = toTorrentIDs(torrents);
+    auto *dialog = new DeletionConfirmationDialog(this, torrents, deleteLocalFiles);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &DeletionConfirmationDialog::accepted, this, [this, dialog, torrentIDs]
     {
-        removeTorrents(torrents, false);
+        removeTorrents(torrentIDs, dialog->isRemoveContentSelected());
+    });
+    dialog->open();
+}
+
+void TransferListWidget::removeTorrents(const QList<BitTorrent::TorrentID> &torrentIDs, const bool deleteLocalFiles)
+{
+    finishRemoval();
+
+    auto *session = BitTorrent::Session::instance();
+    if (deleteLocalFiles)
+    {
+        for (const BitTorrent::TorrentID &id : torrentIDs)
+            session->removeTorrent(id, BitTorrent::TorrentRemoveOption::RemoveContent);
+        return;
     }
+
+    const BitTorrent::Torrent *firstTorrent = session->getTorrent(torrentIDs.first());
+    if (!firstTorrent)
+        return;
+
+    // The torrents leave the list now. They are removed when the message with the Undo button is gone.
+    const QString text = (torrentIDs.size() == 1)
+            ? tr("Removed “%1”.", "Removed “ubuntu-linux-iso”.").arg(firstTorrent->name())
+            : tr("Removed %1 torrents.").arg(torrentIDs.size());
+    m_removedTorrents = torrentIDs;
+    m_sortFilterModel->setHiddenTorrents({torrentIDs.cbegin(), torrentIDs.cend()});
+
+    m_removalToast = Toast::show(window(), Toast::Type::Plain, text, tr("Undo"));
+    connect(m_removalToast, &Toast::actionTriggered, this, [this]
+    {
+        m_removedTorrents.clear();
+        m_sortFilterModel->setHiddenTorrents({});
+    });
+    connect(m_removalToast, &Toast::expired, this, &TransferListWidget::finishRemoval);
+}
+
+void TransferListWidget::finishRemoval()
+{
+    if (m_removedTorrents.isEmpty())
+        return;
+
+    const QList<BitTorrent::TorrentID> torrentIDs = std::exchange(m_removedTorrents, {});
+    if (m_removalToast)
+    {
+        m_removalToast->disconnect(this);
+        m_removalToast->close();
+    }
+    for (const BitTorrent::TorrentID &id : torrentIDs)
+        BitTorrent::Session::instance()->removeTorrent(id, BitTorrent::TorrentRemoveOption::KeepContent);
+    m_sortFilterModel->setHiddenTorrents({});
 }
 
 void TransferListWidget::increaseQueuePosSelectedTorrents()
@@ -1029,33 +1072,20 @@ void TransferListWidget::confirmRemoveAllTagsForSelection()
 
 TagSet TransferListWidget::askTagsForSelection(const QString &dialogTitle)
 {
-    TagSet tags;
-    bool invalid = true;
-    while (invalid)
+    const std::optional<QString> tagsInput = AutoExpandableDialog::getValidText(this, dialogTitle, tr("Comma-separated tags:"), {}
+            , [](const QString &text) -> QString
     {
-        bool ok = false;
-        invalid = false;
-        const QString tagsInput = AutoExpandableDialog::getText(
-            this, dialogTitle, tr("Comma-separated tags:"), QLineEdit::Normal, {}, &ok).trimmed();
-        if (!ok || tagsInput.isEmpty())
-            return {};
-
-        const QStringList tagStrings = tagsInput.split(u',', Qt::SkipEmptyParts);
-        tags.clear();
-        for (const QString &tagStr : tagStrings)
+        for (const QString &tagStr : asConst(text.split(u',', Qt::SkipEmptyParts)))
         {
-            const Tag tag {tagStr};
-            if (!tag.isValid())
-            {
-                QMessageBox::warning(this, tr("Invalid tag"), tr("Tag name: '%1' is invalid").arg(tag.toString()));
-                invalid = true;
-            }
-
-            if (!invalid)
-                tags.insert(tag);
+            if (const Tag tag {tagStr}; !tag.isValid())
+                return tr("Tag name: '%1' is invalid").arg(tag.toString());
         }
-    }
+        return {};
+    });
 
+    TagSet tags;
+    for (const QString &tagStr : asConst(tagsInput.value_or(QString()).trimmed().split(u',', Qt::SkipEmptyParts)))
+        tags.insert(Tag(tagStr));
     return tags;
 }
 
@@ -1220,6 +1250,8 @@ void TransferListWidget::popupListMenu(const QPoint &position)
     connect(actionForceStart, &QAction::triggered, this, &TransferListWidget::forceStartSelectedTorrents);
     auto *actionDelete = new QAction(UIThemeManager::instance()->getIcon(u"list-remove"_s), tr("&Remove", "Remove the torrent"), listMenu);
     connect(actionDelete, &QAction::triggered, this, &TransferListWidget::softDeleteSelectedTorrents);
+    auto *actionDeleteContent = new QAction(UIThemeManager::instance()->getIcon(u"list-remove"_s), tr("Remove with files...", "Remove the torrent and its files"), listMenu);
+    connect(actionDeleteContent, &QAction::triggered, this, &TransferListWidget::permDeleteSelectedTorrents);
     auto *actionPreviewFile = new QAction(UIThemeManager::instance()->getIcon(u"view-preview"_s), tr("Pre&view file..."), listMenu);
     connect(actionPreviewFile, &QAction::triggered, this, &TransferListWidget::previewSelectedTorrents);
     auto *actionTorrentOptions = new QAction(UIThemeManager::instance()->getIcon(u"torrent-options"_s, u"configure"_s), tr("Torrent &options..."), listMenu);
@@ -1467,7 +1499,8 @@ void TransferListWidget::popupListMenu(const QPoint &position)
     listMenu->addSeparator();
 
     listMenu->addAction(actionDelete);
-    listMenu->setProperty("dangerText", actionDelete->text());
+    listMenu->addAction(actionDeleteContent);
+    listMenu->setProperty("dangerText", actionDeleteContent->text());
 
     // The shortcuts belong to other actions, so here they are only text
     const auto showShortcut = [](QAction *action, const QKeySequence &shortcut)
@@ -1478,6 +1511,7 @@ void TransferListWidget::popupListMenu(const QPoint &position)
     showShortcut(actionStop, (Qt::CTRL | Qt::Key_P));
     showShortcut(actionRename, Qt::Key_F2);
     showShortcut(actionDelete, Utils::KeySequence::deleteItem());
+    showShortcut(actionDeleteContent, Utils::KeySequence::permanentlyDeleteItem());
 
     listMenu->popup(position);
 }

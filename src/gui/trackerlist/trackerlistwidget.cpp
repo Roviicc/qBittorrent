@@ -270,19 +270,26 @@ void TrackerListWidget::editSelectedTracker()
     // During multi-select only process item selected last
     const QUrl trackerURL = selectedTrackerIndexes.last().siblingAtColumn(TrackerListModel::COL_URL).data().toString();
 
-    bool ok = false;
-    const QUrl newTrackerURL = AutoExpandableDialog::getText(this
-            , tr("Tracker editing"), tr("Tracker URL:")
-            , QLineEdit::Normal, trackerURL.toString(), &ok).trimmed();
-    if (!ok)
-        return;
-
-    if (!newTrackerURL.isValid())
+    const std::optional<QString> newURL = AutoExpandableDialog::getValidText(this, tr("Tracker editing"), tr("Tracker URL:"), trackerURL.toString()
+            , [this, &trackerURL](const QString &text) -> QString
     {
-        QMessageBox::warning(this, tr("Tracker editing failed"), tr("The tracker URL entered is invalid."));
+        const QUrl url {text.trimmed()};
+        if (!url.isValid())
+            return tr("The tracker URL entered is invalid.");
+        if (url == trackerURL)
+            return {};
+        const QList<BitTorrent::TrackerEntryStatus> trackers = torrent() ? torrent()->trackers() : QList<BitTorrent::TrackerEntryStatus>();
+        for (const BitTorrent::TrackerEntryStatus &status : trackers)
+        {
+            if (url == QUrl(status.url))
+                return tr("The tracker URL already exists.");
+        }
+        return {};
+    }, Qt::ImhUrlCharactersOnly);
+    if (!newURL || !torrent())
         return;
-    }
 
+    const QUrl newTrackerURL {newURL->trimmed()};
     if (newTrackerURL == trackerURL)
         return;
 

@@ -38,6 +38,10 @@ namespace BitTorrent
     class Torrent;
 }
 
+class QButtonGroup;
+
+class DialogFrame;
+
 namespace Ui
 {
     class PreviewSelectDialog;
@@ -49,16 +53,6 @@ class PreviewSelectDialog final : public QDialog
     Q_DISABLE_COPY_MOVE(PreviewSelectDialog)
 
 public:
-    enum PreviewColumn
-    {
-        NAME,
-        SIZE,
-        PROGRESS,
-        FILE_INDEX,
-
-        NB_COLUMNS
-    };
-
     PreviewSelectDialog(QWidget *parent, const BitTorrent::Torrent *torrent);
     ~PreviewSelectDialog();
 
@@ -67,18 +61,12 @@ signals:
 
 private slots:
     void previewButtonClicked();
-    void displayColumnHeaderMenu();
 
 private:
-    void showEvent(QShowEvent *event) override;
-
-    void loadWindowState();
-    void saveWindowState();
-
     Ui::PreviewSelectDialog *m_ui = nullptr;
-    bool m_headerStateInitialized = false;
+    DialogFrame *m_frame = nullptr;
+    QButtonGroup *m_files = nullptr;
 
     // Settings
     SettingValue<QSize> m_storeDialogSize;
-    SettingValue<QByteArray> m_storeTreeHeaderState;
 };

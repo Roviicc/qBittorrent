@@ -301,15 +301,6 @@ void RSSWidget::displayItemsListMenu()
 
 void RSSWidget::askNewFolder()
 {
-    bool ok = false;
-    QString newName = AutoExpandableDialog::getText(
-                this, tr("Please choose a folder name"), tr("Folder name:"), QLineEdit::Normal
-                , tr("New folder"), &ok);
-    if (!ok) return;
-
-    newName = newName.trimmed();
-    if (newName.isEmpty()) return;
-
     // Determine destination folder for new item
     QTreeWidgetItem *destItem = nullptr;
     QList<QTreeWidgetItem *> selectedItems = m_ui->feedListWidget->selectedItems();
@@ -324,15 +315,21 @@ void RSSWidget::askNewFolder()
             ? RSS::Session::instance()->rootFolder()
             : qobject_cast<RSS::Folder *>(m_ui->feedListWidget->getRSSItem(destItem)));
 
-    const QString newFolderPath = RSS::Item::joinPath(rssDestFolder->path(), newName);
-    const nonstd::expected<RSS::Folder *, QString> result = RSS::Session::instance()->addFolder(newFolderPath);
-    if (!result)
+    RSS::Folder *newFolder = nullptr;
+    const std::optional<QString> newName = AutoExpandableDialog::getValidText(this, tr("Please choose a folder name"), tr("Folder name:"), tr("New folder")
+            , [rssDestFolder, &newFolder](const QString &text) -> QString
     {
-        QMessageBox::warning(this, u"qBittorrent"_s, result.error(), QMessageBox::Ok);
+        const QString name = text.trimmed();
+        if (name.isEmpty())
+            return {};
+        const nonstd::expected<RSS::Folder *, QString> result = RSS::Session::instance()->addFolder(RSS::Item::joinPath(rssDestFolder->path(), name));
+        if (!result)
+            return result.error();
+        newFolder = result.value();
+        return {};
+    });
+    if (!newName || !newFolder)
         return;
-    }
-
-    RSS::Folder *newFolder = result.value();
 
     // Expand destination folder to display new feed
     if (destItem && !m_ui->feedListWidget->isStickyItem(destItem))
@@ -546,22 +543,12 @@ void RSSWidget::renameSelectedRSSItem()
 
     RSS::Item *rssItem = m_ui->feedListWidget->getRSSItem(item);
     const QString parentPath = RSS::Item::parentPath(rssItem->path());
-    bool ok = false;
-    do
+    AutoExpandableDialog::getValidText(this, tr("Please choose a new name for this RSS feed"), tr("New feed name:"), rssItem->name()
+            , [rssItem, &parentPath](const QString &text) -> QString
     {
-        QString newName = AutoExpandableDialog::getText(
-                    this, tr("Please choose a new name for this RSS feed"), tr("New feed name:")
-                    , QLineEdit::Normal, rssItem->name(), &ok);
-        // Check if name is already taken
-        if (!ok) return;
-
-        const nonstd::expected<void, QString> result = RSS::Session::instance()->moveItem(rssItem, RSS::Item::joinPath(parentPath, newName));
-        if (!result)
-        {
-            QMessageBox::warning(nullptr, tr("Rename failed"), result.error());
-            ok = false;
-        }
-    } while (!ok);
+        const nonstd::expected<void, QString> result = RSS::Session::instance()->moveItem(rssItem, RSS::Item::joinPath(parentPath, text));
+        return result ? QString() : result.error();
+    });
 }
 
 void RSSWidget::editSelectedRSSFeed()

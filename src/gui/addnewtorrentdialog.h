@@ -37,6 +37,8 @@
 #include "base/settingvalue.h"
 #include "filterpatternformat.h"
 
+class Banner;
+class DialogFrame;
 class LineEdit;
 
 namespace BitTorrent
@@ -91,6 +93,8 @@ private:
     void setCurrentContext(std::shared_ptr<Context> context);
     void updateCurrentContext();
     void populateSavePaths();
+    void setSavePathEnabled(bool value);
+    void updateAddButton();
     void loadState();
     void saveState();
     void setMetadataProgressIndicator(bool visibleIndicator, const QString &labelText = {});
@@ -105,13 +109,14 @@ private:
     int m_downloadPathIndex = -1;
     bool m_useDownloadPath = false;
     LineEdit *m_filterLine = nullptr;
+    DialogFrame *m_frame = nullptr;
+    Banner *m_spaceBanner = nullptr;
 
     std::shared_ptr<Context> m_currentContext;
 
     SettingValue<QSize> m_storeDialogSize;
     SettingValue<QString> m_storeDefaultCategory;
     SettingValue<bool> m_storeRememberLastSavePath;
-    SettingValue<QByteArray> m_storeTreeHeaderState;
-    SettingValue<QByteArray> m_storeSplitterState;
+    SettingValue<bool> m_storeMoreOptions;
     SettingValue<FilterPatternFormat> m_storeFilterPatternFormat;
 };

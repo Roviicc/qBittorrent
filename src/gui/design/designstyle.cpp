@@ -38,20 +38,27 @@
 #include <QFile>
 #include <QHeaderView>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QStyleOption>
 #include <QTabBar>
+#include <QTextDocument>
+#include <QTextEdit>
 #include <QToolButton>
 #include <QTreeView>
 
 #include "base/global.h"
 #include "designicons.h"
+#include "dialogframe.h"
 #include "designtokens.h"
+#include "windowsupport.h"
 
 using Design::Token;
 
@@ -130,12 +137,25 @@ namespace
     // Buttons without a border
     bool isPlainKind(const QString &kind)
     {
-        return (kind == u"ghost") || (kind == u"tab") || (kind == u"quiet");
+        return (kind == u"ghost") || (kind == u"tab") || (kind == u"quiet") || (kind == u"disclosure");
     }
 
     bool hasSmallPadding(const QString &kind)
     {
         return (kind == u"tab") || (kind == u"quiet");
+    }
+
+    int buttonPadding(const QString &kind)
+    {
+        // The text of a disclosure button is aligned with the fields around it
+        if (kind == u"disclosure")
+            return 0;
+        return hasSmallPadding(kind) ? BUTTON_PADDING_SMALL : BUTTON_PADDING;
+    }
+
+    bool hasChevron(const QString &kind, const QStyleOptionButton *button)
+    {
+        return (kind == u"disclosure") || button->features.testFlag(QStyleOptionButton::HasMenu);
     }
 
     bool isFilledKind(const QString &kind)
@@ -176,6 +196,57 @@ namespace
             color.setAlphaF(0.45f);
         const QRect iconRect = QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, {Design::Size::ICON, Design::Size::ICON}, rect);
         Design::paintIcon(painter, iconRect, name, color);
+    }
+
+    // Text of several lines that the user can write
+    bool isTextBox(const QWidget *widget)
+    {
+        const auto *area = qobject_cast<const QAbstractScrollArea *>(widget);
+        if (!area || (area->frameShape() == QFrame::NoFrame))
+            return false;
+
+        if (const auto *textEdit = qobject_cast<const QTextEdit *>(widget))
+            return !textEdit->isReadOnly();
+        if (const auto *textEdit = qobject_cast<const QPlainTextEdit *>(widget))
+            return !textEdit->isReadOnly();
+        return false;
+    }
+
+    // A label above its field needs no colon
+    void removeColon(QLabel *label)
+    {
+        QString text = label->text();
+        if (text.endsWith(u':') || text.endsWith(u'\uff1a'))
+        {
+            text.chop(1);
+            label->setText(text.trimmed());
+        }
+    }
+
+    // Forms choose the role of a label with the property "textStyle"
+    void polishLabel(QLabel *label)
+    {
+        const QString style = label->property("textStyle").toString();
+        if (style.isEmpty())
+            return;
+
+        if (style == u"field")
+        {
+            label->setFont(Design::font(Design::TextStyle::BodyMedium));
+        }
+        else if (style == u"section")
+        {
+            label->setFont(Design::font(Design::TextStyle::Section));
+        }
+        else if (style == u"caption")
+        {
+            label->setFont(Design::font(Design::TextStyle::Caption));
+            label->setForegroundRole(QPalette::PlaceholderText);
+        }
+        else if (style == u"secondary")
+        {
+            label->setForegroundRole(QPalette::PlaceholderText);
+        }
     }
 
     const QTabBar *tabBar(const QWidget *widget)
@@ -225,7 +296,32 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
             view->viewport()->update();
     };
 
-    if (event->type() == QEvent::MouseButtonPress)
+    if (event->type() == QEvent::WindowTitleChange)
+    {
+        if (auto *messageBox = qobject_cast<QMessageBox *>(object))
+            DialogFrame::prepareMessageBox(messageBox);
+    }
+    else if (event->type() == QEvent::Polish)
+    {
+        if (auto *messageBox = qobject_cast<QMessageBox *>(object))
+            DialogFrame::attachToMessageBox(messageBox);
+    }
+    else if (event->type() == QEvent::Wheel)
+    {
+        // Scrolling a page must not change the numbers that pass under the pointer
+        if (auto *spinBox = qobject_cast<QAbstractSpinBox *>(object); spinBox && !spinBox->hasFocus())
+        {
+            event->ignore();
+            return true;
+        }
+    }
+    else if (event->type() == QEvent::Show)
+    {
+        // The text is not known yet when the label is polished
+        if (auto *label = qobject_cast<QLabel *>(object); label && (label->property("textStyle").toString() == u"field"))
+            removeColon(label);
+    }
+    else if (event->type() == QEvent::MouseButtonPress)
     {
         if (auto *widget = qobject_cast<QWidget *>(object))
             setKeyboardUsed(widget, false);
@@ -277,8 +373,22 @@ void DesignStyle::polish(QWidget *widget)
     // Rounded corners need a window that can be transparent
     if (widget->inherits("QMenu") || widget->inherits("QComboBoxPrivateContainer") || widget->inherits("QTipLabel"))
     {
-        if (!widget->testAttribute(Qt::WA_WState_Created))
+        if (!widget->testAttribute(Qt::WA_WState_Created) && Design::hasTransparentWindows())
             widget->setAttribute(Qt::WA_TranslucentBackground);
+    }
+
+    if (auto *label = qobject_cast<QLabel *>(widget))
+        polishLabel(label);
+
+    if (isTextBox(widget))
+    {
+        // The frame draws the background, so that the corners stay round
+        static_cast<QAbstractScrollArea *>(widget)->viewport()->setAutoFillBackground(false);
+        const int padding = 8;
+        if (auto *textEdit = qobject_cast<QTextEdit *>(widget))
+            textEdit->document()->setDocumentMargin(padding);
+        else if (auto *plainTextEdit = qobject_cast<QPlainTextEdit *>(widget))
+            plainTextEdit->document()->setDocumentMargin(padding);
     }
 
     if (qobject_cast<QDialog *>(widget))
@@ -361,6 +471,10 @@ void DesignStyle::drawPrimitive(const PrimitiveElement element, const QStyleOpti
         {
             const QColor fill = Design::color(Token::BgFillDanger);
             drawBox(painter, rect, radius, (pressed ? fill.darker(125) : hovered ? fill.darker(112) : fill));
+        }
+        else if (kind == u"disclosure")
+        {
+            // Text only
         }
         else if (isPlainKind(kind))
         {
@@ -461,6 +575,11 @@ void DesignStyle::drawPrimitive(const PrimitiveElement element, const QStyleOpti
         if (frameOption && (frameOption->lineWidth <= 0))
             return;
         const PainterGuard guard {painter};
+        if (isTextBox(widget))
+        {
+            drawField(painter, option, widget);
+            return;
+        }
         const bool focused = option->state.testFlag(State_HasFocus) && (widget && widget->inherits("QAbstractScrollArea"));
         drawBox(painter, option->rect, Design::Size::RADIUS_CONTROL, {}, Design::color(focused ? Token::BorderFocus : Token::BorderDefault));
         return;
@@ -586,11 +705,11 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
         {
             proxy()->drawPrimitive(PE_PanelButtonCommand, button, painter, widget);
             QStyleOptionButton labelOption = *button;
-            const int padding = hasSmallPadding(buttonKind(widget, option)) ? BUTTON_PADDING_SMALL : BUTTON_PADDING;
+            const int padding = buttonPadding(buttonKind(widget, option));
             labelOption.rect = button->text.isEmpty() ? button->rect : button->rect.adjusted(padding, 0, -padding, 0);
             proxy()->drawControl(CE_PushButtonLabel, &labelOption, painter, widget);
             if (showsKeyboardFocus(option))
-                drawFocusRing(painter, option->rect, (option->rect.height() / 2.0));
+                drawFocusRing(painter, option->rect, ((buttonKind(widget, option) == u"disclosure") ? Design::Size::RADIUS_CONTROL : (option->rect.height() / 2.0)));
             return;
         }
         break;
@@ -603,13 +722,13 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             const bool filled = isFilledKind(kind);
             if (!enabled)
                 painter->setOpacity(filled ? 0.8 : 0.45);
-            const bool isSecondary = (kind == u"quiet") || ((kind == u"tab") && !option->state.testFlag(State_On));
+            const bool isSecondary = (kind == u"quiet") || ((kind == u"disclosure") && option->state.testFlag(State_MouseOver)) || ((kind == u"tab") && !option->state.testFlag(State_On));
             const QColor color = Design::color(filled ? Token::TextOnFill : isSecondary ? Token::TextSecondary : Token::TextPrimary);
 
             painter->setFont(Design::font((kind == u"quiet") ? Design::TextStyle::Body : Design::TextStyle::BodyMedium));
             const QFontMetrics metrics = painter->fontMetrics();
             const bool hasIcon = !button->icon.isNull();
-            const bool hasMenu = button->features.testFlag(QStyleOptionButton::HasMenu);
+            const bool hasMenu = hasChevron(kind, button);
             const int extra = (hasIcon ? Design::Size::ICON : 0) + (hasMenu ? Design::Size::ICON : 0)
                     + ((hasIcon && !button->text.isEmpty()) ? BUTTON_SPACING : 0) + ((hasMenu && !button->text.isEmpty()) ? BUTTON_SPACING : 0);
             const int flags = Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine
@@ -640,7 +759,7 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
                     button->icon.paint(painter, iconRect, Qt::AlignCenter, (enabled ? QIcon::Normal : QIcon::Disabled));
             }
             if (hasMenu)
-                Design::paintIcon(painter, takeIcon(!ltr), u"chevron-down"_s, (filled ? color : Design::color(Token::TextSecondary)));
+                Design::paintIcon(painter, takeIcon(!ltr), ((kind == u"disclosure") && option->state.testFlag(State_On)) ? u"chevron-up"_s : u"chevron-down"_s, (filled ? color : Design::color(Token::TextSecondary)));
 
             painter->setPen(color);
             painter->drawText(rect, (flags | Qt::AlignHCenter | Qt::TextDontClip), button->text);
@@ -936,7 +1055,7 @@ void DesignStyle::drawComplexControl(const ComplexControl control, const QStyleO
             const PainterGuard guard {painter};
             if (combo->frame)
                 drawField(painter, option, widget);
-            drawChevron(painter, subControlRect(control, option, SC_ComboBoxArrow, widget), u"chevron-down"_s, enabled);
+            drawChevron(painter, subControlRect(control, option, SC_ComboBoxArrow, widget), u"chevron-up-down"_s, enabled);
             return;
         }
         break;
@@ -1143,6 +1262,11 @@ int DesignStyle::styleHint(const StyleHint hint, const QStyleOption *option, con
         return 1;
     case SH_ComboBox_Popup:
         return 0;
+    case SH_ComboBox_AllowWheelScrolling:
+        return 0;
+    case SH_DialogButtonLayout:
+        // The main button is the last one
+        return QDialogButtonBox::GnomeLayout;
     case SH_EtchDisabledText:
     case SH_DitherDisabledText:
     case SH_DialogButtonBox_ButtonsHaveIcons:
@@ -1180,9 +1304,10 @@ QSize DesignStyle::sizeFromContents(const ContentsType type, const QStyleOption 
                 width += metrics.size(Qt::TextShowMnemonic, button->text).width() + 1;
             if (!button->icon.isNull())
                 width += Design::Size::ICON + (button->text.isEmpty() ? 0 : BUTTON_SPACING);
-            if (button->features.testFlag(QStyleOptionButton::HasMenu))
+            const QString kind = buttonKind(widget, option);
+            if (hasChevron(kind, button))
                 width += Design::Size::ICON + (button->text.isEmpty() ? 0 : BUTTON_SPACING);
-            width += button->text.isEmpty() ? (Design::Size::CONTROL - Design::Size::ICON) : (2 * (hasSmallPadding(buttonKind(widget, option)) ? BUTTON_PADDING_SMALL : BUTTON_PADDING));
+            width += button->text.isEmpty() ? (Design::Size::CONTROL - Design::Size::ICON) : (2 * buttonPadding(kind));
             return {qMax(width, Design::Size::CONTROL), Design::Size::CONTROL};
         }
         break;

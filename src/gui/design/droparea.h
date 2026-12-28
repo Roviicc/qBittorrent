@@ -1,7 +1,6 @@
 /*
  * Bittorrent Client using Qt and libtorrent.
- * Copyright (C) 2023  Vladimir Golovnev <glassez@yandex.ru>
- * Copyright (C) 2006  Christophe Dumez <chris@qbittorrent.org>
+ * Copyright (C) 2026  Roviicc
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -27,23 +26,34 @@
  * exception statement from your version.
  */
 
+
 #pragma once
 
-#include <QStyledItemDelegate>
+#include <QWidget>
 
-#include "progressbarpainter.h"
+class QLabel;
 
-class PreviewListDelegate final : public QStyledItemDelegate
+// Takes .torrent files that are dropped on it, or lets the user look for them
+class DropArea final : public QWidget
 {
     Q_OBJECT
-    Q_DISABLE_COPY_MOVE(PreviewListDelegate)
+    Q_DISABLE_COPY_MOVE(DropArea)
 
 public:
-    explicit PreviewListDelegate(QObject *parent = nullptr);
+    explicit DropArea(QWidget *parent = nullptr);
 
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
-    QWidget *createEditor(QWidget *, const QStyleOptionViewItem &, const QModelIndex &) const override;
+signals:
+    void filesDropped(const QStringList &paths);
+    void browseRequested();
 
 private:
-    ProgressBarPainter m_progressBarPainter;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+
+    void setHighlighted(bool value);
+
+    QWidget *m_iconArea = nullptr;
+    bool m_isHighlighted = false;
 };

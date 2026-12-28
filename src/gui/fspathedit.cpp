@@ -42,6 +42,9 @@
 #include <QStyle>
 #include <QToolButton>
 
+#include "base/global.h"
+#include "design/designicons.h"
+#include "design/feedback.h"
 #include "fspathedit_p.h"
 
 namespace
@@ -88,13 +91,14 @@ private:
     Mode m_mode = FileSystemPathEdit::Mode::FileOpen;
     QString m_dialogCaption;
     Private::FileSystemPathValidator *m_validator = nullptr;
+    FieldError *m_errorLabel = nullptr;
 };
 
 FileSystemPathEdit::FileSystemPathEditPrivate::FileSystemPathEditPrivate(
                         FileSystemPathEdit *q, Private::IFileEditorWithCompletion *editor)
     : q_ptr {q}
     , m_editor {editor}
-    , m_browseAction {new QAction(QApplication::style()->standardIcon(QStyle::SP_DirOpenIcon), browseButtonFullText.tr(), q)}
+    , m_browseAction {new QAction(Design::icon(u"folder-open"_s, Design::Token::TextPrimary), browseButtonFullText.tr(), q)}
     , m_browseBtn {new QToolButton(q)}
     , m_fileNameFilter {tr("Any file") + u" (*)"}
     , m_validator {new Private::FileSystemPathValidator(q)}
@@ -331,8 +335,36 @@ void FileSystemPathEdit::onPathEdited()
         Q_D(FileSystemPathEdit);
         d->m_editor->widget()->setToolTip(getResolvedPath().toString());
 
+        if (d->m_errorLabel)
+            d->m_errorLabel->setText(errorText());
+
         emit selectedPathChanged(m_path);
     }
+}
+
+void FileSystemPathEdit::setErrorLabel(FieldError *label)
+{
+    Q_D(FileSystemPathEdit);
+    d->m_errorLabel = label;
+    d->m_editor->setWarningIconVisible(!label);
+    if (label)
+    {
+        label->setField(this);
+        label->setText(errorText());
+    }
+}
+
+QString FileSystemPathEdit::errorText() const
+{
+    Q_D(const FileSystemPathEdit);
+
+    if (m_path.isEmpty())
+        return {};
+
+    QString text = getResolvedPath().toString();
+    int pos = 0;
+    d->m_validator->validate(text, pos);
+    return Private::FileLineEdit::warningText(d->m_validator->lastTestResult());
 }
 
 FileSystemPathEdit::Mode FileSystemPathEdit::mode() const

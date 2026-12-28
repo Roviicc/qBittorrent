@@ -29,35 +29,30 @@
 
 #include "previewselectdialog.h"
 
-#include <QAction>
-#include <QDir>
-#include <QHeaderView>
-#include <QMenu>
+#include <algorithm>
+
+#include <QButtonGroup>
+#include <QLabel>
+#include <QList>
 #include <QPushButton>
-#include <QShowEvent>
-#include <QStandardItemModel>
+#include <QRadioButton>
 
 #include "base/bittorrent/torrent.h"
+#include "base/global.h"
 #include "base/path.h"
-#include "base/preferences.h"
-#include "base/utils/fs.h"
+#include "base/utils/compare.h"
 #include "base/utils/misc.h"
-#include "previewlistdelegate.h"
+#include "base/utils/string.h"
+#include "design/dialogframe.h"
 #include "ui_previewselectdialog.h"
-#include "utils.h"
 
 #define SETTINGS_KEY(name) u"PreviewSelectDialog/" name
-
-enum Roles
-{
-    SortRole = Qt::UserRole
-};
 
 PreviewSelectDialog::PreviewSelectDialog(QWidget *parent, const BitTorrent::Torrent *torrent)
     : QDialog(parent)
     , m_ui {new Ui::PreviewSelectDialog}
+    , m_files {new QButtonGroup(this)}
     , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
-    , m_storeTreeHeaderState {u"GUI/Qt6/" SETTINGS_KEY(u"HeaderState"_s)}
 {
     m_ui->setupUi(this);
 
@@ -67,127 +62,59 @@ PreviewSelectDialog::PreviewSelectDialog(QWidget *parent, const BitTorrent::Torr
     m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("Preview"));
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &PreviewSelectDialog::previewButtonClicked);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(m_ui->previewList, &QAbstractItemView::doubleClicked, this, &PreviewSelectDialog::previewButtonClicked);
 
-    const Preferences *pref = Preferences::instance();
-    // Preview list
-    auto *previewListModel = new QStandardItemModel(0, NB_COLUMNS, this);
-    previewListModel->setHeaderData(NAME, Qt::Horizontal, tr("Name"));
-    previewListModel->setHeaderData(SIZE, Qt::Horizontal, tr("Size"));
-    previewListModel->setHeaderData(PROGRESS, Qt::Horizontal, tr("Progress"));
-
-    m_ui->previewList->setAlternatingRowColors(pref->useAlternatingRowColors());
-    m_ui->previewList->setUniformRowHeights(true);
-    m_ui->previewList->setModel(previewListModel);
-
-    auto *listDelegate = new PreviewListDelegate(this);
-    m_ui->previewList->setItemDelegate(listDelegate);
-
-    // Fill list in
-    const QList<qreal> fp = torrent->filesProgress();
+    QList<int> fileIndexes;
     for (int i = 0; i < torrent->filesCount(); ++i)
     {
-        const Path filePath = torrent->filePath(i);
-        if (Utils::Misc::isPreviewable(filePath))
-        {
-            int row = previewListModel->rowCount();
-            previewListModel->insertRow(row);
-            previewListModel->setData(previewListModel->index(row, NAME), filePath.filename(), Qt::DisplayRole);
-            previewListModel->setData(previewListModel->index(row, NAME), filePath.filename(), SortRole);
-            // Sorting file size by bytes, while displaying by human readable format
-            previewListModel->setData(previewListModel->index(row, SIZE), Utils::Misc::friendlyUnit(torrent->fileSize(i)), Qt::DisplayRole);
-            previewListModel->setData(previewListModel->index(row, SIZE), torrent->fileSize(i), SortRole);
-            previewListModel->setData(previewListModel->index(row, PROGRESS), fp[i], Qt::DisplayRole);
-            previewListModel->setData(previewListModel->index(row, PROGRESS), fp[i], SortRole);
-            previewListModel->setData(previewListModel->index(row, FILE_INDEX), i, Qt::DisplayRole);
-            previewListModel->setData(previewListModel->index(row, FILE_INDEX), i, SortRole);
-        }
+        if (Utils::Misc::isPreviewable(torrent->filePath(i)))
+            fileIndexes.append(i);
     }
+    const Utils::Compare::NaturalLessThan<Qt::CaseInsensitive> isLess;
+    std::sort(fileIndexes.begin(), fileIndexes.end(), [torrent, &isLess](const int left, const int right)
+    {
+        return isLess(torrent->filePath(left).filename(), torrent->filePath(right).filename());
+    });
 
-    previewListModel->setSortRole(SortRole);
-    previewListModel->sort(NAME);
-    m_ui->previewList->header()->setContextMenuPolicy(Qt::CustomContextMenu);
-    m_ui->previewList->header()->setFirstSectionMovable(true);
-    m_ui->previewList->header()->setSortIndicator(0, Qt::AscendingOrder);
-    m_ui->previewList->selectionModel()->select(previewListModel->index(0, NAME), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    const QList<qreal> filesProgress = torrent->filesProgress();
+    for (const int fileIndex : asConst(fileIndexes))
+    {
+        const QString name = torrent->filePath(fileIndex).filename();
+        // The ampersand would underline a letter
+        auto *button = new QRadioButton(QString(name).replace(u'&', u"&&"_s));
+        button->setToolTip(name);
+        button->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        m_files->addButton(button, fileIndex);
 
-    connect(m_ui->previewList->header(), &QWidget::customContextMenuRequested, this, &PreviewSelectDialog::displayColumnHeaderMenu);
+        const qreal progress = filesProgress.value(fileIndex) * 100;
+        const QString percent = (progress >= 100) ? u"100%"_s : (Utils::String::fromDouble(progress, 0) + u'%');
+        auto *details = new QLabel(Utils::Misc::friendlyUnit(torrent->fileSize(fileIndex)) + u", " + percent);
+        details->setForegroundRole(QPalette::PlaceholderText);
 
-    // Restore dialog state
-    loadWindowState();
-    m_ui->previewList->hideColumn(FILE_INDEX);
+        auto *row = new QHBoxLayout;
+        row->setSpacing(12);
+        row->addWidget(button, 1);
+        row->addWidget(details);
+        m_ui->filesLayout->insertLayout((m_ui->filesLayout->count() - 1), row);
+    }
+    if (!fileIndexes.isEmpty())
+        m_files->button(fileIndexes.first())->setChecked(true);
+
+    m_ui->scrollArea->viewport()->setAutoFillBackground(false);
+    m_ui->scrollAreaWidgetContents->setAutoFillBackground(false);
+
+    m_frame = new DialogFrame(this);
+    if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
+        m_frame->resize(dialogSize);
 }
 
 PreviewSelectDialog::~PreviewSelectDialog()
 {
-    saveWindowState();
-
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 
 void PreviewSelectDialog::previewButtonClicked()
 {
-    const QModelIndexList selectedIndexes = m_ui->previewList->selectionModel()->selectedRows(FILE_INDEX);
-    if (selectedIndexes.isEmpty()) return;
-
-    // Only one file should be selected
-    const int fileIndex = selectedIndexes.at(0).data().toInt();
-    emit fileSelected(fileIndex);
-}
-
-void PreviewSelectDialog::displayColumnHeaderMenu()
-{
-    auto *menu = new QMenu(this);
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-    menu->setToolTipsVisible(true);
-
-    QAction *resizeAction = menu->addAction(tr("Resize columns"), this, [this]()
-    {
-        for (int i = 0, count = m_ui->previewList->header()->count(); i < count; ++i)
-        {
-            if (!m_ui->previewList->isColumnHidden(i))
-                m_ui->previewList->resizeColumnToContents(i);
-        }
-    });
-    resizeAction->setToolTip(tr("Resize all non-hidden columns to the size of their contents"));
-
-    menu->popup(QCursor::pos());
-}
-
-void PreviewSelectDialog::saveWindowState()
-{
-    // Persist dialog size
-    m_storeDialogSize = size();
-    // Persist TreeView Header state
-    m_storeTreeHeaderState = m_ui->previewList->header()->saveState();
-}
-
-void PreviewSelectDialog::loadWindowState()
-{
-    // Restore dialog size
-    if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
-
-    // Restore TreeView Header state
-    if (const QByteArray treeHeaderState = m_storeTreeHeaderState; !treeHeaderState.isEmpty())
-        m_headerStateInitialized = m_ui->previewList->header()->restoreState(treeHeaderState);
-}
-
-void PreviewSelectDialog::showEvent(QShowEvent *event)
-{
-    // event originated from system
-    if (event->spontaneous())
-    {
-        QDialog::showEvent(event);
-        return;
-    }
-
-    // Default size, have to be called after show(), because width is needed
-    // Set Name column width to 60% of TreeView
-    if (!m_headerStateInitialized)
-    {
-        const int nameSize = (m_ui->previewList->size().width() * 0.6);
-        m_ui->previewList->header()->resizeSection(0, nameSize);
-        m_headerStateInitialized = true;
-    }
+    if (const int fileIndex = m_files->checkedId(); fileIndex >= 0)
+        emit fileSelected(fileIndex);
 }

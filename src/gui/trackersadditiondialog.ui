@@ -6,69 +6,148 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>367</width>
-    <height>274</height>
+    <width>640</width>
+    <height>100</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>Add trackers</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="vLayout1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <widget class="QLabel" name="label">
-     <property name="text">
-      <string>List of trackers to add (one per line):</string>
+    <layout class="QVBoxLayout" name="vLayout2">
+     <property name="spacing">
+      <number>4</number>
      </property>
-     <property name="buddy">
-      <cstring>textEditTrackersList</cstring>
+     <property name="leftMargin">
+      <number>0</number>
      </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QTextEdit" name="textEditTrackersList">
-     <property name="tabChangesFocus">
-      <bool>true</bool>
+     <property name="topMargin">
+      <number>0</number>
      </property>
-     <property name="lineWrapMode">
-      <enum>QTextEdit::LineWrapMode::NoWrap</enum>
+     <property name="rightMargin">
+      <number>0</number>
      </property>
-     <property name="acceptRichText">
-      <bool>false</bool>
+     <property name="bottomMargin">
+      <number>0</number>
      </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QLabel" name="label_2">
-     <property name="text">
-      <string>µTorrent compatible list URL:</string>
-     </property>
-     <property name="buddy">
-      <cstring>lineEditListURL</cstring>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
-      <widget class="QLineEdit" name="lineEditListURL"/>
+      <widget class="QLabel" name="labelTrackers">
+       <property name="text">
+        <string>List of trackers to add (one per line):</string>
+       </property>
+       <property name="buddy">
+        <cstring>textEditTrackersList</cstring>
+       </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
+       </property>
+      </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="downloadButton">
-       <property name="toolTip">
-        <string>Download trackers list</string>
+      <widget class="QPlainTextEdit" name="textEditTrackersList">
+       <property name="tabChangesFocus">
+        <bool>true</bool>
        </property>
-       <property name="accessibleName">
-        <string>Download trackers list</string>
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>160</height>
+        </size>
+       </property>
+       <property name="lineWrapMode">
+        <enum>QPlainTextEdit::LineWrapMode::NoWrap</enum>
        </property>
       </widget>
      </item>
     </layout>
    </item>
    <item>
-    <widget class="QDialogButtonBox" name="buttonBox">
-     <property name="orientation">
-      <enum>Qt::Orientation::Horizontal</enum>
+    <layout class="QVBoxLayout" name="vLayout3">
+     <property name="spacing">
+      <number>4</number>
      </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <item>
+      <widget class="QLabel" name="labelListURL">
+       <property name="text">
+        <string>µTorrent compatible list URL:</string>
+       </property>
+       <property name="buddy">
+        <cstring>lineEditListURL</cstring>
+       </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="hLayout4">
+       <property name="spacing">
+        <number>8</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QLineEdit" name="lineEditListURL">
+        </widget>
+       </item>
+       <item>
+        <widget class="QToolButton" name="downloadButton">
+         <property name="toolTip">
+          <string>Download trackers list</string>
+         </property>
+         <property name="accessibleName">
+          <string>Download trackers list</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="FieldError" name="listUrlError">
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
      <property name="standardButtons">
       <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Ok</set>
      </property>
@@ -76,6 +155,14 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>FieldError</class>
+   <extends>QWidget</extends>
+   <header>gui/design/feedback.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

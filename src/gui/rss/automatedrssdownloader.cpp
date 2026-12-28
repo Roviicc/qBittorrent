@@ -60,6 +60,16 @@
 const QString EXT_JSON = u".json"_s;
 const QString EXT_LEGACY = u".rssrules"_s;
 
+namespace
+{
+    QString checkRuleName(const QString &name)
+    {
+        if (RSS::AutoDownloader::instance()->hasRule(name.trimmed()))
+            return AutomatedRssDownloader::tr("A rule with this name already exists, please choose another name.");
+        return {};
+    }
+}
+
 AutomatedRssDownloader::AutomatedRssDownloader(QWidget *parent)
     : QDialog(parent)
     , m_formatFilterJSON {u"%1 (*%2)"_s.arg(tr("Rules"), EXT_JSON)}
@@ -381,17 +391,10 @@ void AutomatedRssDownloader::onAddRuleBtnClicked()
 //    saveEditedRule();
 
     // Ask for a rule name
-    const QString ruleName = AutoExpandableDialog::getText(
-            this, tr("New rule name"), tr("Please type the name of the new download rule."));
-    if (ruleName.isEmpty()) return;
-
-    // Check if this rule name already exists
-    if (RSS::AutoDownloader::instance()->hasRule(ruleName))
-    {
-        QMessageBox::warning(this, tr("Rule name conflict")
-                , tr("A rule with this name already exists, please choose another name."));
+    const QString ruleName = AutoExpandableDialog::getValidText(this, tr("New rule name"), tr("Please type the name of the new download rule."), {}
+            , checkRuleName).value_or(QString());
+    if (ruleName.isEmpty())
         return;
-    }
 
     // Clear the current selection, so that only the newly added rule will be selected
     m_ui->ruleList->clearSelection();
@@ -546,27 +549,16 @@ void AutomatedRssDownloader::cloneSelectedRule()
 
     auto *autoDownloader = RSS::AutoDownloader::instance();
     QListWidgetItem *item = selection.first();
-    while (true)
-    {
-        const QString cloneName = AutoExpandableDialog::getText(
-            this, tr("Rule cloning"), tr("Please type the name for the clone of the download rule.")
-            , QLineEdit::Normal, item->text()).trimmed();
-        if (cloneName.isEmpty())
-            return;
+    const QString cloneName = AutoExpandableDialog::getValidText(this, tr("Rule cloning"), tr("Please type the name for the clone of the download rule.")
+            , item->text(), checkRuleName).value_or(QString()).trimmed();
+    if (cloneName.isEmpty())
+        return;
 
-        if (!autoDownloader->hasRule(cloneName))
-        {
-            // Clear the current selection, so that only the newly cloned rule
-            // will be selected after cloning and not the original one as well
-            m_ui->ruleList->clearSelection();
-            // Clone the rule
-            autoDownloader->cloneRule(item->text(), cloneName);
-            return;
-        }
-
-        QMessageBox::warning(this, tr("Rule name conflict")
-                , tr("A rule with this name already exists, please choose another name."));
-    }
+    // Clear the current selection, so that only the newly cloned rule
+    // will be selected after cloning and not the original one as well
+    m_ui->ruleList->clearSelection();
+    // Clone the rule
+    autoDownloader->cloneRule(item->text(), cloneName);
 }
 
 void AutomatedRssDownloader::renameSelectedRule()
@@ -575,26 +567,14 @@ void AutomatedRssDownloader::renameSelectedRule()
     if (selection.isEmpty()) return;
 
     QListWidgetItem *item = selection.first();
-    forever
-    {
-        QString newName = AutoExpandableDialog::getText(
-                    this, tr("Rule renaming"), tr("Please type the new rule name")
-                    , QLineEdit::Normal, item->text());
-        newName = newName.trimmed();
-        if (newName.isEmpty()) return;
+    const QString oldName = item->text();
+    const QString newName = AutoExpandableDialog::getValidText(this, tr("Rule renaming"), tr("Please type the new rule name"), oldName
+            , [&oldName](const QString &text) { return (text.trimmed() == oldName) ? QString() : checkRuleName(text); }).value_or(QString()).trimmed();
+    if (newName.isEmpty() || (newName == oldName))
+        return;
 
-        if (RSS::AutoDownloader::instance()->hasRule(newName))
-        {
-            QMessageBox::warning(this, tr("Rule name conflict")
-                                 , tr("A rule with this name already exists, please choose another name."));
-        }
-        else
-        {
-            // Rename the rule
-            RSS::AutoDownloader::instance()->renameRule(item->text(), newName);
-            return;
-        }
-    }
+    // Rename the rule
+    RSS::AutoDownloader::instance()->renameRule(oldName, newName);
 }
 
 void AutomatedRssDownloader::handleRuleCheckStateChange(QListWidgetItem *ruleItem)

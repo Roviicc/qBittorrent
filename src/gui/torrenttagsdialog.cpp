@@ -29,16 +29,13 @@
 #include "torrenttagsdialog.h"
 
 #include <QCheckBox>
-#include <QMessageBox>
-#include <QPushButton>
 #include <QSet>
 
 #include "base/bittorrent/session.h"
 #include "base/global.h"
-#include "autoexpandabledialog.h"
-#include "flowlayout.h"
 #include "utils.h"
 
+#include "design/dialogframe.h"
 #include "ui_torrenttagsdialog.h"
 
 #define SETTINGS_KEY(name) u"GUI/TorrentTagsDialog/" name
@@ -53,73 +50,81 @@ TorrentTagsDialog::TorrentTagsDialog(const TagSet &initialTags, QWidget *parent)
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-    auto *tagsLayout = new FlowLayout(m_ui->scrollArea->widget());
+    m_ui->scrollArea->viewport()->setAutoFillBackground(false);
+    m_ui->scrollAreaWidgetContents->setAutoFillBackground(false);
     for (const Tag &tag : asConst(initialTags.united(BitTorrent::Session::instance()->tags())))
+        addTagWidget(tag, initialTags.contains(tag));
+
+    m_ui->tagError->setField(m_ui->lineEditTag);
+    connect(m_ui->lineEditTag, &QLineEdit::textChanged, this, [this](const QString &text)
     {
-        auto *tagWidget = new QCheckBox(Utils::Gui::tagToWidgetText(tag));
-        if (initialTags.contains(tag))
-            tagWidget->setChecked(true);
-        tagsLayout->addWidget(tagWidget);
-    }
+        m_ui->tagError->setText({});
+        m_ui->buttonAdd->setEnabled(!text.trimmed().isEmpty());
+    });
+    connect(m_ui->buttonAdd, &QAbstractButton::clicked, this, &TorrentTagsDialog::addNewTag);
 
-    auto *addTagButton = new QPushButton(u"+"_s);
-    connect(addTagButton, &QPushButton::clicked, this, &TorrentTagsDialog::addNewTag);
-    tagsLayout->addWidget(addTagButton);
-
+    m_frame = new DialogFrame(this);
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 TorrentTagsDialog::~TorrentTagsDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 
 TagSet TorrentTagsDialog::tags() const
 {
     TagSet tags;
-    auto *layout = m_ui->scrollArea->widget()->layout();
-    for (int i = 0; i < (layout->count() - 1); ++i)
+    for (const auto &[tag, checkBox] : m_tagWidgets)
     {
-        const auto *tagWidget = static_cast<QCheckBox *>(layout->itemAt(i)->widget());
-        if (tagWidget->isChecked())
-            tags.insert(Utils::Gui::widgetTextToTag(tagWidget->text()));
+        if (checkBox->isChecked())
+            tags.insert(tag);
     }
 
     return tags;
 }
 
-void TorrentTagsDialog::addNewTag()
+void TorrentTagsDialog::accept()
 {
-    bool done = false;
-    Tag tag;
-    while (!done)
+    // Enter adds the written tag first
+    if (!m_ui->lineEditTag->text().trimmed().isEmpty() && !addNewTag())
+        return;
+
+    QDialog::accept();
+}
+
+void TorrentTagsDialog::addTagWidget(const Tag &tag, const bool isChecked)
+{
+    auto *checkBox = new QCheckBox(Utils::Gui::tagToWidgetText(tag));
+    checkBox->setChecked(isChecked);
+    m_ui->tagsLayout->insertWidget((m_ui->tagsLayout->count() - 1), checkBox);
+    m_tagWidgets.emplaceBack(tag, checkBox);
+}
+
+bool TorrentTagsDialog::addNewTag()
+{
+    const Tag tag {m_ui->lineEditTag->text().trimmed()};
+    if (!tag.isValid())
     {
-        bool ok = false;
-        tag = Tag(AutoExpandableDialog::getText(this, tr("Add tag")
-                , tr("Tag:"), QLineEdit::Normal, tag.toString(), &ok));
-        if (!ok || tag.isEmpty())
-            break;
+        m_ui->tagError->setText(tr("Tag name '%1' is invalid.").arg(tag.toString()));
+        m_ui->lineEditTag->setFocus();
+        return false;
+    }
 
-        if (!tag.isValid())
+    for (const auto &[existingTag, checkBox] : asConst(m_tagWidgets))
+    {
+        if (existingTag == tag)
         {
-            QMessageBox::warning(this, tr("Invalid tag name"), tr("Tag name '%1' is invalid.").arg(tag.toString()));
-        }
-        else if (BitTorrent::Session::instance()->tags().contains(tag))
-        {
-            QMessageBox::warning(this, tr("Tag exists"), tr("Tag name already exists."));
-        }
-        else
-        {
-            auto *layout = m_ui->scrollArea->widget()->layout();
-            auto *btn = layout->takeAt(layout->count() - 1);
-            auto *tagWidget = new QCheckBox(Utils::Gui::tagToWidgetText(tag));
-            tagWidget->setChecked(true);
-            layout->addWidget(tagWidget);
-            layout->addItem(btn);
-
-            done = true;
+            m_ui->tagError->setText(tr("Tag name already exists."));
+            m_ui->lineEditTag->setFocus();
+            return false;
         }
     }
+
+    addTagWidget(tag, true);
+    m_ui->lineEditTag->clear();
+    m_ui->lineEditTag->setFocus();
+    return true;
 }

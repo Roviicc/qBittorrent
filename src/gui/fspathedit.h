@@ -33,6 +33,8 @@
 
 #include "base/path.h"
 
+class FieldError;
+
 namespace Private
 {
     class FileComboEdit;
@@ -90,6 +92,11 @@ public:
 
     QString dialogCaption() const;
     void setDialogCaption(const QString &caption);
+
+    // Shows what is wrong with the path under the field instead of inside of it
+    void setErrorLabel(FieldError *label);
+    // Empty if the path can be used
+    QString errorText() const;
 
     virtual void clear() = 0;
 

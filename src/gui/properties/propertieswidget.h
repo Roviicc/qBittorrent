@@ -105,6 +105,7 @@ private slots:
     void updateSavePath(BitTorrent::Torrent *torrent);
 
 private:
+    QString checkWebSeed(const QString &url) const;
     void showEvent(QShowEvent *event) override;
 
     void createHeader();
