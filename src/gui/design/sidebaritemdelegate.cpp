@@ -29,9 +29,9 @@
 
 #include "sidebaritemdelegate.h"
 
-#include <QAbstractItemView>
 #include <QPainter>
 #include <QRegularExpression>
+#include <QTreeView>
 
 #include "base/global.h"
 #include "designicons.h"
@@ -45,6 +45,20 @@ namespace
     const int PADDING = 8;
     const int SPACING = 8;
     const int ROW_GAP = 2;
+
+    // The hidden first row "All" can be the current one. Then the row after it shows the keyboard focus.
+    bool standsForHiddenRow(const QStyleOptionViewItem &option, const QModelIndex &index)
+    {
+        if ((index.row() != 1) || index.parent().isValid())
+            return false;
+
+        const auto *view = qobject_cast<const QTreeView *>(option.widget);
+        if (!view || !view->hasFocus() || !view->isRowHidden(0, {}))
+            return false;
+
+        const QModelIndex current = view->currentIndex();
+        return !current.isValid() || ((current.row() == 0) && !current.parent().isValid());
+    }
 }
 
 QSize SidebarItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -57,7 +71,8 @@ QSize SidebarItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QM
 void SidebarItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
-    const bool focused = option.state.testFlags(QStyle::State_HasFocus | QStyle::State_KeyboardFocusChange);
+    const bool focused = option.state.testFlag(QStyle::State_KeyboardFocusChange)
+            && (option.state.testFlag(QStyle::State_HasFocus) || standsForHiddenRow(option, index));
     const QRect rowRect = option.rect.adjusted(0, (ROW_GAP / 2), 0, -(ROW_GAP / 2));
     if (const QVariant count = index.data(CountRole); count.isValid())
     {

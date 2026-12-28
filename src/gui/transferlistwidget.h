@@ -151,6 +151,7 @@ private:
     void deleteSelectedTorrents(bool deleteLocalFiles);
     void confirmRemoval(const QList<BitTorrent::Torrent *> &torrents, bool deleteLocalFiles);
     void removeTorrents(const QList<BitTorrent::TorrentID> &torrentIDs, bool deleteLocalFiles);
+    void selectAll() override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;

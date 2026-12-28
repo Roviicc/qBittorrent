@@ -47,6 +47,7 @@ public:
 private:
     bool eventFilter(QObject *object, QEvent *event) override;
     void hideAllRow();
+    bool isAllHiddenAndCurrent() const;
     bool reset();
 
     QAbstractItemView *m_view = nullptr;

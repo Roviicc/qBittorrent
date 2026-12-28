@@ -61,6 +61,7 @@
 #include "designicons.h"
 #include "dialogframe.h"
 #include "designtokens.h"
+#include "navigationsidebar.h"
 #include "windowsupport.h"
 
 using Design::Token;
@@ -289,7 +290,9 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
     // Qt itself notices only the Tab key.
     const auto updateFocusFrame = [this](QWidget *widget)
     {
-        const bool hasFrame = m_isKeyboardUsed && (qobject_cast<QCheckBox *>(widget) || qobject_cast<QRadioButton *>(widget));
+        // The headings of the sidebar draw their own ring
+        const bool hasFrame = m_isKeyboardUsed && !qobject_cast<SidebarSectionButton *>(widget)
+                && (qobject_cast<QCheckBox *>(widget) || qobject_cast<QRadioButton *>(widget));
         // The frame belongs to the window of the last widget and can be deleted with it
         if (hasFrame && !m_focusFrame)
             m_focusFrame = new QFocusFrame;
@@ -363,6 +366,19 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
         case Qt::Key_PageDown:
             if (auto *widget = qobject_cast<QWidget *>(object))
                 setKeyboardUsed(widget, true);
+            break;
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+            // Qt itself clicks the focused button only in dialogs, and there not every kind of button
+            if (static_cast<QKeyEvent *>(event)->modifiers() & ~Qt::KeypadModifier)
+                break;
+            if (qobject_cast<QPushButton *>(object) || qobject_cast<QToolButton *>(object)
+                || qobject_cast<SidebarButton *>(object) || qobject_cast<SidebarSectionButton *>(object))
+            {
+                if (!static_cast<QKeyEvent *>(event)->isAutoRepeat())
+                    static_cast<QAbstractButton *>(object)->click();
+                return true;
+            }
             break;
         default:
             break;
@@ -736,7 +752,13 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             labelOption.rect = button->text.isEmpty() ? button->rect : button->rect.adjusted(padding, 0, -padding, 0);
             proxy()->drawControl(CE_PushButtonLabel, &labelOption, painter, widget);
             if (showsKeyboardFocus(option))
-                drawFocusRing(painter, option->rect, ((buttonKind(widget, option) == u"disclosure") ? Design::Size::RADIUS_CONTROL : (option->rect.height() / 2.0)));
+            {
+                const QString kind = buttonKind(widget, option);
+                drawFocusRing(painter, option->rect, ((kind == u"disclosure") ? Design::Size::RADIUS_CONTROL : (option->rect.height() / 2.0)));
+                // The ring alone cannot be seen on a filled button
+                if ((kind == u"primary") || (kind == u"danger"))
+                    drawBox(painter, QRectF(option->rect).adjusted(2, 2, -2, -2), ((option->rect.height() / 2.0) - 2), {}, Design::color(Token::TextOnFill), 2);
+            }
             return;
         }
         break;

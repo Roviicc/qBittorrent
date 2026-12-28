@@ -40,6 +40,7 @@
 #include <QParallelAnimationGroup>
 #include <QPropertyAnimation>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QScrollBar>
 #include <QStyle>
 #include <QTimer>
@@ -280,14 +281,17 @@ Toast::Toast(QWidget *window, const Type type, const QString &text, const QStrin
         auto *button = new QPushButton(actionText, this);
         button->setProperty("kind", u"ghost"_s);
         layout->addWidget(button);
-        connect(button, &QAbstractButton::clicked, this, [this]
-        {
-            if (m_isLeaving)
-                return;
-            m_isActionUsed = true;
-            emit actionTriggered();
-            leave();
-        });
+        connect(button, &QAbstractButton::clicked, this, &Toast::useAction);
+
+        // Without a mouse: Tab goes from the current place to the button and back
+        m_button = button;
+        button->installEventFilter(this);
+        m_lastFocusWidget = window->focusWidget();
+        if (m_lastFocusWidget)
+            QWidget::setTabOrder(m_lastFocusWidget, button);
+        // The action of a plain message is always "Undo"
+        if (type == Type::Plain)
+            connect(new QShortcut(QKeySequence::Undo, this), &QShortcut::activated, this, &Toast::useAction);
     }
     else
     {
@@ -348,6 +352,16 @@ QPoint Toast::restPosition() const
     return {x, (window->height() - height() - TOAST_MARGIN - Design::Size::STATUS_BAR + TOAST_SHADOW)};
 }
 
+void Toast::useAction()
+{
+    if (m_isLeaving)
+        return;
+
+    m_isActionUsed = true;
+    emit actionTriggered();
+    leave();
+}
+
 void Toast::leave()
 {
     if (m_isLeaving)
@@ -355,6 +369,12 @@ void Toast::leave()
 
     m_isLeaving = true;
     m_timer.stop();
+    if (m_button)
+    {
+        if (m_button->hasFocus() && m_lastFocusWidget)
+            m_lastFocusWidget->setFocus(Qt::OtherFocusReason);
+        m_button->setFocusPolicy(Qt::NoFocus);
+    }
     if (!m_isActionUsed)
         emit expired();
 
@@ -378,6 +398,10 @@ bool Toast::eventFilter(QObject *object, QEvent *event)
 {
     if ((object == parentWidget()) && (event->type() == QEvent::Resize))
         move(restPosition());
+    else if ((object == m_button) && (event->type() == QEvent::FocusIn))
+        m_timer.stop();
+    else if ((object == m_button) && (event->type() == QEvent::FocusOut) && !m_isLeaving)
+        m_timer.start(TOAST_TIMEOUT);
     return QWidget::eventFilter(object, event);
 }
 

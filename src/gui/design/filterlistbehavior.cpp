@@ -59,8 +59,20 @@ bool FilterListBehavior::eventFilter(QObject *object, QEvent *event)
     }
     else if ((event->type() == QEvent::KeyPress) && (object == m_view))
     {
-        if (static_cast<QKeyEvent *>(event)->key() == Qt::Key_Space)
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        if (isAllHiddenAndCurrent())
+        {
+            // The focus ring is on the first visible row
+            if ((key == Qt::Key_Space) || (key == Qt::Key_Return) || (key == Qt::Key_Enter) || (key == Qt::Key_Down))
+            {
+                m_view->setCurrentIndex(m_view->model()->index(1, 0));
+                return true;
+            }
+        }
+        else if (key == Qt::Key_Space)
+        {
             return reset();
+        }
     }
 
     return QObject::eventFilter(object, event);
@@ -75,6 +87,12 @@ void FilterListBehavior::hideAllRow()
         listView->setRowHidden(0, true);
     else if (auto *treeView = qobject_cast<QTreeView *>(m_view))
         treeView->setRowHidden(0, {}, true);
+}
+
+bool FilterListBehavior::isAllHiddenAndCurrent() const
+{
+    const QModelIndex current = m_view->currentIndex();
+    return (m_view->model()->rowCount() > 1) && (!current.isValid() || ((current.row() == 0) && !current.parent().isValid()));
 }
 
 bool FilterListBehavior::reset()

@@ -1556,6 +1556,17 @@ QModelIndex TransferListWidget::checkBoxIndexAt(const QPoint &pos) const
     return ((pos.x() >= (rect.left() - 8)) && (pos.x() <= (rect.right() + 8))) ? index : QModelIndex();
 }
 
+void TransferListWidget::selectAll()
+{
+    // The base class selects nothing when the first column is hidden
+    const int rowCount = m_sortFilterModel->rowCount();
+    if (rowCount == 0)
+        return;
+
+    const QItemSelection selection {m_sortFilterModel->index(0, 0), m_sortFilterModel->index((rowCount - 1), (m_sortFilterModel->columnCount() - 1))};
+    selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
+}
+
 void TransferListWidget::mousePressEvent(QMouseEvent *event)
 {
     if ((event->button() == Qt::LeftButton) && !(event->modifiers() & Qt::ShiftModifier))

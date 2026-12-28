@@ -146,8 +146,11 @@ private:
     void paintEvent(QPaintEvent *event) override;
 
     QPoint restPosition() const;
+    void useAction();
 
     const Type m_type;
+    QPushButton *m_button = nullptr;
+    QPointer<QWidget> m_lastFocusWidget;
     QTimer m_timer;
     bool m_isLeaving = false;
     bool m_isActionUsed = false;
