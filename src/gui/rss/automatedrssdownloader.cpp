@@ -485,6 +485,7 @@ void AutomatedRssDownloader::onAddRuleBtnClicked()
     m_ui->ruleList->clearSelection();
 
     RSS::AutoDownloader::instance()->setRule(RSS::AutoDownloadRule(ruleName));
+    m_ui->ruleList->setFocus();
 }
 
 void AutomatedRssDownloader::onRemoveRuleBtnClicked()
@@ -497,8 +498,11 @@ void AutomatedRssDownloader::onRemoveRuleBtnClicked()
                                  ? tr("Are you sure you want to remove the download rule named '%1'?")
                                    .arg(selection.first()->text())
                                  : tr("Are you sure you want to remove the selected download rules?"));
-    if (QMessageBox::question(this, tr("Rule deletion confirmation"), confirmText, QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
+    if (QMessageBox::question(this, tr("Rule deletion confirmation"), confirmText
+            , (QMessageBox::Yes | QMessageBox::No), QMessageBox::No) != QMessageBox::Yes)
+    {
         return;
+    }
 
     for (const QListWidgetItem *item : selection)
         RSS::AutoDownloader::instance()->removeRule(item->text());
@@ -674,7 +678,7 @@ void AutomatedRssDownloader::clearSelectedRuleDownloadedEpisodeList()
                 this,
                 tr("Clear downloaded episodes"),
                 tr("Are you sure you want to clear the list of downloaded episodes for the selected rule?"),
-                QMessageBox::Yes | QMessageBox::No);
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
     if (reply == QMessageBox::Yes)
     {

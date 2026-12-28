@@ -43,6 +43,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QToolButton>
@@ -338,6 +339,30 @@ void DialogFrame::attachToMessageBox(QMessageBox *messageBox)
         QLayoutItem *indentItem = grid->itemAtPosition(0, 1);
         if (QSpacerItem *spacer = indentItem ? indentItem->spacerItem() : nullptr)
             spacer->changeSize(0, 0);
+    }
+
+    // The main button must be the one that Enter presses
+    QPushButton *confirmButton = nullptr;
+    for (QAbstractButton *button : asConst(messageBox->buttons()))
+    {
+        const QMessageBox::ButtonRole role = messageBox->buttonRole(button);
+        if ((role == QMessageBox::AcceptRole) || (role == QMessageBox::YesRole))
+        {
+            confirmButton = qobject_cast<QPushButton *>(button);
+            break;
+        }
+    }
+    if (confirmButton)
+    {
+        if (QPushButton *defaultButton = messageBox->defaultButton(); !defaultButton)
+        {
+            messageBox->setDefaultButton(confirmButton);
+        }
+        else if (defaultButton != confirmButton)
+        {
+            confirmButton->setProperty("kind", QString());
+            defaultButton->setProperty("kind", u"primary"_s);
+        }
     }
 
     auto *frame = new DialogFrame(messageBox);

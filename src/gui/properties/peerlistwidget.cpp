@@ -471,7 +471,8 @@ void PeerListWidget::banSelectedPeers()
 
     // Confirm before banning peer
     const QMessageBox::StandardButton btn = QMessageBox::question(this, tr("Ban peer permanently")
-        , tr("Are you sure you want to permanently ban the selected peers?"));
+        , tr("Are you sure you want to permanently ban the selected peers?")
+        , (QMessageBox::Yes | QMessageBox::No), QMessageBox::No);
     if (btn != QMessageBox::Yes) return;
 
     for (const QString &ip : selectedIPs)
