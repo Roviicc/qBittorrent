@@ -90,6 +90,7 @@
 #include "design/emptystate.h"
 #include "design/droptarget.h"
 #include "design/feedback.h"
+#include "design/logowindows.h"
 #include "design/navigationsidebar.h"
 #include "design/pageheader.h"
 #include "design/pageview.h"
@@ -428,6 +429,11 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
 
     populateDesktopIntegrationMenu();
 #ifndef Q_OS_MACOS
+    connect(app->desktopIntegration()->menu(), &QMenu::aboutToShow, this, [this]()
+    {
+        m_ui->actionToggleVisibility->setText(isVisible() ? tr("Hide") : tr("Show"));
+    });
+    connect(m_ui->actionToggleVisibility, &QAction::triggered, this, &MainWindow::toggleVisibility);
     m_ui->actionLock->setVisible(app->desktopIntegration()->isActive());
     connect(app->desktopIntegration(), &DesktopIntegration::stateChanged, this, [this, app]()
     {
@@ -1236,7 +1242,7 @@ void MainWindow::on_actionLock_triggered()
     // Lock the interface
     m_uiLocked = true;
     pref->setUILocked(true);
-    app()->desktopIntegration()->menu()->setEnabled(false);
+    populateDesktopIntegrationMenu();
     hide();
 }
 
@@ -1683,17 +1689,19 @@ bool MainWindow::unlockUI()
 
     Preferences *const pref = Preferences::instance();
 
-    const std::optional<QString> password = AutoExpandableDialog::getValidText(this, tr("UI lock password"), tr("Please type the UI lock password:"), {}
-            , [pref](const QString &text)
-    {
-        return Utils::Password::PBKDF2::verify(pref->getUILockPassword(), text) ? QString() : tr("The password is invalid");
-    }, Qt::ImhNone, QLineEdit::Password);
-    if (!password)
+    // The main window is hidden, so the dialog takes its place on the screen
+    UnlockDialog dialog {[pref](const QString &text) { return Utils::Password::PBKDF2::verify(pref->getUILockPassword(), text); }};
+    if (m_posInitialized)
+        dialog.restoreGeometry(saveGeometry());
+    m_unlockDlgShowing = true;
+    const bool isUnlocked = (dialog.exec() == QDialog::Accepted);
+    m_unlockDlgShowing = false;
+    if (!isUnlocked)
         return false;
 
     m_uiLocked = false;
     pref->setUILocked(false);
-    app()->desktopIntegration()->menu()->setEnabled(true);
+    populateDesktopIntegrationMenu();
     return true;
 }
 
@@ -2151,35 +2159,51 @@ void MainWindow::populateDesktopIntegrationMenu()
     auto *menu = app()->desktopIntegration()->menu();
     menu->clear();
 
-#ifndef Q_OS_MACOS
-    connect(menu, &QMenu::aboutToShow, this, [this]()
-    {
-        m_ui->actionToggleVisibility->setText(isVisible() ? tr("Hide") : tr("Show"));
-    });
-    connect(m_ui->actionToggleVisibility, &QAction::triggered, this, &MainWindow::toggleVisibility);
-
-    menu->addAction(m_ui->actionToggleVisibility);
-    menu->addSeparator();
-#endif
-
-    menu->addAction(m_ui->actionOpen);
-    menu->addAction(m_ui->actionDownloadFromURL);
-    menu->addSeparator();
-
-    menu->addAction(m_ui->actionUseAlternativeSpeedLimits);
-    menu->addAction(m_ui->actionSetGlobalSpeedLimits);
-    menu->addSeparator();
-
-    menu->addAction(m_ui->actionResumeSession);
-    menu->addAction(m_ui->actionPauseSession);
-
-#ifndef Q_OS_MACOS
-    menu->addSeparator();
-    menu->addAction(m_ui->actionExit);
-#endif
-
     if (m_uiLocked)
-        menu->setEnabled(false);
+    {
+        // The menu is filled again after that, so its action has to be done first
+        connect(menu->addAction(tr("Unlock")), &QAction::triggered, this, &MainWindow::activate, Qt::QueuedConnection);
+    }
+#ifndef Q_OS_MACOS
+    else
+    {
+        menu->addAction(m_ui->actionToggleVisibility);
+    }
+#endif
+    if (!menu->isEmpty())
+        menu->addSeparator();
+
+    const auto addAction = [this, menu](QAction *action)
+    {
+        if (!m_uiLocked)
+        {
+            menu->addAction(action);
+        }
+        else if (action->isVisible())
+        {
+            // The window uses the same actions, so the menu gets a copy that is always off
+            QAction *copiedAction = menu->addAction(action->icon(), action->text());
+            copiedAction->setCheckable(action->isCheckable());
+            copiedAction->setChecked(action->isChecked());
+            copiedAction->setEnabled(false);
+        }
+    };
+
+    addAction(m_ui->actionOpen);
+    addAction(m_ui->actionDownloadFromURL);
+    menu->addSeparator();
+
+    addAction(m_ui->actionUseAlternativeSpeedLimits);
+    addAction(m_ui->actionSetGlobalSpeedLimits);
+    menu->addSeparator();
+
+    addAction(m_ui->actionResumeSession);
+    addAction(m_ui->actionPauseSession);
+
+#ifndef Q_OS_MACOS
+    menu->addSeparator();
+    addAction(m_ui->actionExit);
+#endif
 }
 
 void MainWindow::updateAltSpeedsBtn(const bool alternative)
@@ -2398,7 +2422,20 @@ void MainWindow::handleUpdateCheckFinished(ProgramUpdater *updater, const bool i
     }
     else
     {
-        if (invokedByUser)
+        if (invokedByUser && updater->hasFailed())
+        {
+            auto *msgBox = new QMessageBox {QMessageBox::Warning, tr("Could not check for updates.")
+                , tr("Check your internet connection, then try again."), QMessageBox::Close, this};
+            msgBox->setAttribute(Qt::WA_DeleteOnClose);
+            msgBox->setWindowModality(Qt::NonModal);
+            QPushButton *tryAgainButton = msgBox->addButton(tr("Try again"), QMessageBox::AcceptRole);
+            msgBox->setDefaultButton(tryAgainButton);
+            connect(msgBox, &QDialog::finished, this, cleanup);
+            // The timer is stopped again by the new check
+            connect(tryAgainButton, &QAbstractButton::clicked, this, [this] { checkProgramUpdate(true); }, Qt::QueuedConnection);
+            msgBox->show();
+        }
+        else if (invokedByUser)
         {
             auto *msgBox = new QMessageBox {QMessageBox::Information, u"qBittorrent"_s
                 , tr("No updates available.\nYou are already using the latest version.")

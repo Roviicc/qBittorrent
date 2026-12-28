@@ -59,7 +59,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPixmapCache>
-#include <QProgressDialog>
 #ifdef Q_OS_WIN
 #include <QAbstractNativeEventFilter>
 #include <QSessionManager>
@@ -101,10 +100,12 @@
 #include "upgrade.h"
 
 #ifndef DISABLE_GUI
+#include "gui/design/logowindows.h"
 #include "gui/desktopintegration.h"
 #include "gui/mainwindow.h"
 #include "gui/shutdownconfirmdialog.h"
 #include "gui/uithememanager.h"
+#include "gui/utils.h"
 #include "gui/windowstate.h"
 #endif // DISABLE_GUI
 
@@ -575,6 +576,7 @@ void Application::processMessage(const QString &message)
         else if (m_desktopIntegration)
         {
             createStartupProgressDialog();
+            m_startupProgressDialog->show();
         }
 
         return;
@@ -956,14 +958,20 @@ int Application::exec()
     if (!isHidden)
     {
         createStartupProgressDialog();
-        // Add a small delay to avoid "flashing" the progress dialog in case there are not many torrents to restore.
-        m_startupProgressDialog->setMinimumDuration(1000);
         if (startUpWindowState() != WindowState::Normal)
             m_startupProgressDialog->setWindowState(Qt::WindowMinimized);
+        // Add a small delay to avoid "flashing" the progress dialog in case there are not many torrents to restore.
+        m_startupProgressDialog->showDelayed();
     }
     else
     {
         connect(m_desktopIntegration, &DesktopIntegration::activationRequested, this, &Application::createStartupProgressDialog);
+        connect(m_desktopIntegration, &DesktopIntegration::activationRequested, this, [this]
+        {
+            // It is created by the connection above
+            if (m_startupProgressDialog)
+                m_startupProgressDialog->show();
+        }, Qt::SingleShotConnection);
     }
 #endif
     connect(BitTorrent::Session::instance(), &BitTorrent::Session::restored, this, [this]
@@ -1103,19 +1111,20 @@ void Application::createStartupProgressDialog()
 
     disconnect(m_desktopIntegration, &DesktopIntegration::activationRequested, this, &Application::createStartupProgressDialog);
 
-    m_startupProgressDialog = new QProgressDialog(tr("Loading torrents..."), tr("Exit"), 0, 100);
+    m_startupProgressDialog = new StartupWindow;
     m_startupProgressDialog->setAttribute(Qt::WA_DeleteOnClose);
-    m_startupProgressDialog->setWindowFlag(Qt::WindowMinimizeButtonHint);
-    m_startupProgressDialog->setMinimumDuration(0); // Show dialog immediately by default
-    m_startupProgressDialog->setAutoReset(false);
-    m_startupProgressDialog->setAutoClose(false);
+    // The main window opens in the same place
+    if (const QByteArray geometry = Preferences::instance()->getMainGeometry(); !geometry.isEmpty())
+        m_startupProgressDialog->restoreGeometry(geometry);
+    else
+        m_startupProgressDialog->move(Utils::Gui::screenCenter(m_startupProgressDialog));
 
-    connect(m_startupProgressDialog, &QProgressDialog::canceled, this, []()
+    connect(m_startupProgressDialog, &StartupWindow::canceled, this, []()
     {
         QApplication::exit();
     });
 
-    connect(BitTorrent::Session::instance(), &BitTorrent::Session::startupProgressUpdated, m_startupProgressDialog, &QProgressDialog::setValue);
+    connect(BitTorrent::Session::instance(), &BitTorrent::Session::startupProgressUpdated, m_startupProgressDialog, &StartupWindow::setValue);
 
     connect(m_desktopIntegration, &DesktopIntegration::activationRequested, m_startupProgressDialog, [this]()
     {

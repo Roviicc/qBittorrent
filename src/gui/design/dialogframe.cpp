@@ -496,6 +496,11 @@ QSize DialogFrame::extraSize() const
     return m_isFramed ? QSize(0, 0).grownBy(SHADOW_MARGINS) : QSize(0, 0);
 }
 
+QRect DialogFrame::bodyRect() const
+{
+    return {m_body->mapTo(m_dialog, QPoint(0, 0)), m_body->size()};
+}
+
 QSize DialogFrame::size() const
 {
     return m_dialog->size() - extraSize();

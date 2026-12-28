@@ -74,6 +74,9 @@ public:
     // Adds a widget to the start of the footer
     void addFooterWidget(QWidget *widget);
 
+    // The place between the title and the footer, in the coordinates of the dialog
+    QRect bodyRect() const;
+
     // Sizes without the shadow. Only these sizes may be stored in the settings.
     QSize size() const;
     void resize(const QSize &size);

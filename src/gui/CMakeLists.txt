@@ -62,6 +62,7 @@ add_library(qbt_gui STATIC
     design/emptystate.h
     design/feedback.h
     design/filterlistbehavior.h
+    design/logowindows.h
     design/navigationsidebar.h
     design/pageactions.h
     design/pageheader.h
@@ -194,6 +195,7 @@ add_library(qbt_gui STATIC
     design/emptystate.cpp
     design/feedback.cpp
     design/filterlistbehavior.cpp
+    design/logowindows.cpp
     design/navigationsidebar.cpp
     design/pageactions.cpp
     design/pageheader.cpp

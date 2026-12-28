@@ -51,6 +51,8 @@ public:
 
     void checkForUpdates();
     Version getNewVersion() const;
+    // No source could be read, so nothing is known about a new version
+    bool hasFailed() const;
     bool updateProgram() const;
 
 signals:
@@ -70,6 +72,7 @@ private:
     RemoteSource getLatestRemoteSource() const;
 
     int m_pendingRequestCount = 0;
+    int m_failedRequestCount = 0;
     Version m_qbtMainVersion;
     Version m_qbtBackupVersion;
 };

@@ -47,6 +47,7 @@
 #include "base/global.h"
 #include "designicons.h"
 #include "designtokens.h"
+#include "dialogframe.h"
 
 using namespace std::chrono_literals;
 
@@ -57,6 +58,7 @@ namespace
 {
     const int ERROR_ICON_SIZE = 14;
     const int TOAST_MARGIN = 24;
+    const int TOAST_MARGIN_DIALOG = 12;
     const int TOAST_SHADOW = 16;
     const int SLIDE_DISTANCE = 4;
     const std::chrono::milliseconds TOAST_TIMEOUT = 10s;
@@ -333,6 +335,15 @@ Toast::Toast(QWidget *window, const Type type, const QString &text, const QStrin
 QPoint Toast::restPosition() const
 {
     const QWidget *window = parentWidget();
+    // The buttons of a dialog stay free
+    if (const auto *frame = window->findChild<DialogFrame *>(Qt::FindDirectChildrenOnly))
+    {
+        const QRect body = frame->bodyRect();
+        const int left = isRightToLeft() ? (body.left() + TOAST_MARGIN_DIALOG - TOAST_SHADOW)
+                : (body.left() + body.width() - width() - TOAST_MARGIN_DIALOG + TOAST_SHADOW);
+        return {left, (body.top() + body.height() - height() - TOAST_MARGIN_DIALOG + TOAST_SHADOW)};
+    }
+
     const int x = isRightToLeft() ? (TOAST_MARGIN - TOAST_SHADOW) : (window->width() - width() - TOAST_MARGIN + TOAST_SHADOW);
     return {x, (window->height() - height() - TOAST_MARGIN - Design::Size::STATUS_BAR + TOAST_SHADOW)};
 }
