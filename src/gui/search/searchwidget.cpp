@@ -419,11 +419,6 @@ SearchWidget::SearchWidget(IGUIApplication *app, QWidget *parent)
 SearchWidget::~SearchWidget()
 {
     qDebug("Search destruction");
-    if (m_tabList)
-    {
-        m_tabList->removeEventFilter(this);
-        m_tabList->viewport()->removeEventFilter(this);
-    }
     // The main window can have taken them already
     delete m_headerActions;
     delete m_sidebarContent;
@@ -608,6 +603,18 @@ void SearchWidget::showStartPage()
 
 bool SearchWidget::eventFilter(QObject *object, QEvent *event)
 {
+    // The lists also send events while they are deleted, and then they cannot be used
+    switch (event->type())
+    {
+    case QEvent::KeyPress:
+    case QEvent::ContextMenu:
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonRelease:
+        break;
+    default:
+        return QWidget::eventFilter(object, event);
+    }
+
     if ((object == m_tabList) && (event->type() == QEvent::KeyPress))
     {
         const auto *keyEvent = static_cast<QKeyEvent *>(event);
