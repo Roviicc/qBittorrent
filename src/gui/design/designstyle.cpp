@@ -645,6 +645,18 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
         }
         break;
 
+    case CE_ItemViewItem:
+        if (const auto *item = qstyleoption_cast<const QStyleOptionViewItem *>(option))
+        {
+            // The selection of a list is pale, so its text keeps the normal color
+            QStyleOptionViewItem itemOption {*item};
+            for (const QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
+                itemOption.palette.setColor(group, QPalette::HighlightedText, item->palette.color(group, QPalette::Text));
+            QProxyStyle::drawControl(element, &itemOption, painter, widget);
+            return;
+        }
+        break;
+
     case CE_HeaderSection:
         painter->fillRect(option->rect, option->palette.color(QPalette::Base));
         if (option->state.testFlag(State_Enabled) && option->state.testFlag(State_MouseOver) && option->state.testFlag(State_Raised))

@@ -574,6 +574,8 @@ QVariant TransferListModel::data(const QModelIndex &index, const int role) const
         return internalValue(torrent, index.column(), false);
     case AdditionalUnderlyingDataRole:
         return internalValue(torrent, index.column(), true);
+    case StatusReasonRole:
+        return statusReason(torrent);
     case Qt::DecorationRole:
         if (index.column() == TR_NAME)
             return getIconByState(torrent->state());
@@ -581,8 +583,11 @@ QVariant TransferListModel::data(const QModelIndex &index, const int role) const
     case Qt::ToolTipRole:
         switch (index.column())
         {
-        case TR_NAME:
         case TR_STATUS:
+            if (const QString reason = statusReason(torrent); !reason.isEmpty())
+                return u"%1\n%2"_s.arg(displayValue(torrent, TR_STATUS), reason);
+            return displayValue(torrent, TR_STATUS);
+        case TR_NAME:
         case TR_CATEGORY:
         case TR_TAGS:
         case TR_TRACKER:
@@ -785,6 +790,25 @@ void TransferListModel::loadUIThemeResources()
     m_stalledDLIcon = themeManager->getIcon(u"stalledDL"_s);
     m_stalledUPIcon = themeManager->getIcon(u"stalledUP"_s);
     m_uploadingIcon = themeManager->getIcon(u"upload"_s, u"uploading"_s);
+}
+
+QString TransferListModel::statusReason(const BitTorrent::Torrent *torrent) const
+{
+    switch (torrent->state())
+    {
+    case BitTorrent::TorrentState::StalledDownloading:
+        // Nothing is known about the reason when there are peers
+        return ((torrent->seedsCount() + torrent->peersCount()) == 0) ? tr("no peers", "Reason why the torrent is stalled") : QString();
+    case BitTorrent::TorrentState::QueuedDownloading:
+    case BitTorrent::TorrentState::QueuedUploading:
+        return tr("waiting for a free slot", "Reason why the torrent is queued");
+    case BitTorrent::TorrentState::MissingFiles:
+        return tr("files not found", "Reason why the torrent has missing files");
+    case BitTorrent::TorrentState::Error:
+        return torrent->error().section(u'\n', 0, 0).trimmed();
+    default:
+        return {};
+    }
 }
 
 QIcon TransferListModel::getIconByState(const BitTorrent::TorrentState state) const

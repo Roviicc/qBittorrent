@@ -31,8 +31,6 @@
 
 #include <QStyledItemDelegate>
 
-#include "progressbarpainter.h"
-
 class TransferListDelegate final : public QStyledItemDelegate
 {
     Q_OBJECT
@@ -44,7 +42,13 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 
+    bool isCompact() const;
+    void setCompact(bool value);
+
 private:
-    ProgressBarPainter m_progressBarPainter;
-    mutable int m_nameColHeight = -1;
+    void paintName(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const;
+    void paintProgress(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const;
+    void paintStatus(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const;
+
+    bool m_isCompact = false;
 };

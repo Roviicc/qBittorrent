@@ -54,6 +54,7 @@ add_library(qbt_gui STATIC
     design/designicons.h
     design/designstyle.h
     design/designtokens.h
+    design/sidebaritemdelegate.h
     desktopintegration.h
     downloadfromurldialog.h
     executionlogwidget.h
@@ -166,6 +167,7 @@ add_library(qbt_gui STATIC
     design/designicons.cpp
     design/designstyle.cpp
     design/designtokens.cpp
+    design/sidebaritemdelegate.cpp
     desktopintegration.cpp
     downloadfromurldialog.cpp
     executionlogwidget.cpp
