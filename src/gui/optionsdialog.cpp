@@ -2221,13 +2221,6 @@ bool OptionsDialog::isSplashScreenDisabled() const
 
 void OptionsDialog::initializeStyleCombo()
 {
-#ifdef Q_OS_WIN
-    m_ui->labelStyleHint->setText(tr("%1 is recommended for best compatibility with Windows dark mode"
-            , "Fusion is recommended for best compatibility with Windows dark mode").arg(u"Fusion"_s));
-#else
-    m_ui->labelStyleHint->hide();
-#endif
-
     m_ui->comboStyle->addItem(tr("System", "System default Qt style"), u"system"_s);
     m_ui->comboStyle->setItemData(0, tr("Let Qt decide the style for this system"), Qt::ToolTipRole);
     m_ui->comboStyle->insertSeparator(1);

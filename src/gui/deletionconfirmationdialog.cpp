@@ -39,6 +39,7 @@
 #include "base/preferences.h"
 #include "base/utils/misc.h"
 #include "design/dialogframe.h"
+#include "utils.h"
 
 using namespace Qt::Literals::StringLiterals;
 
@@ -64,7 +65,7 @@ DeletionConfirmationDialog::DeletionConfirmationDialog(QWidget *parent, const QL
     }
     const QString size = Utils::Misc::friendlyUnit(contentSize);
     m_ui->contentLabel->setText((folders.size() == 1)
-            ? tr("This deletes %1 in %2.", "This deletes 2.1 GiB in /home/user/Downloads.").arg(size, folders.cbegin()->toString())
+            ? tr("This deletes %1 in %2.", "This deletes 2.1 GiB in /home/user/Downloads.").arg(size, Utils::Gui::breakableName(folders.cbegin()->toString()))
             : tr("This deletes %1 in %2 folders.", "This deletes 2.1 GiB in 3 folders.").arg(size, QString::number(folders.size())));
 
     m_ui->checkRemoveContent->setChecked(defaultDeleteFiles || Preferences::instance()->removeTorrentContent());

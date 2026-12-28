@@ -37,6 +37,7 @@
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QFocusFrame>
+#include <QFont>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
@@ -431,11 +432,22 @@ void DesignStyle::polish(QWidget *widget)
     if (const auto *view = qobject_cast<QAbstractItemView *>(widget))
         view->viewport()->setAttribute(Qt::WA_Hover);
 
+    // The system can have its own fonts for menus, lists and other widgets. Qt loads them again when
+    // the color scheme changes. Setting the font of the application removes them.
+    if (const QFont bodyFont = Design::font(Design::TextStyle::Body); QApplication::font(widget).family() != bodyFont.family())
+        QApplication::setFont(bodyFont);
+
     // Rounded corners need a window that can be transparent
     if (widget->inherits("QMenu") || widget->inherits("QComboBoxPrivateContainer") || widget->inherits("QTipLabel"))
     {
         if (!widget->testAttribute(Qt::WA_WState_Created) && Design::hasTransparentWindows())
+        {
+#ifdef Q_OS_WIN
+            // Windows makes only frameless windows transparent, and its own shadow has square corners
+            widget->setWindowFlags(widget->windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+#endif
             widget->setAttribute(Qt::WA_TranslucentBackground);
+        }
     }
 
     if (auto *label = qobject_cast<QLabel *>(widget))
@@ -1528,6 +1540,10 @@ QRect DesignStyle::subElementRect(const SubElement element, const QStyleOption *
             return visualRect(option->direction, option->rect, rect.adjusted(0, 0, (hasArrow ? -(arrowSize + 2) : 0), 0));
         }
         break;
+
+    case SE_TabBarTabText:
+        // Qt measures the text of a tab with another font weight, so it can need a bit more room
+        return QProxyStyle::subElementRect(element, option, widget).adjusted(-4, 0, 4, 0);
 
     case SE_CheckBoxClickRect:
     case SE_RadioButtonClickRect:

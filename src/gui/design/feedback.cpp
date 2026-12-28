@@ -339,6 +339,9 @@ Toast::Toast(QWidget *window, const Type type, const QString &text, const QStrin
 QPoint Toast::restPosition() const
 {
     const QWidget *window = parentWidget();
+    if (!window)
+        return pos();
+
     // The buttons of a dialog stay free
     if (const auto *frame = window->findChild<DialogFrame *>(Qt::FindDirectChildrenOnly))
     {

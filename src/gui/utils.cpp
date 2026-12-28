@@ -209,7 +209,7 @@ QPoint Utils::Gui::screenCenter(const QWidget *w)
 
 QString Utils::Gui::breakableName(const QString &name)
 {
-    static const QRegularExpression separators {u"([._\\-+\\]\\)/])"_s};
+    static const QRegularExpression separators {u"([._\\-+\\]\\)/\\\\])"_s};
     return QString(name).replace(separators, u"\\1\u200B"_s);
 }
 
