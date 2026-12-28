@@ -71,7 +71,7 @@ AboutDialog::AboutDialog(QWidget *parent)
             .arg(tr("Copyright %1 2006-2026 The qBittorrent project").arg(C_COPYRIGHT)
                 , linkRow.arg(tr("Home Page:"), u"https://www.qbittorrent.org"_s)
                 , linkRow.arg(tr("Forum:"), u"https://forum.qbittorrent.org"_s)
-                , linkRow.arg(tr("Bug Tracker:"), u"https://bugs.qbittorrent.org"_s)
+                , linkRow.arg(tr("Bug Tracker:"), QStringLiteral(QBT_BUG_REPORT_URL))
                 , linkRow.arg(tr("Donate:"), u"https://www.qbittorrent.org/donate"_s)));
 
     // Thanks

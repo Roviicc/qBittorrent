@@ -42,6 +42,17 @@ using namespace Net;
 
 const std::chrono::seconds IP_CHECK_INTERVAL = 30min;
 
+namespace
+{
+    // The translated messages contain the original address, so it is replaced after the translation
+    QString withBugReportURL(QString message)
+    {
+        // Some translations use "http"
+        static const QRegularExpression originalURL {u"https?://bugs\\.qbittorrent\\.org"_s};
+        return message.replace(originalURL, QStringLiteral(QBT_BUG_REPORT_URL));
+    }
+}
+
 DNSUpdater::DNSUpdater(QObject *parent)
     : QObject(parent)
 {
@@ -211,7 +222,7 @@ void DNSUpdater::processIPUpdateReply(const QString &reply)
 
     if (code == u"badagent")
     {
-        LogMsg(tr("Dynamic DNS error: qBittorrent was blacklisted by the service, please submit a bug report at https://bugs.qbittorrent.org."),
+        LogMsg(withBugReportURL(tr("Dynamic DNS error: qBittorrent was blacklisted by the service, please submit a bug report at https://bugs.qbittorrent.org.")),
                            Log::CRITICAL);
         m_state = FATAL;
         return;
@@ -219,7 +230,7 @@ void DNSUpdater::processIPUpdateReply(const QString &reply)
 
     if (code == u"!donator")
     {
-        LogMsg(tr("Dynamic DNS error: %1 was returned by the service, please submit a bug report at https://bugs.qbittorrent.org.").arg(u"!donator"_s),
+        LogMsg(withBugReportURL(tr("Dynamic DNS error: %1 was returned by the service, please submit a bug report at https://bugs.qbittorrent.org.").arg(u"!donator"_s)),
                            Log::CRITICAL);
         m_state = FATAL;
         return;

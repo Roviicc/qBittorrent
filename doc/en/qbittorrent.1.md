@@ -75,7 +75,7 @@ Command line parameters take precedence over environment variables.
 
 
 # BUGS
-If you find a bug, please report it at https://bugs.qbittorrent.org
+If you find a bug, please report it at https://github.com/Roviicc/qBittorrent/issues
 
 
 # AUTHORS
