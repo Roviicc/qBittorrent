@@ -629,49 +629,40 @@
                     <string notr="true">field</string>
                    </property>
                    <property name="buddy">
-                    <cstring>checkHideZero</cstring>
+                    <cstring>comboHideZero</cstring>
                    </property>
                   </widget>
                  </item>
                  <item>
-                  <layout class="QHBoxLayout" name="hLayout21">
-                   <property name="spacing">
-                    <number>8</number>
+                  <widget class="QComboBox" name="comboHideZero">
+                   <property name="minimumSize">
+                    <size>
+                     <width>220</width>
+                     <height>0</height>
+                    </size>
+                   </property>
+                   <property name="maximumSize">
+                    <size>
+                     <width>220</width>
+                     <height>16777215</height>
+                    </size>
                    </property>
                    <item>
-                    <widget class="QComboBox" name="comboHideZero">
-                     <property name="minimumSize">
-                      <size>
-                       <width>220</width>
-                       <height>0</height>
-                      </size>
-                     </property>
-                     <property name="maximumSize">
-                      <size>
-                       <width>220</width>
-                       <height>16777215</height>
-                      </size>
-                     </property>
-                     <item>
-                      <property name="text">
-                       <string>Always</string>
-                      </property>
-                     </item>
-                     <item>
-                      <property name="text">
-                       <string>Stopped torrents only</string>
-                      </property>
-                     </item>
-                    </widget>
+                    <property name="text">
+                     <string>Never</string>
+                    </property>
                    </item>
                    <item>
-                    <widget class="QCheckBox" name="checkHideZero">
-                     <property name="switch" stdset="0">
-                      <bool>true</bool>
-                     </property>
-                    </widget>
+                    <property name="text">
+                     <string>Always</string>
+                    </property>
                    </item>
-                  </layout>
+                   <item>
+                    <property name="text">
+                     <string>Stopped torrents only</string>
+                    </property>
+                   </item>
+                  </widget>
                  </item>
                 </layout>
                </widget>

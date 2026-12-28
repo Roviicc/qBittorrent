@@ -441,9 +441,8 @@ void OptionsDialog::loadBehaviorTabOptions()
     m_ui->checkUseTorrentStatesColors->setChecked(pref->useTorrentStatesColors());
     m_ui->checkProgressBarFollowsTextColor->setChecked(pref->getProgressBarFollowsTextColor());
     m_ui->checkProgressBarFollowsTextColor->setEnabled(m_ui->checkUseTorrentStatesColors->isChecked());
-    m_ui->checkHideZero->setChecked(pref->getHideZeroValues());
-    m_ui->comboHideZero->setCurrentIndex(pref->getHideZeroComboValues());
-    m_ui->comboHideZero->setEnabled(m_ui->checkHideZero->isChecked());
+    // The first item is "Never", the other items are the stored values
+    m_ui->comboHideZero->setCurrentIndex(pref->getHideZeroValues() ? (pref->getHideZeroComboValues() + 1) : 0);
 
     m_ui->actionTorrentDlOnDblClBox->setItemData(0, SHOW_DETAILS);
     m_ui->actionTorrentDlOnDblClBox->setItemData(1, TOGGLE_STOP);
@@ -563,7 +562,6 @@ void OptionsDialog::loadBehaviorTabOptions()
     });
 
     connect(m_ui->checkUseTorrentStatesColors, &QAbstractButton::toggled, m_ui->checkProgressBarFollowsTextColor, &QWidget::setEnabled);
-    connect(m_ui->checkHideZero, &QAbstractButton::toggled, m_ui->comboHideZero, &QWidget::setEnabled);
 
 #ifdef Q_OS_WIN
     m_ui->rowAssociateTorrents->setAvailable(false);
@@ -621,8 +619,10 @@ void OptionsDialog::saveBehaviorTabOptions() const
     pref->setAlternatingRowColors(m_ui->checkAltRowColors->isChecked());
     pref->setUseTorrentStatesColors(m_ui->checkUseTorrentStatesColors->isChecked());
     pref->setProgressBarFollowsTextColor(m_ui->checkProgressBarFollowsTextColor->isChecked());
-    pref->setHideZeroValues(m_ui->checkHideZero->isChecked());
-    pref->setHideZeroComboValues(m_ui->comboHideZero->currentIndex());
+    const int hideZeroIndex = m_ui->comboHideZero->currentIndex();
+    pref->setHideZeroValues(hideZeroIndex > 0);
+    if (hideZeroIndex > 0)
+        pref->setHideZeroComboValues(hideZeroIndex - 1);
 
     pref->setActionOnDblClOnTorrentDl(m_ui->actionTorrentDlOnDblClBox->currentData().toInt());
     pref->setActionOnDblClOnTorrentFn(m_ui->actionTorrentFnOnDblClBox->currentData().toInt());
