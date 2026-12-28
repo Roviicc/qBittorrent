@@ -616,6 +616,7 @@ void Net::SMTPClient::logError(const QString &msg)
 {
     qDebug() << "Email Notification Error:" << msg;
     LogMsg(tr("Email Notification Error: %1").arg(msg), Log::WARNING);
+    Logger::instance()->addProblem({.type = Log::ProblemType::EmailFailed, .reason = msg});
 }
 
 void Net::SMTPClient::error(QAbstractSocket::SocketError socketError)
@@ -627,6 +628,6 @@ void Net::SMTPClient::error(QAbstractSocket::SocketError socketError)
     {
         logError(m_socket->errorString());
         if ((socketError == QAbstractSocket::SslHandshakeFailedError) && (pref->getMailNotificationSMTPEncryptionType() == Net::SMTPEncryptionType::SMTPS))
-            logError(tr("Check the email server supports SMTPS (SMTP over SSL) and you are using the correct port"));
+            LogMsg(tr("Check the email server supports SMTPS (SMTP over SSL) and you are using the correct port"), Log::WARNING);
     }
 }

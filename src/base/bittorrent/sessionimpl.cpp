@@ -1588,6 +1588,7 @@ void SessionImpl::processNextResumeData(ResumeSessionContext *context)
     {
         LogMsg(tr("Failed to resume torrent. Torrent: \"%1\". Reason: \"%2\"")
                .arg(torrentID.toString(), loadResumeDataResult.error()), Log::CRITICAL);
+        Logger::instance()->addProblem({.type = Log::ProblemType::RestoreFailed, .reason = tr("Its saved data is damaged."), .torrentID = torrentID.toString()});
         return;
     }
 
@@ -1738,6 +1739,8 @@ void SessionImpl::processNextResumeData(ResumeSessionContext *context)
         {
             const QString msg = QString::fromStdString(alert->message());
             LogMsg(tr("Failed to load torrent. Reason: \"%1\"").arg(msg), Log::WARNING);
+            Logger::instance()->addProblem({.type = Log::ProblemType::RestoreFailed, .subject = resumeData.name
+                    , .reason = Utils::String::fromLocal8Bit(alert->error.message())});
         }
         else
         {
@@ -2614,7 +2617,7 @@ void SessionImpl::processTorrentShareLimits(TorrentImpl *torrent)
     }
 }
 
-void SessionImpl::torrentContentRemovingFinished(const QString &torrentName, const QString &errorMessage)
+void SessionImpl::torrentContentRemovingFinished(const QString &torrentName, const Path &basePath, const QString &errorMessage)
 {
     if (errorMessage.isEmpty())
     {
@@ -2624,6 +2627,7 @@ void SessionImpl::torrentContentRemovingFinished(const QString &torrentName, con
     {
         LogMsg(tr("Failed to remove torrent content. Torrent: \"%1\". Error: \"%2\"")
             .arg(torrentName, errorMessage), Log::WARNING);
+        Logger::instance()->addProblem({.type = Log::ProblemType::DeleteFailed, .subject = torrentName, .reason = errorMessage, .path = basePath});
     }
 }
 
@@ -6868,6 +6872,9 @@ void SessionImpl::handleStorageMovedFailedAlert(const lt::storage_moved_failed_a
     const QString errorMessage = QString::fromStdString(alert->message());
     LogMsg(tr("Failed to move torrent. Torrent: \"%1\". Source: \"%2\". Destination: \"%3\". Reason: \"%4\"")
            .arg(torrentName, currentLocation.toString(), currentJob.path.toString(), errorMessage), Log::WARNING);
+    Logger::instance()->addProblem({.type = Log::ProblemType::MoveFailed, .subject = torrentName
+            , .reason = Utils::String::fromLocal8Bit(alert->error.message()), .path = currentLocation
+            , .torrentID = (torrent ? torrent->id().toString() : QString())});
 
     handleMoveTorrentStorageJobFinished(currentLocation);
 }

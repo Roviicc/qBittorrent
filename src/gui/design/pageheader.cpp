@@ -225,18 +225,18 @@ PageHeader::PageHeader(QWidget *parent)
     setLabelVisible(m_detailsButton, false);
     m_addButton = createButton(u"plus"_s, tr("Add torrent"), m_normalBar, u"primary"_s);
 
-    auto *normalLayout = new QHBoxLayout(m_normalBar);
-    normalLayout->setContentsMargins(16, 0, 12, 0);
-    normalLayout->setSpacing(8);
-    normalLayout->addWidget(m_sidebarButton);
-    normalLayout->addWidget(m_titleLabel);
-    normalLayout->addWidget(m_countLabel);
-    normalLayout->addStretch(1);
-    normalLayout->addWidget(m_filterEdit, 100);
-    normalLayout->addWidget(m_searchButton);
-    normalLayout->addWidget(m_displayButton);
-    normalLayout->addWidget(m_detailsButton);
-    normalLayout->addWidget(m_addButton);
+    m_normalLayout = new QHBoxLayout(m_normalBar);
+    m_normalLayout->setContentsMargins(16, 0, 12, 0);
+    m_normalLayout->setSpacing(8);
+    m_normalLayout->addWidget(m_sidebarButton);
+    m_normalLayout->addWidget(m_titleLabel);
+    m_normalLayout->addWidget(m_countLabel);
+    m_normalLayout->addStretch(1);
+    m_normalLayout->addWidget(m_filterEdit, 100);
+    m_normalLayout->addWidget(m_searchButton);
+    m_normalLayout->addWidget(m_displayButton);
+    m_normalLayout->addWidget(m_detailsButton);
+    m_normalLayout->addWidget(m_addButton);
 
     // Selection bar
     m_selectionBar = new QWidget(this);
@@ -287,11 +287,30 @@ QPushButton *PageHeader::addButton() const
 void PageHeader::setTitle(const QString &title)
 {
     m_titleLabel->setText(title);
+    updateItems();
 }
 
 void PageHeader::setCount(const QString &count)
 {
     m_countLabel->setText(count);
+    updateItems();
+}
+
+void PageHeader::setPageActions(QWidget *actions)
+{
+    if (actions == m_pageActions)
+        return;
+
+    if (m_pageActions)
+        m_pageActions->hide();
+
+    m_pageActions = actions;
+    if (actions)
+    {
+        if (m_normalLayout->indexOf(actions) < 0)
+            m_normalLayout->addWidget(actions, 1000);
+        actions->show();
+    }
 }
 
 void PageHeader::setTransferActionsVisible(const bool visible, const bool isListEmpty)
@@ -410,8 +429,8 @@ void PageHeader::updateItems()
     const bool hideTitle = m_isNarrow && showField;
 
     m_sidebarButton->setVisible(m_isSidebarButtonVisible);
-    m_titleLabel->setVisible(!hideTitle);
-    m_countLabel->setVisible(!hideTitle);
+    m_titleLabel->setVisible(!hideTitle && !m_titleLabel->text().isEmpty());
+    m_countLabel->setVisible(!hideTitle && !m_countLabel->text().isEmpty());
     m_filterEdit->setVisible(showField);
     m_searchButton->setVisible(showActions && !showField);
     m_displayButton->setVisible(showActions);

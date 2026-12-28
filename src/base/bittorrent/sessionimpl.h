@@ -557,7 +557,7 @@ namespace BitTorrent
         void generateResumeData();
         void handleIPFilterParsed(int ruleCount);
         void handleIPFilterError();
-        void torrentContentRemovingFinished(const QString &torrentName, const QString &errorMessage);
+        void torrentContentRemovingFinished(const QString &torrentName, const Path &basePath, const QString &errorMessage);
 
     private:
         struct ResumeSessionContext;

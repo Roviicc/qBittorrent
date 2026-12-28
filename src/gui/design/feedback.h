@@ -121,6 +121,8 @@ public:
     // There is one message at a time. A new one takes the place of the last one.
     static Toast *show(QWidget *window, Type type, const QString &text, const QString &actionText = {});
 
+    void leave();
+
 signals:
     void actionTriggered();
     // The message went away and the action was not used
@@ -135,7 +137,6 @@ private:
     void paintEvent(QPaintEvent *event) override;
 
     QPoint restPosition() const;
-    void leave();
 
     const Type m_type;
     QTimer m_timer;

@@ -397,9 +397,13 @@ QList<BitTorrent::Torrent *> TransferListWidget::getVisibleTorrents() const
 
 void TransferListWidget::setSelectedTorrentsLocation()
 {
-    const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents();
-    if (torrents.isEmpty())
-        return;
+    if (const QList<BitTorrent::Torrent *> torrents = getSelectedTorrents(); !torrents.isEmpty())
+        setTorrentsLocation(torrents);
+}
+
+QDialog *TransferListWidget::setTorrentsLocation(const QList<BitTorrent::Torrent *> &torrents)
+{
+    Q_ASSERT(!torrents.isEmpty());
 
     // The selection can change while the dialog is open
     QList<BitTorrent::TorrentID> torrentIDs;
@@ -424,6 +428,7 @@ void TransferListWidget::setSelectedTorrentsLocation()
         }
     });
     dialog->open();
+    return dialog;
 }
 
 void TransferListWidget::pauseSession()

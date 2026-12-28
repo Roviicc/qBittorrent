@@ -46,10 +46,12 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QDebug>
+#include <QFileInfo>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QMetaObject>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QSysInfo>
 
 #ifndef DISABLE_GUI
@@ -656,6 +658,13 @@ void Application::runExternalProgram(const QString &programTemplate, const BitTo
         return str;
     };
 
+    const auto addProblem = [torrent](const QString &command, const QString &error)
+    {
+        const bool isFound = QFileInfo::exists(command) || !QStandardPaths::findExecutable(command).isEmpty();
+        Logger::instance()->addProblem({.type = Log::ProblemType::ProgramFailed, .subject = torrent->name()
+                , .reason = (isFound ? error : tr("File not found: %1").arg(command)), .path = (isFound ? Path(command) : Path())});
+    };
+
     const QString logMsg = tr("Running external program. Torrent: \"%1\". Command: `%2`");
     const QString logMsgError = tr("Failed to run external program. Torrent: \"%1\". Command: `%2`");
 
@@ -705,7 +714,10 @@ void Application::runExternalProgram(const QString &programTemplate, const BitTo
     if (proc.startDetached())
         LogMsg(logMsg.arg(torrent->name(), program));
     else
+    {
         LogMsg(logMsgError.arg(torrent->name(), program));
+        addProblem(proc.program(), proc.errorString());
+    }
 #else // Q_OS_WIN
     QStringList args = Utils::String::splitCommand(programTemplate);
 
@@ -736,6 +748,7 @@ void Application::runExternalProgram(const QString &programTemplate, const BitTo
     {
         // show intended command in log
         LogMsg(logMsgError.arg(torrent->name(), replaceVariables(programTemplate)));
+        addProblem(command, proc.errorString());
     }
 #endif
 }

@@ -112,6 +112,7 @@ void BaseLogModel::addNewMessage(const BaseLogModel::Message &message)
     // but because of calling of beginInsertRows function we'll have ghost rows.
     if (m_messages.size() == MAX_VISIBLE_MESSAGES)
     {
+        m_hasDroppedMessages = true;
         const int lastMessage = static_cast<int>(m_messages.size()) - 1;
         beginRemoveRows(QModelIndex(), lastMessage, lastMessage);
         m_messages.pop_back();
@@ -139,7 +140,18 @@ void BaseLogModel::reset()
 {
     beginResetModel();
     m_messages.clear();
+    m_hasDroppedMessages = false;
     endResetModel();
+}
+
+bool BaseLogModel::hasDroppedMessages() const
+{
+    return m_hasDroppedMessages;
+}
+
+void BaseLogModel::setHasDroppedMessages()
+{
+    m_hasDroppedMessages = true;
 }
 
 LogMessageModel::LogMessageModel(QObject *parent)
@@ -147,8 +159,11 @@ LogMessageModel::LogMessageModel(QObject *parent)
 {
     loadColors();
 
-    for (const Log::Msg &msg : asConst(Logger::instance()->getMessages()))
+    const QList<Log::Msg> messages = Logger::instance()->getMessages();
+    for (const Log::Msg &msg : messages)
         handleNewMessage(msg);
+    if (!messages.isEmpty() && (messages.first().id > 0))
+        setHasDroppedMessages();
     connect(Logger::instance(), &Logger::newLogMessage, this, &LogMessageModel::handleNewMessage);
 }
 
@@ -187,8 +202,11 @@ LogPeerModel::LogPeerModel(QObject *parent)
 {
     loadColors();
 
-    for (const Log::Peer &peer : asConst(Logger::instance()->getPeers()))
+    const QList<Log::Peer> peers = Logger::instance()->getPeers();
+    for (const Log::Peer &peer : peers)
         handleNewMessage(peer);
+    if (!peers.isEmpty() && (peers.first().id > 0))
+        setHasDroppedMessages();
     connect(Logger::instance(), &Logger::newLogPeer, this, &LogPeerModel::handleNewMessage);
 }
 

@@ -85,12 +85,14 @@
 #include "design/designicons.h"
 #include "design/designtokens.h"
 #include "design/emptystate.h"
+#include "design/feedback.h"
 #include "design/navigationsidebar.h"
 #include "design/pageheader.h"
 #include "design/panels.h"
 #include "desktopintegration.h"
 #include "downloadfromurldialog.h"
 #include "executionlogwidget.h"
+#include "log/problemswidget.h"
 #include "interfaces/iguiapplication.h"
 #include "lineedit.h"
 #include "optionsdialog.h"
@@ -730,6 +732,7 @@ void MainWindow::createSidebar()
     connect(m_logButton, &QAbstractButton::clicked, this, [this]
     {
         displayExecutionLogTab();
+        m_executionLog->showProblems();
         handlePageChanged();
     });
 
@@ -737,8 +740,12 @@ void MainWindow::createSidebar()
     m_rssButton->setCount(rootFolder->unreadCount());
     connect(rootFolder, &RSS::Item::unreadCountChanged, this, [this, rootFolder] { handleRSSUnreadCountUpdated(rootFolder->unreadCount()); });
 
+    connect(Logger::instance(), &Logger::newProblem, this, &MainWindow::handleNewProblem);
+    connect(Logger::instance(), &Logger::problemsChanged, this, &MainWindow::updateProblemCount);
+    updateProblemCount();
+
     m_transferListFiltersWidget = new TransferListFiltersWidget(m_sidebar, m_transferListWidget, isDownloadTrackerFavicon());
-    m_sidebar->setFiltersWidget(m_transferListFiltersWidget);
+    m_sidebar->setPageContent(m_transferListFiltersWidget);
 
     m_connectionPopover = new ConnectionPopover(this);
     connect(m_connectionPopover, &ConnectionPopover::connectionOptionsRequested, this, &MainWindow::showConnectionSettings);
@@ -888,7 +895,7 @@ void MainWindow::updateNavigation()
 {
     m_searchButton->setVisible(m_storeSearchPageShown.get(true));
     m_rssButton->setVisible(m_storeRSSPageShown.get(true));
-    m_logButton->setVisible(isExecutionLogEnabled());
+    m_logButton->setVisible(isExecutionLogEnabled() || !Logger::instance()->problems().isEmpty());
 }
 
 void MainWindow::updateConnectionStatus()
@@ -916,7 +923,7 @@ void MainWindow::updateTransfersPage()
     const bool isEmpty = (totalCount == 0);
 
     m_transferListFiltersWidget->setSimplified(isEmpty);
-    m_statusBar->setVisible(!isEmpty && Preferences::instance()->isStatusbarDisplayed());
+    updateStatusBarVisibility();
 
     if (isEmpty)
     {
@@ -1298,6 +1305,8 @@ void MainWindow::handlePageChanged()
 
     if (page == m_transfersPage)
     {
+        m_header->setPageActions(nullptr);
+        m_sidebar->setPageContent(m_transferListFiltersWidget);
         updateTransfersPage();
         m_propertiesWidget->loadDynamicData();
         return;
@@ -1306,6 +1315,9 @@ void MainWindow::handlePageChanged()
     m_header->setTransferActionsVisible(false, false);
     m_header->setSelectionCount(0);
     m_header->setCount({});
+    m_header->setPageActions((m_executionLog && (page == m_executionLog)) ? m_executionLog->headerActions() : nullptr);
+    m_sidebar->setPageContent(nullptr);
+    updateStatusBarVisibility();
     if (m_searchWidget && (page == m_searchWidget))
     {
         m_header->setTitle(tr("Search"));
@@ -1318,6 +1330,8 @@ void MainWindow::handlePageChanged()
     else
     {
         m_header->setTitle(tr("Execution Log"));
+        if (m_problemToast)
+            m_problemToast->leave();
     }
 }
 
@@ -1516,6 +1530,32 @@ void MainWindow::displayExecutionLogTab()
 
     m_pages->setCurrentWidget(m_executionLog);
     closeFloatingSidebar();
+}
+
+void MainWindow::updateStatusBarVisibility()
+{
+    // The status bar belongs to the transfer list
+    const bool hasTorrents = m_transferListWidget->getSourceModel()->rowCount() > 0;
+    m_statusBar->setVisible((m_pages->currentWidget() == m_transfersPage) && hasTorrents && Preferences::instance()->isStatusbarDisplayed());
+}
+
+void MainWindow::handleNewProblem(const Log::Problem &problem)
+{
+    if (!isVisible())
+        return;
+
+    m_problemToast = Toast::show(this, Toast::Type::Error, ProblemsWidget::titleOf(problem), tr("Show"));
+    connect(m_problemToast, &Toast::actionTriggered, this, [this]
+    {
+        displayExecutionLogTab();
+        m_executionLog->showProblems();
+    });
+}
+
+void MainWindow::updateProblemCount()
+{
+    m_logButton->setCount(Logger::instance()->problems().size());
+    updateNavigation();
 }
 
 // End of keyboard shortcuts slots
@@ -2273,7 +2313,24 @@ void MainWindow::on_actionExecutionLogs_triggered(bool checked)
     if (checked)
     {
         Q_ASSERT(!m_executionLog);
-        m_executionLog = new ExecutionLogWidget(executionLogMsgTypes(), m_pages);
+        m_executionLog = new ExecutionLogWidget(executionLogMsgTypes(), {m_ui->actionNormalMessages, m_ui->actionInformationMessages
+                , m_ui->actionWarningMessages, m_ui->actionCriticalMessages}, m_pages);
+        const ProblemsWidget *problemsWidget = m_executionLog->problemsWidget();
+        connect(problemsWidget, &ProblemsWidget::setLocationRequested, this, [this](const Log::Problem &problem)
+        {
+            BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(BitTorrent::TorrentID::fromString(problem.torrentID));
+            if (!torrent)
+            {
+                Logger::instance()->removeProblem(problem.id);
+                return;
+            }
+
+            const QDialog *dialog = m_transferListWidget->setTorrentsLocation({torrent});
+            connect(dialog, &QDialog::accepted, this, [id = problem.id] { Logger::instance()->removeProblem(id); });
+        });
+        connect(problemsWidget, &ProblemsWidget::openFolderRequested, this, [](const Log::Problem &problem) { Utils::Gui::openPath(problem.path); });
+        connect(problemsWidget, &ProblemsWidget::openOptionsRequested, this, &MainWindow::on_actionOptions_triggered);
+        connect(problemsWidget, &ProblemsWidget::addTorrentRequested, this, &MainWindow::on_actionDownloadFromURL_triggered);
         m_pages->addWidget(m_executionLog);
     }
     else

@@ -85,6 +85,7 @@ public slots:
     void removeSelectionTag(const Tag &tag);
     void clearSelectionTags();
     void setSelectedTorrentsLocation();
+    QDialog *setTorrentsLocation(const QList<BitTorrent::Torrent *> &torrents);
     void pauseSession();
     void resumeSession();
     void startSelectedTorrents();

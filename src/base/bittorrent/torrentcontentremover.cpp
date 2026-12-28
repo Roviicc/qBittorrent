@@ -63,5 +63,5 @@ void BitTorrent::TorrentContentRemover::performJob(const QString &torrentName, c
             Utils::Fs::smartRemoveEmptyFolderTree(basePath / topLevelFolder);
     }
 
-    emit jobFinished(torrentName, errorMessage);
+    emit jobFinished(torrentName, basePath, errorMessage);
 }

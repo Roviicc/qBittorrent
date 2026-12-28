@@ -10,7 +10,6 @@ qt_wrap_ui(UI_HEADERS
     cookiesdialog.ui
     deletionconfirmationdialog.ui
     downloadfromurldialog.ui
-    executionlogwidget.ui
     ipsubnetwhitelistoptionsdialog.ui
     mainwindow.ui
     optionsdialog.ui
@@ -64,6 +63,7 @@ add_library(qbt_gui STATIC
     design/feedback.h
     design/filterlistbehavior.h
     design/navigationsidebar.h
+    design/pageactions.h
     design/pageheader.h
     design/panels.h
     design/removablerowdelegate.h
@@ -84,6 +84,7 @@ add_library(qbt_gui STATIC
     log/logfiltermodel.h
     log/loglistview.h
     log/logmodel.h
+    log/problemswidget.h
     mainwindow.h
     optionsdialog.h
     powermanagement/inhibitor.h
@@ -189,6 +190,7 @@ add_library(qbt_gui STATIC
     design/feedback.cpp
     design/filterlistbehavior.cpp
     design/navigationsidebar.cpp
+    design/pageactions.cpp
     design/pageheader.cpp
     design/panels.cpp
     design/removablerowdelegate.cpp
@@ -206,6 +208,7 @@ add_library(qbt_gui STATIC
     log/logfiltermodel.cpp
     log/loglistview.cpp
     log/logmodel.cpp
+    log/problemswidget.cpp
     mainwindow.cpp
     optionsdialog.cpp
     powermanagement/inhibitor.cpp

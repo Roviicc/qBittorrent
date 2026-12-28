@@ -137,7 +137,7 @@ namespace
     // Buttons without a border
     bool isPlainKind(const QString &kind)
     {
-        return (kind == u"ghost") || (kind == u"tab") || (kind == u"quiet") || (kind == u"disclosure");
+        return (kind == u"ghost") || (kind == u"tab") || (kind == u"quiet") || (kind == u"disclosure") || (kind == u"toggle");
     }
 
     bool hasSmallPadding(const QString &kind)
@@ -483,7 +483,8 @@ void DesignStyle::drawPrimitive(const PrimitiveElement element, const QStyleOpti
         }
         else if (isPlainKind(kind))
         {
-            if (pressed || option->state.testFlag(State_On))
+            // A toggle shows its state with a check mark
+            if (pressed || (option->state.testFlag(State_On) && (kind != u"toggle")))
                 drawBox(painter, rect, radius, Design::color(Token::BgNavSelected));
             else if (hovered)
                 drawBox(painter, rect, radius, Design::color(Token::BgHover));

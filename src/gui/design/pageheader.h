@@ -30,6 +30,7 @@
 #pragma once
 
 #include <QFrame>
+#include <QPointer>
 #include <QWidget>
 
 class QAction;
@@ -79,6 +80,8 @@ public:
 
     void setTitle(const QString &title);
     void setCount(const QString &count);
+    // The page owns its actions. Nothing is shown for a null pointer.
+    void setPageActions(QWidget *actions);
     void setTransferActionsVisible(bool visible, bool isListEmpty);
     void setSidebarButtonVisible(bool visible);
     void setNarrow(bool narrow);
@@ -101,7 +104,9 @@ private:
     QStackedLayout *m_stack = nullptr;
     QWidget *m_normalBar = nullptr;
     QWidget *m_selectionBar = nullptr;
+    QHBoxLayout *m_normalLayout = nullptr;
     QHBoxLayout *m_selectionLayout = nullptr;
+    QPointer<QWidget> m_pageActions;
     QPushButton *m_sidebarButton = nullptr;
     QLabel *m_titleLabel = nullptr;
     QLabel *m_countLabel = nullptr;

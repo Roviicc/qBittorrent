@@ -251,9 +251,11 @@ NavigationSidebar::NavigationSidebar(QWidget *parent)
     m_pagesLayout->setSpacing(2);
     layout->addLayout(m_pagesLayout);
 
-    m_filtersLayout = new QVBoxLayout;
-    m_filtersLayout->setContentsMargins(0, 12, 0, 12);
-    layout->addLayout(m_filtersLayout, 1);
+    auto *contentArea = new QWidget;
+    contentArea->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    m_contentLayout = new QVBoxLayout(contentArea);
+    m_contentLayout->setContentsMargins(0, 12, 0, 12);
+    layout->addWidget(contentArea, 1);
 
     layout->addWidget(m_connectionButton);
     layout->addSpacing(2);
@@ -282,9 +284,21 @@ SidebarButton *NavigationSidebar::addPage(const QString &iconName, const QString
     return button;
 }
 
-void NavigationSidebar::setFiltersWidget(QWidget *widget)
+void NavigationSidebar::setPageContent(QWidget *widget)
 {
-    m_filtersLayout->addWidget(widget);
+    if (widget == m_pageContent)
+        return;
+
+    if (m_pageContent)
+        m_pageContent->hide();
+
+    m_pageContent = widget;
+    if (widget)
+    {
+        if (m_contentLayout->indexOf(widget) < 0)
+            m_contentLayout->addWidget(widget);
+        widget->show();
+    }
 }
 
 void NavigationSidebar::paintEvent([[maybe_unused]] QPaintEvent *event)

@@ -56,6 +56,7 @@ class LineEdit;
 class NavigationSidebar;
 class OptionsDialog;
 class PageHeader;
+class Toast;
 class PowerManagement;
 class ProgramUpdater;
 class PropertiesWidget;
@@ -140,6 +141,9 @@ private slots:
     void displaySearchTab();
     void displayRSSTab();
     void displayExecutionLogTab();
+    void handleNewProblem(const Log::Problem &problem);
+    void updateProblemCount();
+    void updateStatusBarVisibility();
     void toggleFocusBetweenLineEdits();
     void loadSessionStats();
     void reloadTorrentStats(const QList<BitTorrent::Torrent *> &torrents);
@@ -300,6 +304,7 @@ private:
     QPointer<SearchWidget> m_searchWidget;
     QPointer<RSSWidget> m_rssWidget;
     QPointer<ExecutionLogWidget> m_executionLog;
+    QPointer<Toast> m_problemToast;
     // Power Management
     PowerManagement *m_pwr = nullptr;
     QTimer *m_preventTimer = nullptr;

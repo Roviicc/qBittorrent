@@ -31,6 +31,7 @@
 
 #include <QAbstractButton>
 #include <QCheckBox>
+#include <QPointer>
 #include <QWidget>
 
 class QMenu;
@@ -112,7 +113,9 @@ public:
     SidebarButton *optionsButton() const;
 
     SidebarButton *addPage(const QString &iconName, const QString &text);
-    void setFiltersWidget(QWidget *widget);
+    // The part of the sidebar that belongs to the current page, for example the filters of the transfer list.
+    // Nothing is shown for a null pointer.
+    void setPageContent(QWidget *widget);
 
 private:
     void paintEvent(QPaintEvent *event) override;
@@ -121,5 +124,6 @@ private:
     SidebarButton *m_connectionButton = nullptr;
     SidebarButton *m_optionsButton = nullptr;
     QVBoxLayout *m_pagesLayout = nullptr;
-    QVBoxLayout *m_filtersLayout = nullptr;
+    QVBoxLayout *m_contentLayout = nullptr;
+    QPointer<QWidget> m_pageContent;
 };
