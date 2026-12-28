@@ -48,8 +48,16 @@ bool TrackerListSortModel::lessThan(const QModelIndex &left, const QModelIndex &
 {
     if (!left.parent().isValid() && !right.parent().isValid())
     {
-        if ((left.row() < TrackerListModel::STICKY_ROW_COUNT) || (right.row() < TrackerListModel::STICKY_ROW_COUNT))
-            return ((left.row() < right.row()) && (sortOrder() == Qt::AscendingOrder));
+        // DHT, PeX and LSD always come after the trackers
+        const bool isLeftSticky = (left.row() < TrackerListModel::STICKY_ROW_COUNT);
+        const bool isRightSticky = (right.row() < TrackerListModel::STICKY_ROW_COUNT);
+        const bool isAscending = (sortOrder() == Qt::AscendingOrder);
+        if (isLeftSticky && isRightSticky)
+            return isAscending ? (left.row() < right.row()) : (left.row() > right.row());
+        if (isLeftSticky)
+            return !isAscending;
+        if (isRightSticky)
+            return isAscending;
     }
 
     return QSortFilterProxyModel::lessThan(left, right);

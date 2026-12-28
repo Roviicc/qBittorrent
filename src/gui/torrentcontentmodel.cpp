@@ -55,6 +55,8 @@
 #include "base/global.h"
 #include "base/path.h"
 #include "base/utils/fs.h"
+#include "design/designicons.h"
+#include "design/designtokens.h"
 #include "torrentcontentmodelfile.h"
 #include "torrentcontentmodelfolder.h"
 #include "torrentcontentmodelitem.h"
@@ -66,6 +68,29 @@
 
 namespace
 {
+    // Icons in the style of the interface. With a custom theme the icons of the system are used.
+    QIcon designFileIcon(const TorrentContentModelItem &item)
+    {
+        static const QSet<QString> TEXT_EXTENSIONS {u"azw3"_s, u"doc"_s, u"docx"_s, u"epub"_s, u"html"_s, u"log"_s, u"md"_s
+                , u"mobi"_s, u"nfo"_s, u"odt"_s, u"pdf"_s, u"rtf"_s, u"srt"_s, u"txt"_s};
+        static const QSet<QString> IMAGE_EXTENSIONS {u"avif"_s, u"bmp"_s, u"gif"_s, u"heic"_s, u"jpeg"_s, u"jpg"_s, u"png"_s
+                , u"svg"_s, u"tif"_s, u"tiff"_s, u"webp"_s};
+        static const QIcon folderIcon = Design::icon(u"folder-open"_s);
+        static const QIcon fileIcon = Design::icon(u"file"_s);
+        static const QIcon textIcon = Design::icon(u"file-text"_s);
+        static const QIcon imageIcon = Design::icon(u"image"_s);
+
+        if (item.itemType() == TorrentContentModelItem::FolderType)
+            return folderIcon;
+
+        const QString extension = QFileInfo(item.name()).suffix().toLower();
+        if (TEXT_EXTENSIONS.contains(extension))
+            return textIcon;
+        if (IMAGE_EXTENSIONS.contains(extension))
+            return imageIcon;
+        return fileIcon;
+    }
+
     class UnifiedFileIconProvider : public QFileIconProvider
     {
     public:
@@ -400,6 +425,9 @@ QVariant TorrentContentModel::data(const QModelIndex &index, const int role) con
     case Qt::DecorationRole:
         if (index.column() != TorrentContentModelItem::COL_NAME)
             return {};
+
+        if (!Design::usesPalette())
+            return designFileIcon(*item);
 
         if (item->itemType() == TorrentContentModelItem::FolderType)
             return m_fileIconProvider->icon(QFileIconProvider::Folder);

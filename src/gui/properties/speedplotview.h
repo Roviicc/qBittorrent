@@ -37,15 +37,15 @@
 #endif
 
 #include <QElapsedTimer>
-#include <QGraphicsView>
 #include <QMap>
+#include <QWidget>
 
 class QPen;
 
 using std::chrono::milliseconds;
 using namespace std::chrono_literals;
 
-class SpeedPlotView final : public QGraphicsView
+class SpeedPlotView final : public QWidget
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(SpeedPlotView)
@@ -81,6 +81,10 @@ public:
     using SampleData = std::array<quint64, NB_GRAPHS>;
 
     explicit SpeedPlotView(QWidget *parent = nullptr);
+
+    QString graphName(GraphID id) const;
+    bool isGraphEnabled(GraphID id) const;
+    QPen graphPen(GraphID id) const;
 
     void setGraphEnable(GraphID id, bool enable);
     void setPeriod(TimePeriod period);
@@ -120,12 +124,12 @@ private:
 
     struct GraphProperties
     {
-        GraphProperties();
-        GraphProperties(const QString &name, const QPen &pen, bool enable = false);
+        GraphProperties() = default;
+        GraphProperties(const QString &name, Qt::PenStyle style);
 
         QString name;
-        QPen pen;
-        bool enable;
+        Qt::PenStyle style = Qt::SolidLine;
+        bool enable = false;
     };
 
     quint64 maxYValue() const;

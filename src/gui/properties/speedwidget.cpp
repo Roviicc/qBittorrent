@@ -28,43 +28,131 @@
 
 #include "speedwidget.h"
 
-#include <QDateTime>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QPainter>
+#include <QPushButton>
+#include <QStyle>
 #include <QVBoxLayout>
 
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/sessionstatus.h"
+#include "base/global.h"
 #include "base/preferences.h"
+#include "base/utils/misc.h"
+#include "gui/design/designicons.h"
+#include "gui/design/designtokens.h"
 #include "propertieswidget.h"
 #include "speedplotview.h"
 
-ComboBoxMenuButton::ComboBoxMenuButton(QWidget *parent, QMenu *menu)
-    : QComboBox(parent)
-    , m_menu(menu)
+namespace
 {
+    const int LEGEND_ROW_HEIGHT = 28;
+    const int LEGEND_SPACING = 8;
+    const int PLOT_HEIGHT = 160;
+    const int PLOT_MINIMUM_HEIGHT = 96;
 }
 
-void ComboBoxMenuButton::showPopup()
+// Names of the graphs with their current values
+class SpeedLegend final : public QWidget
 {
-    const QPoint p = mapToGlobal(QPoint(0, height()));
-    m_menu->popup(p);
+public:
+    SpeedLegend(const SpeedPlotView *plot, QWidget *parent)
+        : QWidget(parent)
+        , m_plot {plot}
+    {
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
 
-    QComboBox::hidePopup();
-}
+    void setValues(const SpeedPlotView::SampleData &values)
+    {
+        m_values = values;
+        update();
+    }
+
+    QSize sizeHint() const override
+    {
+        return {240, static_cast<int>(enabledGraphs().size() * LEGEND_ROW_HEIGHT)};
+    }
+
+private:
+    QList<SpeedPlotView::GraphID> enabledGraphs() const
+    {
+        // Download comes first, as in the rest of the interface
+        QList<SpeedPlotView::GraphID> result;
+        for (int id = SpeedPlotView::UP; id < SpeedPlotView::NB_GRAPHS; id += 2)
+        {
+            for (const int graph : {(id + 1), id})
+            {
+                if (m_plot->isGraphEnabled(static_cast<SpeedPlotView::GraphID>(graph)))
+                    result.append(static_cast<SpeedPlotView::GraphID>(graph));
+            }
+        }
+        return result;
+    }
+
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter {this};
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QFont nameFont = Design::font(Design::TextStyle::Body);
+        const QFont valueFont = Design::font(Design::TextStyle::BodyMedium);
+        const int iconSize = Design::Size::ICON;
+        const int flags = static_cast<int>(QStyle::visualAlignment(layoutDirection(), Qt::AlignLeft) | Qt::AlignVCenter) | Qt::TextSingleLine;
+
+        int top = 0;
+        for (const SpeedPlotView::GraphID id : asConst(enabledGraphs()))
+        {
+            const QRect rowRect {0, top, width(), LEGEND_ROW_HEIGHT};
+            const auto place = [&](const QRect &logicalRect) { return QStyle::visualRect(layoutDirection(), rowRect, logicalRect); };
+            const QRect iconRect = place({0, (top + ((LEGEND_ROW_HEIGHT - iconSize) / 2)), iconSize, iconSize});
+            const QPen pen = m_plot->graphPen(id);
+            if (id == SpeedPlotView::DOWN)
+            {
+                Design::paintIcon(&painter, iconRect, u"arrow-down-circle"_s, pen.color());
+            }
+            else if (id == SpeedPlotView::UP)
+            {
+                Design::paintIcon(&painter, iconRect, u"arrow-up-circle"_s, pen.color());
+            }
+            else
+            {
+                painter.setPen(pen);
+                painter.drawLine(QPointF(iconRect.left(), (iconRect.center().y() + 0.5)), QPointF((iconRect.right() + 1), (iconRect.center().y() + 0.5)));
+            }
+
+            const QString name = m_plot->graphName(id);
+            const int nameWidth = QFontMetrics(nameFont).horizontalAdvance(name);
+            const int nameLeft = iconSize + LEGEND_SPACING;
+            painter.setPen(Design::color(Design::Token::TextPrimary));
+            painter.setFont(nameFont);
+            painter.drawText(place({nameLeft, top, nameWidth, LEGEND_ROW_HEIGHT}), flags, name);
+            const int valueLeft = nameLeft + nameWidth + LEGEND_SPACING;
+            painter.setFont(valueFont);
+            painter.drawText(place({valueLeft, top, qMax(0, (width() - valueLeft)), LEGEND_ROW_HEIGHT}), flags
+                    , Utils::Misc::friendlyUnit(static_cast<qint64>(m_values[id]), true));
+            top += LEGEND_ROW_HEIGHT;
+        }
+    }
+
+    const SpeedPlotView *m_plot = nullptr;
+    SpeedPlotView::SampleData m_values {};
+};
 
 SpeedWidget::SpeedWidget(PropertiesWidget *parent)
     : QWidget(parent)
 {
     m_layout = new QVBoxLayout(this);
-    m_layout->setContentsMargins(0, 0, 0, 0);
-    m_layout->setSpacing(3);
+    m_layout->setContentsMargins(16, 16, 16, 16);
+    m_layout->setSpacing(16);
 
     m_hlayout = new QHBoxLayout();
     m_hlayout->setContentsMargins(0, 0, 0, 0);
 
-    m_periodLabel = new QLabel(u"<b>" + tr("Period:") + u"</b>");
+    m_periodLabel = new QLabel(tr("Period:"));
+    m_periodLabel->setForegroundRole(QPalette::PlaceholderText);
 
     m_periodCombobox = new QComboBox();
     m_periodCombobox->addItem(tr("1 Minute"));
@@ -99,8 +187,14 @@ SpeedWidget::SpeedWidget(PropertiesWidget *parent)
         connect(action, &QAction::changed, this, [this, id]() { onGraphChange(id); });
     }
 
-    m_graphsButton = new ComboBoxMenuButton(this, m_graphsMenu);
-    m_graphsButton->addItem(tr("Select Graphs"));
+    m_graphsButton = new QPushButton(Design::icon(u"more"_s), {}, this);
+    m_graphsButton->setProperty("kind", u"ghost"_s);
+    m_graphsButton->setToolTip(tr("Select Graphs"));
+    m_graphsButton->setAccessibleName(tr("Select Graphs"));
+    connect(m_graphsButton, &QPushButton::clicked, this, [this]
+    {
+        m_graphsMenu->popup(m_graphsButton->mapToGlobal(QPoint(0, (m_graphsButton->height() + 4))));
+    });
 
     m_hlayout->addWidget(m_periodLabel);
     m_hlayout->addWidget(m_periodCombobox);
@@ -110,12 +204,20 @@ SpeedWidget::SpeedWidget(PropertiesWidget *parent)
     m_plot = new SpeedPlotView(this);
     connect(BitTorrent::Session::instance(), &BitTorrent::Session::statsUpdated, this, &SpeedWidget::update);
 
+    m_plot->setMinimumHeight(PLOT_MINIMUM_HEIGHT);
+    m_plot->setMaximumHeight(PLOT_HEIGHT);
+    m_legend = new SpeedLegend(m_plot, this);
+
+    m_plotLayout = new QBoxLayout(QBoxLayout::TopToBottom);
+    m_plotLayout->setSpacing(24);
+    m_plotLayout->addWidget(m_plot, 1);
+    m_plotLayout->addWidget(m_legend, 0, Qt::AlignTop);
+
     m_layout->addLayout(m_hlayout);
-    m_layout->addWidget(m_plot);
+    m_layout->addLayout(m_plotLayout);
+    m_layout->addStretch();
 
     loadSettings();
-
-    m_plot->show();
 }
 
 SpeedWidget::~SpeedWidget()
@@ -142,6 +244,7 @@ void SpeedWidget::update()
     sampleData[SpeedPlotView::TRACKER_DOWN] = btStatus.trackerDownloadRate;
 
     m_plot->pushPoint(sampleData);
+    m_legend->setValues(sampleData);
 }
 
 void SpeedWidget::onPeriodChange(int period)
@@ -153,6 +256,13 @@ void SpeedWidget::onGraphChange(int id)
 {
     QAction *action = m_graphsMenuActions.at(id);
     m_plot->setGraphEnable(static_cast<SpeedPlotView::GraphID>(id), action->isChecked());
+    m_legend->updateGeometry();
+    m_legend->update();
+}
+
+void SpeedWidget::setWide(const bool wide)
+{
+    m_plotLayout->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
 }
 
 void SpeedWidget::loadSettings()

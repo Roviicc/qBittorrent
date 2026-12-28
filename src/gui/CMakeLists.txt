@@ -52,6 +52,7 @@ add_library(qbt_gui STATIC
     cookiesdialog.h
     cookiesmodel.h
     deletionconfirmationdialog.h
+    design/compactrow.h
     design/designicons.h
     design/designstyle.h
     design/designtokens.h
@@ -171,6 +172,7 @@ add_library(qbt_gui STATIC
     cookiesdialog.cpp
     cookiesmodel.cpp
     deletionconfirmationdialog.cpp
+    design/compactrow.cpp
     design/designicons.cpp
     design/designstyle.cpp
     design/designtokens.cpp

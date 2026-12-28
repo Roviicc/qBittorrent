@@ -35,15 +35,19 @@
 #include <QClipboard>
 #include <QFuture>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QHostAddress>
 #include <QList>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPointer>
 #include <QSet>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
+#include <QStyledItemDelegate>
+#include <QToolTip>
 #include <QWheelEvent>
 
 #include "base/bittorrent/peeraddress.h"
@@ -79,6 +83,76 @@ std::size_t qHash(const PeerEndpoint &peerEndpoint, const std::size_t seed = 0)
 
 namespace
 {
+    class PeerListItemDelegate final : public QStyledItemDelegate
+    {
+    public:
+        explicit PeerListItemDelegate(PeerListWidget *view)
+            : QStyledItemDelegate(view)
+            , m_view {view}
+        {
+        }
+
+        void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+        {
+            if (!m_view->isCompact())
+            {
+                QStyledItemDelegate::paint(painter, option, index);
+                return;
+            }
+
+            Design::paintCompactRowBackground(painter, option);
+            Design::paintCompactRow(painter, option, compactRow(index), option.rect.adjusted(ROW_PADDING, 0, -ROW_PADDING, 0));
+        }
+
+        QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+        {
+            if (!m_view->isCompact())
+                return QStyledItemDelegate::sizeHint(option, index);
+
+            // The same height for all peers. Otherwise the list jumps each time a speed appears.
+            const Design::CompactRow row {.title = {}, .lines = {{}}, .sideLines = {{}, {}, {}}};
+            return {0, Design::compactRowHeight(row, 0)};
+        }
+
+        bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index) override
+        {
+            if (!m_view->isCompact() || !index.isValid() || (event->type() != QEvent::ToolTip))
+                return QStyledItemDelegate::helpEvent(event, view, option, index);
+
+            QToolTip::showText(event->globalPos(), Design::compactRowDetails(index), view);
+            return true;
+        }
+
+    private:
+        static const int ROW_PADDING = 8;
+
+        static Design::CompactRow compactRow(const QModelIndex &index)
+        {
+            const auto text = [&index](const int column) { return index.siblingAtColumn(column).data().toString(); };
+
+            QString address = text(PeerListWidget::IP);
+            if (address.contains(u':'))
+                address = u'[' + address + u']';
+            // I2P peers have no port
+            if (index.siblingAtColumn(PeerListWidget::PORT).data(PeerListSortModel::UnderlyingDataRole).toInt() > 0)
+                address += u':' + text(PeerListWidget::PORT);
+
+            QStringList origin {text(PeerListWidget::CLIENT), index.siblingAtColumn(PeerListWidget::COUNTRY).data(Qt::ToolTipRole).toString()};
+            origin.removeAll(QString());
+
+            QStringList sideLines;
+            if (const QString speed = text(PeerListWidget::DOWN_SPEED); !speed.isEmpty())
+                sideLines.append(PeerListWidget::tr("%1 down", "Download speed, i.e.: 1.8 MiB/s down").arg(speed));
+            if (const QString speed = text(PeerListWidget::UP_SPEED); !speed.isEmpty())
+                sideLines.append(PeerListWidget::tr("%1 up", "Upload speed, i.e.: 48 KiB/s up").arg(speed));
+            sideLines.append(text(PeerListWidget::PROGRESS));
+
+            return {.title = address, .lines = {{origin.join(u", ")}}, .sideLines = sideLines};
+        }
+
+        PeerListWidget *m_view = nullptr;
+    };
+
     void setModelData(QStandardItemModel *model, const int row, const int column, const QString &displayData
             , const QVariant &underlyingData, const Qt::Alignment textAlignmentData = {}, const QString &toolTip = {})
     {
@@ -142,6 +216,8 @@ PeerListWidget::PeerListWidget(PropertiesWidget *parent)
     m_proxyModel->setSortCaseSensitivity(Qt::CaseInsensitive);
     setModel(m_proxyModel);
 
+    setItemDelegate(new PeerListItemDelegate(this));
+
     hideColumn(PeerListColumns::IP_HIDDEN);
     hideColumn(PeerListColumns::COL_COUNT);
 
@@ -149,6 +225,9 @@ PeerListWidget::PeerListWidget(PropertiesWidget *parent)
     if (!columnLoaded)
     {
         hideColumn(PeerListColumns::PEERID_CLIENT);
+        const int defaultWidth = 160;
+        setColumnWidth(PeerListColumns::IP, defaultWidth);
+        setColumnWidth(PeerListColumns::CLIENT, defaultWidth);
     }
 
     m_resolveCountries = Preferences::instance()->resolvePeerCountries();
@@ -274,13 +353,20 @@ void PeerListWidget::updatePeerCountryResolutionState()
     if (m_resolveCountries)
     {
         loadPeers(m_properties->getCurrentTorrent());
+        // The columns belong to the table
+        const bool wasCompact = isCompact();
+        setCompact(false);
         showColumn(PeerListColumns::COUNTRY);
         if (columnWidth(PeerListColumns::COUNTRY) <= 0)
             resizeColumnToContents(PeerListColumns::COUNTRY);
+        setCompact(wasCompact);
     }
     else
     {
+        const bool wasCompact = isCompact();
+        setCompact(false);
         hideColumn(PeerListColumns::COUNTRY);
+        setCompact(wasCompact);
     }
 }
 
@@ -294,18 +380,7 @@ void PeerListWidget::showPeerListMenu()
     menu->setToolTipsVisible(true);
 
     QAction *addNewPeer = menu->addAction(UIThemeManager::instance()->getIcon(u"peers-add"_s), tr("Add peers...")
-        , this, [this, torrent]()
-    {
-        const QList<BitTorrent::PeerAddress> peersList = PeersAdditionDialog::askForPeers(this);
-        const int peerCount = std::ranges::count_if(peersList, [torrent](const BitTorrent::PeerAddress &peer)
-        {
-            return torrent->connectPeer(peer);
-        });
-        if (peerCount < peersList.length())
-            QMessageBox::information(this, tr("Adding peers"), tr("Some peers cannot be added. Check the Log for details."));
-        else if (peerCount > 0)
-            QMessageBox::information(this, tr("Adding peers"), tr("Peers are added to this torrent."));
-    });
+        , this, &PeerListWidget::addPeers);
     QAction *copyPeers = menu->addAction(UIThemeManager::instance()->getIcon(u"edit-copy"_s), tr("Copy IP:port")
         , this, &PeerListWidget::copySelectedPeers);
     menu->addSeparator();
@@ -319,12 +394,8 @@ void PeerListWidget::showPeerListMenu()
         action->setToolTip(tooltip);
     };
 
-    if (torrent->isPrivate())
-        disableAction(addNewPeer, tr("Cannot add peers to a private torrent"));
-    else if (torrent->isChecking())
-        disableAction(addNewPeer, tr("Cannot add peers when the torrent is checking"));
-    else if (torrent->isQueued())
-        disableAction(addNewPeer, tr("Cannot add peers when the torrent is queued"));
+    if (const QString obstacle = addPeersObstacle(); !obstacle.isEmpty())
+        disableAction(addNewPeer, obstacle);
 
     if (selectionModel()->selectedRows().isEmpty())
     {
@@ -334,6 +405,52 @@ void PeerListWidget::showPeerListMenu()
     }
 
     menu->popup(QCursor::pos());
+}
+
+QString PeerListWidget::addPeersObstacle() const
+{
+    const BitTorrent::Torrent *torrent = m_properties->getCurrentTorrent();
+    if (!torrent)
+        return {};
+
+    if (torrent->isPrivate())
+        return tr("Cannot add peers to a private torrent");
+    if (torrent->isChecking())
+        return tr("Cannot add peers when the torrent is checking");
+    if (torrent->isQueued())
+        return tr("Cannot add peers when the torrent is queued");
+    return {};
+}
+
+void PeerListWidget::addPeers()
+{
+    const QPointer<BitTorrent::Torrent> torrent = m_properties->getCurrentTorrent();
+    if (!torrent)
+        return;
+
+    const QList<BitTorrent::PeerAddress> peersList = PeersAdditionDialog::askForPeers(this);
+    // The torrent can be removed while the dialog is open
+    if (!torrent)
+        return;
+
+    const int peerCount = std::ranges::count_if(peersList, [torrent](const BitTorrent::PeerAddress &peer)
+    {
+        return torrent->connectPeer(peer);
+    });
+    if (peerCount < peersList.length())
+        QMessageBox::information(this, tr("Adding peers"), tr("Some peers cannot be added. Check the Log for details."));
+    else if (peerCount > 0)
+        QMessageBox::information(this, tr("Adding peers"), tr("Peers are added to this torrent."));
+}
+
+bool PeerListWidget::isCompact() const
+{
+    return m_compactMode.isEnabled();
+}
+
+void PeerListWidget::setCompact(const bool value)
+{
+    m_compactMode.setEnabled(value, PeerListColumns::IP);
 }
 
 void PeerListWidget::banSelectedPeers()
@@ -402,7 +519,7 @@ bool PeerListWidget::loadSettings()
 
 void PeerListWidget::saveSettings() const
 {
-    Preferences::instance()->setPeerListState(header()->saveState());
+    Preferences::instance()->setPeerListState(m_compactMode.tableState());
 }
 
 void PeerListWidget::loadPeers(const BitTorrent::Torrent *torrent)

@@ -37,22 +37,34 @@ class QAbstractItemModel;
 class QModelIndex;
 class QStyleOptionViewItem;
 
+class TorrentContentWidget;
+
 class TorrentContentItemDelegate final : public QStyledItemDelegate
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(TorrentContentItemDelegate)
 
 public:
-    explicit TorrentContentItemDelegate(QWidget *parent = nullptr);
+    explicit TorrentContentItemDelegate(TorrentContentWidget *view);
 
     void setEditorData(QWidget *editor, const QModelIndex &index) const override;
     QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index) override;
+    bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index) override;
+
+signals:
+    void priorityMenuRequested(const QModelIndex &index, const QPoint &globalPos);
 
 public slots:
     void setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const override;
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
 
 private:
+    void paintCompact(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const;
+
+    TorrentContentWidget *m_view = nullptr;
     ProgressBarPainter m_progressBarPainter;
 };

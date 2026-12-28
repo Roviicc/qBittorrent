@@ -31,9 +31,12 @@
 
 #include <QtVersionChecks>
 #include <QComboBox>
+#include <QHelpEvent>
 #include <QModelIndex>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QProgressBar>
+#include <QToolTip>
 
 #if defined(Q_OS_MACOS) && (QT_VERSION < QT_VERSION_CHECK(6, 12, 1))
 #include <QApplication>
@@ -42,10 +45,60 @@
 
 #include "base/bittorrent/downloadpriority.h"
 #include "base/bittorrent/torrent.h"
+#include "base/global.h"
+#include "gui/design/compactrow.h"
+#include "gui/design/designicons.h"
+#include "gui/design/designstyle.h"
 #include "gui/torrentcontentmodel.h"
+#include "gui/torrentcontentwidget.h"
 
-TorrentContentItemDelegate::TorrentContentItemDelegate(QWidget *parent)
-    : QStyledItemDelegate(parent)
+using Design::Token;
+
+namespace
+{
+    const int ROW_PADDING = 8;
+    const int SPACING = 8;
+    const int PRIORITY_SPACING = 4;
+
+    struct Parts
+    {
+        QRect checkBox;
+        QRect icon;
+        QRect text;
+        QRect priority;
+    };
+
+    Design::CompactRow compactRow(const QModelIndex &index)
+    {
+        const QString size = index.siblingAtColumn(TorrentContentModelItem::COL_SIZE).data().toString();
+        const QString progress = index.siblingAtColumn(TorrentContentModelItem::COL_PROGRESS).data().toString();
+        QStringList details {size, progress};
+        details.removeAll(QString());
+        return {.title = index.data().toString(), .titleStyle = Design::TextStyle::Body, .lines = {{details.join(u", ")}}};
+    }
+
+    Parts partsOf(const QStyleOptionViewItem &option, const QModelIndex &index)
+    {
+        const int iconSize = Design::Size::ICON;
+        const QRect rect = option.rect.adjusted(ROW_PADDING, 0, -ROW_PADDING, 0);
+        const int iconTop = rect.top() + ((rect.height() - iconSize) / 2);
+        const QString priority = index.siblingAtColumn(TorrentContentModelItem::COL_PRIO).data().toString();
+        const int priorityWidth = QFontMetrics(Design::font(Design::TextStyle::Body)).horizontalAdvance(priority) + PRIORITY_SPACING + iconSize;
+
+        const QRect checkBox {rect.left(), iconTop, iconSize, iconSize};
+        const QRect icon {(checkBox.right() + 1 + SPACING), iconTop, iconSize, iconSize};
+        const QRect priorityRect {(rect.right() + 1 - priorityWidth), (rect.top() + ((rect.height() - Design::Size::CONTROL) / 2)), priorityWidth, Design::Size::CONTROL};
+        const int textLeft = icon.right() + 1 + SPACING;
+        const QRect text {textLeft, rect.top(), (priorityRect.left() - SPACING - textLeft), rect.height()};
+
+        const auto place = [&option](const QRect &logicalRect) { return QStyle::visualRect(option.direction, option.rect, logicalRect); };
+        return {place(checkBox), place(icon), place(text), place(priorityRect)};
+    }
+}
+
+TorrentContentItemDelegate::TorrentContentItemDelegate(TorrentContentWidget *view)
+    : QStyledItemDelegate(view)
+    , m_view {view}
 {
 }
 
@@ -139,6 +192,12 @@ void TorrentContentItemDelegate::updateEditorGeometry(QWidget *editor, const QSt
 
 void TorrentContentItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
+    if (m_view->isCompact())
+    {
+        paintCompact(painter, option, index);
+        return;
+    }
+
     switch (index.column())
     {
     case TorrentContentModelItem::COL_PROGRESS:
@@ -179,4 +238,90 @@ void TorrentContentItemDelegate::paint(QPainter *painter, const QStyleOptionView
         QStyledItemDelegate::paint(painter, option, index);
         break;
     }
+}
+
+void TorrentContentItemDelegate::paintCompact(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    const Parts parts = partsOf(option, index);
+    Design::paintCompactRowBackground(painter, option);
+    DesignStyle::drawCheckIndicator(painter, parts.checkBox, static_cast<Qt::CheckState>(index.data(Qt::CheckStateRole).toInt()), true);
+    const bool isClosedFolder = !Design::usesPalette() && index.model()->hasChildren(index) && !m_view->isExpanded(index);
+    if (isClosedFolder)
+        Design::paintIcon(painter, parts.icon, u"folder"_s, Design::color(Token::TextSecondary));
+    else
+        index.data(Qt::DecorationRole).value<QIcon>().paint(painter, parts.icon);
+    Design::paintCompactRow(painter, option, compactRow(index), parts.text);
+
+    const int iconSize = Design::Size::ICON;
+    const auto place = [&](const QRect &logicalRect) { return QStyle::visualRect(option.direction, parts.priority, logicalRect); };
+    painter->save();
+    painter->setFont(Design::font(Design::TextStyle::Body));
+    painter->setPen(Design::color(Token::TextPrimary));
+    painter->drawText(place(parts.priority.adjusted(0, 0, -(iconSize + PRIORITY_SPACING), 0)), (Qt::AlignCenter | Qt::TextSingleLine)
+            , index.siblingAtColumn(TorrentContentModelItem::COL_PRIO).data().toString());
+    painter->restore();
+    const QRect arrowRect {(parts.priority.right() + 1 - iconSize), (parts.priority.top() + ((parts.priority.height() - iconSize) / 2)), iconSize, iconSize};
+    Design::paintIcon(painter, place(arrowRect), u"chevron-up-down"_s, Design::color(Token::TextSecondary));
+}
+
+QSize TorrentContentItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
+{
+    if (!m_view->isCompact())
+        return QStyledItemDelegate::sizeHint(option, index);
+
+    // All files have the same height, so torrents with many files open fast
+    const Design::CompactRow row {.title = {}, .titleStyle = Design::TextStyle::Body, .lines = {{}}};
+    return {0, Design::compactRowHeight(row, 0)};
+}
+
+bool TorrentContentItemDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index)
+{
+    if (!m_view->isCompact())
+        return QStyledItemDelegate::editorEvent(event, model, option, index);
+
+    if ((event->type() != QEvent::MouseButtonRelease) && (event->type() != QEvent::MouseButtonDblClick))
+        return false;
+
+    const auto *mouseEvent = static_cast<QMouseEvent *>(event);
+    if (mouseEvent->button() != Qt::LeftButton)
+        return false;
+
+    const QPoint pos = mouseEvent->position().toPoint();
+    const Parts parts = partsOf(option, index);
+    const bool isDoubleClick = (event->type() == QEvent::MouseButtonDblClick);
+
+    // The areas are larger than the icons, so they are easy to hit
+    if (parts.checkBox.adjusted(-4, -8, 4, 8).contains(pos))
+    {
+        if (isDoubleClick)
+            return true;
+
+        const bool isChecked = (static_cast<Qt::CheckState>(index.data(Qt::CheckStateRole).toInt()) == Qt::Checked);
+        return model->setData(index, (isChecked ? Qt::Unchecked : Qt::Checked), Qt::CheckStateRole);
+    }
+
+    if (model->hasChildren(index) && parts.icon.adjusted(-4, -8, 4, 8).contains(pos))
+    {
+        if (!isDoubleClick)
+            m_view->setExpanded(index, !m_view->isExpanded(index));
+        return true;
+    }
+
+    if (parts.priority.contains(pos))
+    {
+        if (!isDoubleClick)
+            emit priorityMenuRequested(index, m_view->viewport()->mapToGlobal(QPoint(parts.priority.left(), (parts.priority.bottom() + 1))));
+        return true;
+    }
+
+    return false;
+}
+
+bool TorrentContentItemDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index)
+{
+    if (!m_view->isCompact() || !index.isValid() || (event->type() != QEvent::ToolTip))
+        return QStyledItemDelegate::helpEvent(event, view, option, index);
+
+    QToolTip::showText(event->globalPos(), Design::compactRowDetails(index), view);
+    return true;
 }

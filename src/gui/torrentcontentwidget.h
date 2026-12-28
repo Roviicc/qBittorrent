@@ -33,6 +33,7 @@
 
 #include "base/bittorrent/downloadpriority.h"
 #include "base/pathfwd.h"
+#include "design/compactrow.h"
 #include "filterpatternformat.h"
 
 class QShortcut;
@@ -93,6 +94,13 @@ public:
     int getFileIndex(const QModelIndex &index) const;
     Path getItemPath(const QModelIndex &index) const;
 
+    // Shows each file as one row with two lines instead of a table
+    bool isCompact() const;
+    void setCompact(bool value);
+    // The state to store: always the state of the table
+    QByteArray tableState() const;
+    void restoreTableState(const QByteArray &state);
+
     void setFilterPattern(const QString &patternText, FilterPatternFormat format = FilterPatternFormat::Wildcards);
 
     void checkAll();
@@ -114,6 +122,7 @@ private:
     QModelIndex currentNameCell() const;
     void displayColumnHeaderMenu();
     void displayContextMenu();
+    void showPriorityMenu(const QModelIndex &index, const QPoint &globalPos);
     void openItem(const QModelIndex &index) const;
     void openParentFolder(const QModelIndex &index);
     void copyFullPath(const QModelIndex &index);
@@ -135,6 +144,7 @@ private:
     QShortcut *m_openFileHotkeyEnter = nullptr;
     QShortcut *m_openFileHotkeyReturn = nullptr;
 
+    Design::CompactListMode m_compactMode {this};
     bool m_contentDragAllowed = false;
     bool m_contentDragEnabled = false;
 };

@@ -36,15 +36,17 @@
 #include <QFuture>
 #include <QGridLayout>
 #include <QGuiApplication>
-#include <QListWidgetItem>
 #include <QLabel>
+#include <QListWidgetItem>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QShortcut>
 #include <QStackedWidget>
+#include <QStyledItemDelegate>
 #include <QUrl>
 
 #include "base/bittorrent/infohash.h"
@@ -57,6 +59,7 @@
 #include "base/utils/misc.h"
 #include "base/utils/string.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/compactrow.h"
 #include "gui/design/designicons.h"
 #include "gui/design/designtokens.h"
 #include "gui/filterpatternformatmenu.h"
@@ -80,6 +83,41 @@ namespace
     const int ROW_HEIGHT = 20;
     const int ROW_SPACING = 16;
     const int SECTION_SPACING = 24;
+
+    // The lists draw their selection this much wider than the text
+    const int LIST_PADDING = 8;
+    const QMargins LIST_MARGINS {8, 16, 8, 0};
+
+    class WebSeedDelegate final : public QStyledItemDelegate
+    {
+    public:
+        using QStyledItemDelegate::QStyledItemDelegate;
+
+        void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+        {
+            Design::paintCompactRowBackground(painter, option);
+            Design::paintCompactRow(painter, option, compactRow(index), textRect(option.rect));
+            if (option.state.testFlag(QStyle::State_HasFocus))
+                option.widget->style()->drawPrimitive(QStyle::PE_FrameFocusRect, &option, painter, option.widget);
+        }
+
+        QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+        {
+            const auto *view = static_cast<const QListWidget *>(option.widget);
+            return {0, Design::compactRowHeight(compactRow(index), textRect(view->viewport()->rect()).width())};
+        }
+
+    private:
+        static QRect textRect(const QRect &rect)
+        {
+            return rect.adjusted(LIST_PADDING, 0, -LIST_PADDING, 0);
+        }
+
+        static Design::CompactRow compactRow(const QModelIndex &index)
+        {
+            return {.title = index.data().toString(), .isTitleWrapped = true};
+        }
+    };
 
     // A hash has no spaces. This lets a line break inside it.
     QString breakableHash(const QString &hash)
@@ -111,7 +149,8 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     connect(m_contentFilterLine, &LineEdit::textUpdated, this, &PropertiesWidget::setContentFilterPattern);
     m_ui->contentFilterLayout->insertWidget(0, m_contentFilterLine, 1);
     m_ui->contentFilterLayout->setSpacing(8);
-    m_ui->verticalLayout_3->setContentsMargins(16, 16, 16, 0);
+    m_ui->verticalLayout_3->setContentsMargins(LIST_MARGINS);
+    m_ui->contentFilterLayout->setContentsMargins(LIST_PADDING, 0, LIST_PADDING, 0);
     m_ui->verticalLayout_3->setSpacing(12);
 
     m_ui->filesList->setContentDragAllowed(true);
@@ -119,8 +158,18 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     m_ui->filesList->setOpenByEnterKey(true);
 
     // SIGNAL/SLOTS
-    connect(m_ui->selectAllButton, &QPushButton::clicked, m_ui->filesList, &TorrentContentWidget::checkAll);
-    connect(m_ui->selectNoneButton, &QPushButton::clicked, m_ui->filesList, &TorrentContentWidget::checkNone);
+    auto *contentMenu = new QMenu(this);
+    contentMenu->addAction(tr("Select All"), m_ui->filesList, &TorrentContentWidget::checkAll);
+    contentMenu->addAction(tr("Select None"), m_ui->filesList, &TorrentContentWidget::checkNone);
+    auto *contentMenuButton = new QPushButton(Design::icon(u"more"_s), {}, m_ui->pageContents);
+    contentMenuButton->setProperty("kind", u"ghost"_s);
+    contentMenuButton->setToolTip(tr("More"));
+    contentMenuButton->setAccessibleName(tr("More"));
+    connect(contentMenuButton, &QPushButton::clicked, contentMenu, [contentMenu, contentMenuButton]
+    {
+        contentMenu->popup(contentMenuButton->mapToGlobal(QPoint(0, (contentMenuButton->height() + 4))));
+    });
+    m_ui->contentFilterLayout->addWidget(contentMenuButton);
     connect(m_ui->listWebSeeds, &QWidget::customContextMenuRequested, this, &PropertiesWidget::displayWebSeedListMenu);
     connect(m_ui->stackedProperties, &QStackedWidget::currentChanged, this, &PropertiesWidget::loadDynamicData);
     connect(BitTorrent::Session::instance(), &BitTorrent::Session::torrentSavePathChanged, this, &PropertiesWidget::updateSavePath);
@@ -159,15 +208,40 @@ PropertiesWidget::PropertiesWidget(QWidget *parent)
     trackerButtonsLayout->addWidget(m_ui->trackerUpButton);
     trackerButtonsLayout->addWidget(m_ui->trackerDownButton);
     auto *trackersLayout = new QVBoxLayout(m_ui->pageTrackers);
-    trackersLayout->setContentsMargins(16, 16, 16, 0);
+    trackersLayout->setContentsMargins(LIST_MARGINS);
+    trackerButtonsLayout->setContentsMargins(LIST_PADDING, 0, LIST_PADDING, 0);
     trackersLayout->setSpacing(12);
     trackersLayout->addLayout(trackerButtonsLayout);
     trackersLayout->addWidget(m_trackerList);
     // Peers list
     m_peerList = new PeerListWidget(this);
-    m_ui->vBoxLayoutPeerPage->setContentsMargins(16, 12, 16, 0);
+    m_addPeersButton = new QPushButton(Design::icon(u"plus"_s), PeerListWidget::tr("Add peers..."), m_ui->pagePeers);
+    connect(m_addPeersButton, &QPushButton::clicked, m_peerList, &PeerListWidget::addPeers);
+    auto *peerButtonsLayout = new QHBoxLayout;
+    peerButtonsLayout->setContentsMargins(LIST_PADDING, 0, LIST_PADDING, 0);
+    peerButtonsLayout->addWidget(m_addPeersButton);
+    peerButtonsLayout->addStretch();
+    m_ui->vBoxLayoutPeerPage->setContentsMargins(LIST_MARGINS);
+    m_ui->vBoxLayoutPeerPage->setSpacing(12);
+    m_ui->vBoxLayoutPeerPage->addLayout(peerButtonsLayout);
     m_ui->vBoxLayoutPeerPage->addWidget(m_peerList);
-    m_ui->verticalLayout_9->setContentsMargins(16, 12, 16, 0);
+
+    // HTTP sources
+    auto *sourcesTitle = new QLabel(tr("HTTP Sources"), m_ui->pageSources);
+    sourcesTitle->setFont(Design::font(Design::TextStyle::Section));
+    auto *addSourceButton = new QPushButton(Design::icon(u"plus"_s), tr("Add web seed..."), m_ui->pageSources);
+    connect(addSourceButton, &QPushButton::clicked, this, &PropertiesWidget::askWebSeed);
+    auto *sourceButtonsLayout = new QHBoxLayout;
+    sourceButtonsLayout->setContentsMargins(LIST_PADDING, 0, LIST_PADDING, 0);
+    sourceButtonsLayout->addWidget(addSourceButton);
+    sourceButtonsLayout->addStretch();
+    sourcesTitle->setContentsMargins(LIST_PADDING, 0, LIST_PADDING, 0);
+    m_ui->verticalLayout_9->setContentsMargins(LIST_MARGINS);
+    m_ui->verticalLayout_9->setSpacing(12);
+    m_ui->verticalLayout_9->insertWidget(0, sourcesTitle);
+    m_ui->verticalLayout_9->insertLayout(1, sourceButtonsLayout);
+    m_ui->listWebSeeds->setResizeMode(QListView::Adjust);
+    m_ui->listWebSeeds->setItemDelegate(new WebSeedDelegate(m_ui->listWebSeeds));
 
     for (QAbstractScrollArea *area : std::initializer_list<QAbstractScrollArea *> {m_peerList, m_trackerList, m_ui->filesList, m_ui->listWebSeeds, m_ui->scrollArea})
         area->setFrameShape(QFrame::NoFrame);
@@ -453,7 +527,15 @@ void PropertiesWidget::createGeneralPage()
 
 void PropertiesWidget::setWide(const bool wide)
 {
+    m_isWide = wide;
     m_sectionsLayout->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+
+    // There is room for a table only at the bottom of the window
+    m_ui->filesList->setCompact(!wide);
+    m_trackerList->setCompact(!wide);
+    m_peerList->setCompact(!wide);
+    if (auto *speedWidget = qobject_cast<SpeedWidget *>(m_speedWidget))
+        speedWidget->setWide(wide);
 }
 
 void PropertiesWidget::showEvent(QShowEvent *event)
@@ -611,14 +693,14 @@ void PropertiesWidget::loadTorrentInfos(BitTorrent::Torrent *const torrent)
 void PropertiesWidget::readSettings()
 {
     const Preferences *const pref = Preferences::instance();
-    m_ui->filesList->header()->restoreState(pref->getPropFileListState());
+    m_ui->filesList->restoreTableState(pref->getPropFileListState());
     m_tabBar->setCurrentIndex(pref->getPropCurTab());
 }
 
 void PropertiesWidget::saveSettings()
 {
     Preferences *const pref = Preferences::instance();
-    pref->setPropFileListState(m_ui->filesList->header()->saveState());
+    pref->setPropFileListState(m_ui->filesList->tableState());
     // Remember current tab
     pref->setPropCurTab(m_tabBar->currentIndex());
 }
@@ -747,6 +829,11 @@ void PropertiesWidget::loadDynamicData()
         }
         break;
     case PropTabBar::PeersTab:
+    {
+        const QString obstacle = m_peerList->addPeersObstacle();
+        m_addPeersButton->setEnabled(obstacle.isEmpty());
+        m_addPeersButton->setToolTip(obstacle);
+    }
         // Load peers
         m_peerList->loadPeers(m_torrent);
         break;
@@ -821,7 +908,9 @@ void PropertiesWidget::configure()
                 delete m_speedWidget;
             }
 
-            m_speedWidget = new SpeedWidget(this);
+            auto *speedWidget = new SpeedWidget(this);
+            speedWidget->setWide(m_isWide);
+            m_speedWidget = speedWidget;
             m_ui->speedLayout->addWidget(m_speedWidget);
         }
     }

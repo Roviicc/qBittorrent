@@ -67,7 +67,9 @@ PropTabBar::PropTabBar(QWidget *parent)
     addStretch();
 
     m_moreMenu = new QMenu(m_moreButton);
-    m_moreMenu->addAction(tr("HTTP Sources"), this, [this] { setCurrentIndex(URLSeedsTab); });
+    QAction *sourcesAction = m_moreMenu->addAction(tr("HTTP Sources"), this, [this] { setCurrentIndex(URLSeedsTab); });
+    sourcesAction->setCheckable(true);
+    connect(m_moreMenu, &QMenu::aboutToShow, sourcesAction, [this, sourcesAction] { sourcesAction->setChecked(m_currentIndex == URLSeedsTab); });
     connect(m_moreButton, &QPushButton::clicked, this, [this]
     {
         m_moreButton->setChecked(m_currentIndex == URLSeedsTab);
@@ -97,7 +99,6 @@ void PropTabBar::setCurrentIndex(int index)
     for (QAbstractButton *button : asConst(m_btnGroup->buttons()))
         button->setChecked(m_btnGroup->id(button) == index);
     m_moreButton->setChecked(isHiddenTab);
-    m_moreButton->setText(isHiddenTab ? tr("HTTP Sources") : QString());
 
     emit tabChanged(index);
 }

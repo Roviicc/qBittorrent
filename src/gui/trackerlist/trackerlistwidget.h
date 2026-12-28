@@ -32,7 +32,10 @@
 #include <QtContainerFwd>
 #include <QTreeView>
 
+#include "gui/design/compactrow.h"
+
 class TrackerListModel;
+class TrackerListSortModel;
 
 namespace BitTorrent
 {
@@ -51,6 +54,10 @@ public:
     void setTorrent(BitTorrent::Torrent *torrent);
     BitTorrent::Torrent *torrent() const;
 
+    // Shows each tracker as one row with several lines instead of a table
+    bool isCompact() const;
+    void setCompact(bool value);
+
 public slots:
     void decreaseSelectedTrackerTiers();
     void increaseSelectedTrackerTiers();
@@ -68,7 +75,11 @@ private:
     void saveSettings() const;
     QModelIndexList getSelectedTrackerRows() const;
     int visibleColumnsCount() const;
+    int sourceRow(const QModelIndex &index) const;
+    void resizeEvent(QResizeEvent *event) override;
     void displayColumnHeaderMenu();
 
-    TrackerListModel *m_model;
+    TrackerListModel *m_model = nullptr;
+    TrackerListSortModel *m_sortModel = nullptr;
+    Design::CompactListMode m_compactMode {this};
 };

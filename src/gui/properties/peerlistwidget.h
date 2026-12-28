@@ -32,6 +32,8 @@
 #include <QSet>
 #include <QTreeView>
 
+#include "gui/design/compactrow.h"
+
 class QHostAddress;
 class QStandardItem;
 class QStandardItemModel;
@@ -84,6 +86,14 @@ public:
     void updatePeerCountryResolutionState();
     void clear();
 
+    // Shows each peer as one row with several lines instead of a table
+    bool isCompact() const;
+    void setCompact(bool value);
+
+    void addPeers();
+    // Why peers cannot be added to the current torrent. Empty if they can be added.
+    QString addPeersObstacle() const;
+
 private slots:
     bool loadSettings();
     void saveSettings() const;
@@ -106,6 +116,7 @@ private:
     QHash<PeerEndpoint, QStandardItem *> m_peerItems;
     QList<QStandardItem *> m_I2PPeerItems;
     QHash<QHostAddress, QSet<QStandardItem *>> m_itemsByIP;  // must be kept in sync with `m_peerItems`
+    Design::CompactListMode m_compactMode {this};
     bool m_resolveCountries = false;
     bool m_resolveHostNames = false;
 };

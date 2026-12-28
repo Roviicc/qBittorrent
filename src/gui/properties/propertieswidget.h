@@ -124,6 +124,8 @@ private:
     LineEdit *m_contentFilterLine = nullptr;
     QLabel *m_nameLabel = nullptr;
     QPushButton *m_startStopButton = nullptr;
+    bool m_isWide = false;
+    QPushButton *m_addPeersButton = nullptr;
     QBoxLayout *m_sectionsLayout = nullptr;
 
     SettingValue<FilterPatternFormat> m_storeFilterPatternFormat;
