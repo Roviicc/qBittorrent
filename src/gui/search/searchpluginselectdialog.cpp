@@ -29,6 +29,9 @@
 
 #include "searchpluginselectdialog.h"
 
+#include <memory>
+
+#include <QDir>
 #include <QDropEvent>
 #include <QHeaderView>
 #include <QImageReader>
@@ -36,6 +39,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QTemporaryDir>
 
 #include "base/global.h"
 #include "base/net/downloadmanager.h"
@@ -230,11 +234,18 @@ void SearchPluginSelectDialog::displayColumnHeaderMenu()
 void SearchPluginSelectDialog::on_actionUninstall_triggered()
 {
     bool error = false;
+    QStringList removedPlugins;
+    // Keeps the files until the message with the Undo button is gone
+    const auto backup = std::make_shared<QTemporaryDir>();
+    const Path backupPath {backup->path()};
     for (QTreeWidgetItem *item : asConst(m_ui->pluginsTree->selectedItems()))
     {
         const QString id = item->text(PLUGIN_ID);
+        for (const Path &filePath : asConst(SearchPluginManager::pluginFiles(id)))
+            Utils::Fs::copyFile(filePath, (backupPath / Path(filePath.filename())));
         if (m_pluginManager->uninstallPlugin(id))
         {
+            removedPlugins.append(id);
             delete item;
         }
         else
@@ -247,8 +258,28 @@ void SearchPluginSelectDialog::on_actionUninstall_triggered()
 
     if (error)
         QMessageBox::warning(this, tr("Uninstall warning"), tr("Some plugins could not be uninstalled because they are included in qBittorrent. Only the ones you added yourself can be uninstalled.\nThose plugins were disabled."));
-    else
-        showToast(tr("All selected plugins were uninstalled successfully"));
+    else if (!removedPlugins.isEmpty())
+        Toast::showRemoved(this, tr("All selected plugins were uninstalled successfully"), [this, backup, removedPlugins] { restorePlugins(Path(backup->path()), removedPlugins); });
+}
+
+void SearchPluginSelectDialog::restorePlugins(const Path &backupPath, const QStringList &names)
+{
+    for (const QString &fileName : asConst(QDir(backupPath.data()).entryList(QDir::Files)))
+        Utils::Fs::copyFile((backupPath / Path(fileName)), (SearchPluginManager::pluginsLocation() / Path(fileName)));
+
+    // The manager reports each plugin that it finds
+    for (qsizetype i = 0; i < names.size(); ++i)
+        startAsyncOp();
+    m_pendingUpdates += names.size();
+    m_pluginManager->update();
+    for (const QString &name : names)
+    {
+        if (!m_pluginManager->pluginInfo(name))
+        {
+            finishAsyncOp();
+            finishPluginUpdate();
+        }
+    }
 }
 
 void SearchPluginSelectDialog::enableSelection(const bool enable)

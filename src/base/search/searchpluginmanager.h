@@ -87,6 +87,10 @@ public:
     bool uninstallPlugin(const QString &name);
     static void updateIconPath(SearchPluginInfo *plugin);
     void checkForUpdates();
+    // Files of a plugin, for example its code and its icon
+    static PathList pluginFiles(const QString &name);
+    // Reads the plugins from the disk
+    void update();
 
     SearchHandler *startSearch(const QString &pattern, const QString &category, const QStringList &usedPlugins);
     SearchDownloadHandler *downloadTorrent(const QString &pluginName, const QString &url);
@@ -120,7 +124,6 @@ private slots:
 private:
     void applyProcessLimit();
 
-    void update();
     void updateNova();
     void parseVersionInfo(const QByteArray &info);
     void installPlugin_impl(const QString &name, const Path &srcPath);

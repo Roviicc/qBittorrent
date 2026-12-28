@@ -38,6 +38,7 @@
 #include "base/preferences.h"
 #include "base/torrentfileguard.h"
 #include "addnewtorrentdialog.h"
+#include "design/feedback.h"
 #include "interfaces/iguiapplication.h"
 #include "mainwindow.h"
 #include "reviewtorrentsdialog.h"
@@ -82,6 +83,20 @@ GUIAddTorrentManager::GUIAddTorrentManager(IGUIApplication *app, BitTorrent::Ses
     : GUIApplicationComponent(app, session, parent)
 {
     connect(btSession(), &BitTorrent::Session::metadataDownloaded, this, &GUIAddTorrentManager::onMetadataDownloaded);
+    connect(this, &AddTorrentManager::duplicateTorrentDetected, this
+            , [this]([[maybe_unused]] const QString &source, BitTorrent::Torrent *torrent)
+    {
+        if (!m_isAddedByUser || !torrent)
+            return;
+
+        const Toast *toast = Toast::show(this->app()->mainWindow(), Toast::Type::Info
+                , tr("“%1” is already in the transfer list.").arg(torrent->name()), tr("Show in list"));
+        connect(toast, &Toast::actionTriggered, this, [this, torrent = QPointer<BitTorrent::Torrent>(torrent)]
+        {
+            if (torrent)
+                this->app()->mainWindow()->showTorrent(torrent);
+        });
+    });
 }
 
 GUIAddTorrentManager::~GUIAddTorrentManager()
@@ -118,7 +133,11 @@ bool GUIAddTorrentManager::addTorrent(const QString &source, const BitTorrent::A
     if ((option == AddTorrentOption::SkipDialog)
             || ((option == AddTorrentOption::Default) && !pref->isAddNewTorrentDialogEnabled()))
     {
-        return AddTorrentManager::addTorrent(source, params);
+        // The dialog would tell it
+        m_isAddedByUser = (option == AddTorrentOption::Default);
+        const bool isAdded = AddTorrentManager::addTorrent(source, params);
+        m_isAddedByUser = false;
+        return isAdded;
     }
 
     if (Net::DownloadManager::hasSupportedScheme(source))

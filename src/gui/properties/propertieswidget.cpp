@@ -62,6 +62,7 @@
 #include "gui/design/compactrow.h"
 #include "gui/design/designicons.h"
 #include "gui/design/designtokens.h"
+#include "gui/design/feedback.h"
 #include "gui/filterpatternformatmenu.h"
 #include "gui/lineedit.h"
 #include "gui/trackerlist/trackerlistwidget.h"
@@ -508,6 +509,8 @@ void PropertiesWidget::createGeneralPage()
     delete page->layout();
     auto *pageLayout = new QVBoxLayout(page);
     pageLayout->setContentsMargins(16, 16, 16, 16);
+    pageLayout->setSpacing(16);
+    pageLayout->addWidget(createProblemBanner(page));
     pageLayout->addLayout(m_sectionsLayout);
     pageLayout->addStretch();
 
@@ -523,9 +526,47 @@ void PropertiesWidget::createGeneralPage()
     m_ui->scrollArea->viewport()->setAutoFillBackground(false);
 }
 
+QWidget *PropertiesWidget::createProblemBanner(QWidget *parent)
+{
+    m_problemBanner = new Banner(Banner::Type::Error, parent);
+    m_problemBanner->hide();
+
+    // A start clears the error
+    m_tryAgainButton = m_problemBanner->addButton(tr("Try again"));
+    connect(m_tryAgainButton, &QPushButton::clicked, this, [this]
+    {
+        if (m_torrent)
+            m_torrent->start();
+    });
+    connect(m_problemBanner->addButton(tr("Set location...")), &QPushButton::clicked, this, &PropertiesWidget::setLocationRequested);
+    // There are no files that a recheck could harm, so there is no question
+    m_recheckButton = m_problemBanner->addButton(tr("Force recheck"));
+    connect(m_recheckButton, &QPushButton::clicked, this, [this]
+    {
+        if (m_torrent)
+            m_torrent->forceRecheck();
+    });
+
+    return m_problemBanner;
+}
+
+void PropertiesWidget::updateProblemBanner()
+{
+    const bool isMissingFiles = (m_torrent->state() == BitTorrent::TorrentState::MissingFiles);
+    const bool isErrored = (m_torrent->state() == BitTorrent::TorrentState::Error);
+    if (isMissingFiles)
+        m_problemBanner->setText(tr("The files are not in %1.").arg(Utils::Gui::breakableName(m_torrent->actualStorageLocation().toString())));
+    else if (isErrored)
+        m_problemBanner->setText(tr("Errored: %1", "%1 is the reason").arg(m_torrent->error()));
+    m_tryAgainButton->setVisible(isErrored);
+    m_recheckButton->setVisible(isMissingFiles);
+    m_problemBanner->setVisible(isMissingFiles || isErrored);
+}
+
 void PropertiesWidget::setWide(const bool wide)
 {
     m_isWide = wide;
+    m_problemBanner->setNarrow(!wide);
     m_sectionsLayout->setDirection(wide ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
 
     // There is room for a table only at the bottom of the window
@@ -720,6 +761,8 @@ void PropertiesWidget::loadDynamicData()
     {
     case PropTabBar::MainTab:
         {
+            updateProblemBanner();
+
             m_ui->labelWastedVal->setText(Utils::Misc::friendlyUnit(m_torrent->wastedSize()));
 
             m_ui->labelUpTotalVal->setText(tr("%1 (%2 this session)").arg(Utils::Misc::friendlyUnit(m_torrent->totalUpload())
@@ -968,6 +1011,18 @@ void PropertiesWidget::deleteSelectedUrlSeeds()
     m_torrent->removeUrlSeeds(urlSeeds);
     // Refresh list
     loadUrlSeeds();
+
+    const QString text = (urlSeeds.size() == 1) ? Toast::removedText(urlSeeds.first().toString())
+            : tr("Removed %1 web seeds.").arg(urlSeeds.size());
+    Toast::showRemoved(this, text, [this, id = m_torrent->id(), urlSeeds]
+    {
+        if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(id))
+        {
+            torrent->addUrlSeeds(urlSeeds);
+            if (torrent == m_torrent)
+                loadUrlSeeds();
+        }
+    });
 }
 
 void PropertiesWidget::copySelectedWebSeedsToClipboard() const

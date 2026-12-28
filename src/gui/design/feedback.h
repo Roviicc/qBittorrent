@@ -29,11 +29,14 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QPointer>
 #include <QPushButton>
 #include <QTimer>
 #include <QWidget>
 
+class QBoxLayout;
 class QHBoxLayout;
 class QLabel;
 
@@ -75,6 +78,8 @@ public:
     explicit Banner(Type type, QWidget *parent = nullptr);
 
     void setText(const QString &text);
+    // The buttons stand under the text when the banner is in a narrow place
+    void setNarrow(bool value);
     QPushButton *addButton(const QString &text);
 
 private:
@@ -82,7 +87,8 @@ private:
 
     const Type m_type;
     QLabel *m_label = nullptr;
-    QHBoxLayout *m_layout = nullptr;
+    QBoxLayout *m_layout = nullptr;
+    QHBoxLayout *m_buttonsLayout = nullptr;
 };
 
 // Opens and closes a part of a form that is rarely needed
@@ -120,6 +126,9 @@ public:
 
     // There is one message at a time. A new one takes the place of the last one.
     static Toast *show(QWidget *window, Type type, const QString &text, const QString &actionText = {});
+    // Tells what was removed. The window of the widget shows it, with a button that brings it back
+    static void showRemoved(const QWidget *widget, const QString &text, const std::function<void ()> &undo);
+    static QString removedText(const QString &name);
 
     void leave();
 

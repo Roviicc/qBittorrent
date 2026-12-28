@@ -29,6 +29,7 @@
 
 #include "transferlistmodel.h"
 
+#include <algorithm>
 #include <optional>
 
 #include <QApplication>
@@ -50,6 +51,19 @@ using namespace Qt::Literals::StringLiterals;
 
 namespace
 {
+    bool hasOnlyFailedTrackers(const BitTorrent::Torrent *torrent)
+    {
+        // The status is cached, so most of the torrents need no look at their trackers
+        const BitTorrent::TorrentAnnounceStatus status = torrent->announceStatus();
+        if (!status.testFlag(BitTorrent::TorrentAnnounceStatusFlag::HasTrackerError) && !status.testFlag(BitTorrent::TorrentAnnounceStatusFlag::HasOtherError))
+            return false;
+
+        return std::ranges::none_of(torrent->trackers(), [](const BitTorrent::TrackerEntryStatus &tracker)
+        {
+            return (tracker.state == BitTorrent::TrackerEndpointState::Working) || (tracker.state == BitTorrent::TrackerEndpointState::NotContacted);
+        });
+    }
+
     QHash<BitTorrent::TorrentState, QColor> torrentStateColorsFromUITheme()
     {
         struct TorrentStateColorDescriptor
@@ -799,6 +813,8 @@ QString TransferListModel::statusReason(const BitTorrent::Torrent *torrent) cons
     switch (torrent->state())
     {
     case BitTorrent::TorrentState::StalledDownloading:
+        if (hasOnlyFailedTrackers(torrent))
+            return tr("trackers not working", "Reason why the torrent is stalled");
         // Nothing is known about the reason when there are peers
         return ((torrent->seedsCount() + torrent->peersCount()) == 0) ? tr("no peers", "Reason why the torrent is stalled") : QString();
     case BitTorrent::TorrentState::QueuedDownloading:

@@ -319,12 +319,16 @@ void DialogFrame::attachToMessageBox(QMessageBox *messageBox)
 
     if (auto *icon = messageBox->findChild<QLabel *>(u"qt_msgboxex_icon_label"_s))
         icon->hide();
-    if (auto *text = messageBox->findChild<QLabel *>(u"qt_msgbox_label"_s))
+    for (const QString &name : {u"qt_msgbox_label"_s, u"qt_msgbox_informativelabel"_s})
     {
+        auto *text = messageBox->findChild<QLabel *>(name);
+        if (!text)
+            continue;
         text->setContentsMargins(0, 0, 0, 0);
         text->setIndent(0);
         // Long questions get more lines instead of a very wide or a cut text
-        text->setMinimumWidth(qMin(text->sizeHint().width(), MESSAGE_WIDTH_MAX));
+        const int textWidth = text->fontMetrics().size(Qt::TextShowMnemonic, text->text()).width();
+        text->setMinimumWidth(qMin(qMax(textWidth, text->sizeHint().width()), MESSAGE_WIDTH_MAX));
         text->setWordWrap(true);
     }
     if (auto *grid = qobject_cast<QGridLayout *>(messageBox->layout()))

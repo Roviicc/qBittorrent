@@ -88,6 +88,7 @@ private:
     void loadSupportedSearchPlugins();
     void addNewPlugin(const QString &pluginName);
     void showToast(const QString &text);
+    void restorePlugins(const Path &backupPath, const QStringList &names);
     void startAsyncOp();
     void finishAsyncOp();
     void finishPluginUpdate();

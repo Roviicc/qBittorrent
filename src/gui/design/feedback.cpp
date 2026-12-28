@@ -132,13 +132,16 @@ Banner::Banner(const Type type, QWidget *parent)
     : QWidget(parent)
     , m_type {type}
     , m_label {new QLabel(this)}
-    , m_layout {new QHBoxLayout(this)}
+    , m_layout {new QBoxLayout(QBoxLayout::LeftToRight, this)}
+    , m_buttonsLayout {new QHBoxLayout}
 {
     m_label->setWordWrap(true);
     m_label->setTextFormat(Qt::PlainText);
     m_layout->setContentsMargins((12 + Design::Size::ICON + 12), 8, 8, 8);
     m_layout->setSpacing(8);
     m_layout->addWidget(m_label, 1);
+    m_buttonsLayout->setSpacing(8);
+    m_layout->addLayout(m_buttonsLayout);
     setMinimumHeight(44);
 }
 
@@ -150,8 +153,15 @@ void Banner::setText(const QString &text)
 QPushButton *Banner::addButton(const QString &text)
 {
     auto *button = new QPushButton(text, this);
-    m_layout->addWidget(button);
+    m_buttonsLayout->addWidget(button);
     return button;
+}
+
+void Banner::setNarrow(const bool value)
+{
+    m_layout->setDirection(value ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_layout->setAlignment(m_buttonsLayout, (value ? Qt::AlignLeading : Qt::Alignment()));
+    update();
 }
 
 void Banner::paintEvent([[maybe_unused]] QPaintEvent *event)
@@ -163,7 +173,7 @@ void Banner::paintEvent([[maybe_unused]] QPaintEvent *event)
     painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
 
     const QRect iconRect = QStyle::visualRect(layoutDirection(), rect()
-            , {12, ((height() - Design::Size::ICON) / 2), Design::Size::ICON, Design::Size::ICON});
+            , {12, (m_label->geometry().center().y() - (Design::Size::ICON / 2)), Design::Size::ICON, Design::Size::ICON});
     switch (m_type)
     {
     case Type::Info:
@@ -237,6 +247,17 @@ Toast *Toast::show(QWidget *window, const Type type, const QString &text, const 
     }
 
     return new Toast(window, type, text, actionText);
+}
+
+void Toast::showRemoved(const QWidget *widget, const QString &text, const std::function<void ()> &undo)
+{
+    Toast *toast = show(widget->window(), Type::Plain, text, tr("Undo"));
+    connect(toast, &Toast::actionTriggered, toast, undo);
+}
+
+QString Toast::removedText(const QString &name)
+{
+    return tr("Removed “%1”.", "Removed “ubuntu-linux-iso”.").arg(name);
 }
 
 Toast::Toast(QWidget *window, const Type type, const QString &text, const QString &actionText)

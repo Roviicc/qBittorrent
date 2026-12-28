@@ -55,6 +55,7 @@ class ExecutionLogWidget;
 class LineEdit;
 class NavigationSidebar;
 class OptionsDialog;
+class DropTarget;
 class PageHeader;
 class Toast;
 class PowerManagement;
@@ -205,6 +206,9 @@ private:
     void showEvent(QShowEvent *) override;
     void keyPressEvent(QKeyEvent *event) override;
     void keyReleaseEvent(QKeyEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     bool event(QEvent *e) override;
     bool eventFilter(QObject *object, QEvent *event) override;
@@ -287,6 +291,7 @@ private:
     QSplitter *m_transfersSplitter = nullptr;
     QWidget *m_contentArea = nullptr;
     QWidget *m_transfersPage = nullptr;
+    DropTarget *m_dropTarget = nullptr;
     QStackedWidget *m_listStack = nullptr;
     EmptyState *m_noTorrentsState = nullptr;
     EmptyState *m_nothingFoundState = nullptr;

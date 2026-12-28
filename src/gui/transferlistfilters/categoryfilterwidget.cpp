@@ -28,10 +28,15 @@
 
 #include "categoryfilterwidget.h"
 
+#include <QMap>
 #include <QMenu>
 
+#include "base/bittorrent/categoryoptions.h"
+#include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
+#include "base/bittorrent/torrent.h"
 #include "base/global.h"
+#include "gui/design/feedback.h"
 #include "gui/design/filterlistbehavior.h"
 #include "gui/design/sidebaritemdelegate.h"
 #include "gui/torrentcategorydialog.h"
@@ -55,6 +60,58 @@ namespace
 
         return categoryFilter;
     }
+
+    // Everything that is needed to bring categories back
+    struct RemovedCategories
+    {
+        struct TorrentState
+        {
+            BitTorrent::TorrentID id;
+            QString category;
+            bool isAutoTMMEnabled = false;
+        };
+
+        // The parent categories come first
+        QMap<QString, BitTorrent::CategoryOptions> options;
+        QList<TorrentState> torrents;
+
+        static RemovedCategories collect(const QString &name)
+        {
+            const auto *session = BitTorrent::Session::instance();
+            const auto isRemoved = [&name](const QString &category)
+            {
+                return (category == name) || category.startsWith(name + u'/');
+            };
+
+            RemovedCategories result;
+            for (const QString &category : asConst(session->categories()))
+            {
+                if (isRemoved(category))
+                    result.options.insert(category, session->categoryOptions(category));
+            }
+            for (const BitTorrent::Torrent *torrent : asConst(session->torrents()))
+            {
+                if (const QString category = torrent->category(); isRemoved(category))
+                    result.torrents.append({torrent->id(), category, torrent->isAutoTMMEnabled()});
+            }
+            return result;
+        }
+
+        void restore() const
+        {
+            auto *session = BitTorrent::Session::instance();
+            for (const auto &[category, categoryOptions] : options.asKeyValueRange())
+                session->addCategory(category, categoryOptions);
+            for (const TorrentState &state : torrents)
+            {
+                if (BitTorrent::Torrent *torrent = session->getTorrent(state.id))
+                {
+                    torrent->setCategory(state.category);
+                    torrent->setAutoTMMEnabled(state.isAutoTMMEnabled);
+                }
+            }
+        }
+    };
 }
 
 CategoryFilterWidget::CategoryFilterWidget(QWidget *parent)
@@ -233,19 +290,38 @@ void CategoryFilterWidget::removeCategory()
     const auto selectedRows = selectionModel()->selectedRows();
     if (!selectedRows.empty() && !static_cast<CategoryFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
-        BitTorrent::Session::instance()->removeCategory(
-                    static_cast<CategoryFilterProxyModel *>(model())->categoryName(selectedRows.first()));
+        const QString name = static_cast<CategoryFilterProxyModel *>(model())->categoryName(selectedRows.first());
+        const RemovedCategories removed = RemovedCategories::collect(name);
+        BitTorrent::Session::instance()->removeCategory(name);
         updateGeometry();
+
+        const qsizetype subcategoriesCount = removed.options.size() - 1;
+        const QString text = (subcategoriesCount <= 0) ? Toast::removedText(name)
+                : (subcategoriesCount == 1) ? tr("Removed “%1” and 1 subcategory.").arg(name)
+                        : tr("Removed “%1” and %2 subcategories.").arg(name, QString::number(subcategoriesCount));
+        Toast::showRemoved(this, text, [removed] { removed.restore(); });
     }
 }
 
 void CategoryFilterWidget::removeUnusedCategories()
 {
     auto *session = BitTorrent::Session::instance();
+    RemovedCategories removed;
     for (const QString &category : asConst(session->categories()))
     {
         if (model()->data(static_cast<CategoryFilterProxyModel *>(model())->index(category), Qt::UserRole) == 0)
+        {
+            const RemovedCategories removedCategory = RemovedCategories::collect(category);
+            removed.options.insert(removedCategory.options);
+            removed.torrents.append(removedCategory.torrents);
             session->removeCategory(category);
+        }
     }
     updateGeometry();
+
+    if (removed.options.isEmpty())
+        return;
+    const QString text = (removed.options.size() == 1) ? Toast::removedText(removed.options.firstKey())
+            : tr("Removed %1 categories.").arg(removed.options.size());
+    Toast::showRemoved(this, text, [removed] { removed.restore(); });
 }

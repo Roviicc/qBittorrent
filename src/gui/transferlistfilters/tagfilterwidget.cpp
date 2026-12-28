@@ -32,9 +32,12 @@
 #include <QMenu>
 #include <QMessageBox>
 
+#include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
+#include "base/bittorrent/torrent.h"
 #include "base/global.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/feedback.h"
 #include "gui/design/filterlistbehavior.h"
 #include "gui/design/sidebaritemdelegate.h"
 #include "gui/uithememanager.h"
@@ -192,17 +195,51 @@ void TagFilterWidget::removeTag()
     const auto selectedRows = selectionModel()->selectedRows();
     if (!selectedRows.empty() && !static_cast<TagFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
-        BitTorrent::Session::instance()->removeTag(
-            static_cast<TagFilterProxyModel *>(model())->tag(selectedRows.first()));
+        const Tag tag = static_cast<TagFilterProxyModel *>(model())->tag(selectedRows.first());
+        QList<BitTorrent::TorrentID> torrentIDs;
+        for (const BitTorrent::Torrent *torrent : asConst(BitTorrent::Session::instance()->torrents()))
+        {
+            if (torrent->hasTag(tag))
+                torrentIDs.append(torrent->id());
+        }
+
+        BitTorrent::Session::instance()->removeTag(tag);
         updateGeometry();
+
+        Toast::showRemoved(this, Toast::removedText(tag.toString()), [tag, torrentIDs]
+        {
+            auto *session = BitTorrent::Session::instance();
+            session->addTag(tag);
+            for (const BitTorrent::TorrentID &id : torrentIDs)
+            {
+                if (BitTorrent::Torrent *torrent = session->getTorrent(id))
+                    torrent->addTag(tag);
+            }
+        });
     }
 }
 
 void TagFilterWidget::removeUnusedTags()
 {
     auto *session = BitTorrent::Session::instance();
+    QList<Tag> removedTags;
     for (const Tag &tag : asConst(session->tags()))
+    {
         if (model()->data(static_cast<TagFilterProxyModel *>(model())->index(tag), Qt::UserRole) == 0)
+        {
             session->removeTag(tag);
+            removedTags.append(tag);
+        }
+    }
     updateGeometry();
+
+    if (removedTags.isEmpty())
+        return;
+    const QString text = (removedTags.size() == 1) ? Toast::removedText(removedTags.first().toString())
+            : tr("Removed %1 tags.").arg(removedTags.size());
+    Toast::showRemoved(this, text, [removedTags]
+    {
+        for (const Tag &tag : removedTags)
+            BitTorrent::Session::instance()->addTag(tag);
+    });
 }

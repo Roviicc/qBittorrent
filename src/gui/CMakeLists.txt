@@ -58,6 +58,7 @@ add_library(qbt_gui STATIC
     design/designtokens.h
     design/dialogframe.h
     design/droparea.h
+    design/droptarget.h
     design/emptystate.h
     design/feedback.h
     design/filterlistbehavior.h
@@ -189,6 +190,7 @@ add_library(qbt_gui STATIC
     design/designtokens.cpp
     design/dialogframe.cpp
     design/droparea.cpp
+    design/droptarget.cpp
     design/emptystate.cpp
     design/feedback.cpp
     design/filterlistbehavior.cpp

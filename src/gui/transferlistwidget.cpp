@@ -166,9 +166,6 @@ TransferListWidget::TransferListWidget(IGUIApplication *app, QWidget *parent)
     setSelectionMode(QAbstractItemView::ExtendedSelection);
     setItemsExpandable(false);
     setAutoScroll(true);
-    setAcceptDrops(true);
-    setDragDropMode(QAbstractItemView::DropOnly);
-    setDropIndicatorShown(true);
 #if defined(Q_OS_MACOS)
     setAttribute(Qt::WA_MacShowFocusRect, false);
     new MacOSShiftClickHandler(this);
@@ -546,7 +543,7 @@ void TransferListWidget::removeTorrents(const QList<BitTorrent::TorrentID> &torr
 
     // The torrents leave the list now. They are removed when the message with the Undo button is gone.
     const QString text = (torrentIDs.size() == 1)
-            ? tr("Removed “%1”.", "Removed “ubuntu-linux-iso”.").arg(firstTorrent->name())
+            ? Toast::removedText(firstTorrent->name())
             : tr("Removed %1 torrents.").arg(torrentIDs.size());
     m_removedTorrents = torrentIDs;
     m_sortFilterModel->setHiddenTorrents({torrentIDs.cbegin(), torrentIDs.cend()});
@@ -1679,93 +1676,6 @@ void TransferListWidget::saveSettings()
 bool TransferListWidget::loadSettings()
 {
     return header()->restoreState(Preferences::instance()->getTransHeaderState());
-}
-
-void TransferListWidget::dragEnterEvent(QDragEnterEvent *event)
-{
-    if (const QMimeData *data = event->mimeData(); data->hasText() || data->hasUrls())
-    {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-    }
-}
-
-void TransferListWidget::dragMoveEvent(QDragMoveEvent *event)
-{
-    event->acceptProposedAction();  // required, otherwise we won't get `dropEvent`
-}
-
-void TransferListWidget::dropEvent(QDropEvent *event)
-{
-    event->acceptProposedAction();
-
-    QStringList files;
-
-    const QMimeData *mimeData = event->mimeData();
-    if (mimeData->hasText())
-    {
-        const QString text = mimeData->text();
-        const QList<QStringView> parts = QStringView(text).split(u'\n', Qt::SkipEmptyParts);
-        files.reserve(parts.size());
-
-        for (const QStringView part : parts)
-        {
-            const QStringView partTrimmed = part.trimmed();
-            if (partTrimmed.isEmpty())
-                continue;
-
-            const QString file = partTrimmed.toString();
-            const QUrl url {file};
-            files.append(url.isLocalFile() ? url.toLocalFile() : file);
-        }
-    }
-    else if (mimeData->hasUrls())
-    {
-        const QList<QUrl> urls = mimeData->urls();
-        files.reserve(urls.size());
-
-        for (const QUrl &url : urls)
-        {
-            if (url.isEmpty())
-                continue;
-
-            files.append(url.isLocalFile()
-                ? url.toLocalFile()
-                : url.toString(QUrl::EncodeSpaces));  // otherwise it will decode spaces
-        }
-    }
-
-    // differentiate ".torrent" files/links & magnet links from others
-    QStringList torrentFiles, otherFiles;
-    torrentFiles.reserve(files.size());
-    otherFiles.reserve(files.size());
-    for (const QString &file : asConst(files))
-    {
-        if (Utils::Misc::isTorrentLink(file))
-            torrentFiles << file;
-        else
-            otherFiles << file;
-    }
-
-    // Download torrents
-    if (!torrentFiles.isEmpty())
-    {
-        app()->addTorrentManager()->addTorrents(torrentFiles);
-
-        return;
-    }
-
-    // Create torrent
-    for (const QString &file : asConst(otherFiles))
-    {
-        auto torrentCreator = new TorrentCreatorDialog(this, Path(file));
-        torrentCreator->setAttribute(Qt::WA_DeleteOnClose);
-        torrentCreator->show();
-
-        // currently only handle the first entry
-        // this is a stub that can be expanded later to create many torrents at once
-        break;
-    }
 }
 
 void TransferListWidget::wheelEvent(QWheelEvent *event)

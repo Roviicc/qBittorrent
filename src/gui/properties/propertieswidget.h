@@ -35,6 +35,7 @@
 #include "base/settingvalue.h"
 #include "gui/filterpatternformat.h"
 
+class Banner;
 class QBoxLayout;
 class QLabel;
 class QPushButton;
@@ -80,6 +81,7 @@ signals:
     void closeRequested();
     void moreActionsRequested(const QPoint &position);
     void editTrackersRequested();
+    void setLocationRequested();
     void openAdvancedSettingsLinkActivated();
 
 public slots:
@@ -110,6 +112,8 @@ private:
 
     void createHeader();
     void createGeneralPage();
+    QWidget *createProblemBanner(QWidget *parent);
+    void updateProblemBanner();
     void updateHeader();
     void showContentFilterContextMenu();
     void setContentFilterPattern();
@@ -128,6 +132,9 @@ private:
     bool m_isWide = false;
     QPushButton *m_addPeersButton = nullptr;
     QBoxLayout *m_sectionsLayout = nullptr;
+    Banner *m_problemBanner = nullptr;
+    QPushButton *m_tryAgainButton = nullptr;
+    QPushButton *m_recheckButton = nullptr;
 
     SettingValue<FilterPatternFormat> m_storeFilterPatternFormat;
 };

@@ -36,6 +36,7 @@
 #include <QMessageBox>
 #include <QUrl>
 
+#include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/trackerentry.h"
 #include "base/bittorrent/trackerentrystatus.h"
@@ -45,6 +46,7 @@
 #include "base/torrentfilter.h"
 #include "base/utils/compare.h"
 #include "base/utils/fs.h"
+#include "gui/design/feedback.h"
 #include "gui/transferlistwidget.h"
 #include "gui/uithememanager.h"
 
@@ -392,19 +394,32 @@ void TrackersFilterWidget::downloadFavicon(const QString &trackerHost, const QSt
 
 void TrackersFilterWidget::removeTracker(const QString &trackerHost)
 {
+    QHash<BitTorrent::TorrentID, QList<BitTorrent::TrackerEntry>> removedTrackers;
     for (BitTorrent::Torrent *torrent : asConst(BitTorrent::Session::instance()->torrents()))
     {
         QStringList trackersToRemove;
         for (const BitTorrent::TrackerEntryStatus &trackerEntryStatus : asConst(torrent->trackers()))
         {
             if (getTrackerHost(trackerEntryStatus) == trackerHost)
+            {
                 trackersToRemove.append(trackerEntryStatus.url);
+                removedTrackers[torrent->id()].append({trackerEntryStatus.url, trackerEntryStatus.tier});
+            }
         }
 
         torrent->removeTrackers({trackersToRemove});
     }
 
     updateGeometry();
+
+    Toast::showRemoved(this, Toast::removedText(trackerHost), [removedTrackers]
+    {
+        for (const auto &[id, trackers] : removedTrackers.asKeyValueRange())
+        {
+            if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(id))
+                torrent->addTrackers(trackers);
+        }
+    });
 }
 
 void TrackersFilterWidget::enableTrackerStatusItems(const bool value)

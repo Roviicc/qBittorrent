@@ -38,6 +38,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QDebug>
@@ -87,6 +88,7 @@
 #include "design/designicons.h"
 #include "design/designtokens.h"
 #include "design/emptystate.h"
+#include "design/droptarget.h"
 #include "design/feedback.h"
 #include "design/navigationsidebar.h"
 #include "design/pageheader.h"
@@ -273,6 +275,11 @@ MainWindow::MainWindow(IGUIApplication *app, const WindowState initialState, con
     contentLayout->addWidget(m_header);
     contentLayout->addWidget(m_pages, 1);
     contentLayout->addWidget(m_statusBar);
+
+    m_dropTarget = new DropTarget(contentPanel);
+    connect(m_dropTarget, &DropTarget::torrentsDropped, this, [this](const QStringList &sources) { this->app()->addTorrentManager()->addTorrents(sources); });
+    connect(m_dropTarget, &DropTarget::contentDropped, this, &MainWindow::createTorrentTriggered);
+    setAcceptDrops(true);
 
     // Lies over the page, so it is above the other widgets of the panel
     createFilterOptions();
@@ -644,6 +651,7 @@ void MainWindow::createTransfersPage()
     connect(m_propertiesWidget, &PropertiesWidget::closeRequested, this, [this] { setDetailsShown(false); });
     connect(m_propertiesWidget, &PropertiesWidget::moreActionsRequested, m_transferListWidget, &TransferListWidget::popupListMenu);
     connect(m_propertiesWidget, &PropertiesWidget::editTrackersRequested, m_transferListWidget, &TransferListWidget::editTorrentTrackers);
+    connect(m_propertiesWidget, &PropertiesWidget::setLocationRequested, m_transferListWidget, &TransferListWidget::setSelectedTorrentsLocation);
     connect(m_propertiesWidget, &PropertiesWidget::openAdvancedSettingsLinkActivated, this, [this]
     {
         on_actionOptions_triggered();
@@ -1153,6 +1161,21 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
     }
 
     return GUIApplicationComponent<QMainWindow>::eventFilter(object, event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    m_dropTarget->handleDragEnter(event);
+}
+
+void MainWindow::dragLeaveEvent([[maybe_unused]] QDragLeaveEvent *event)
+{
+    m_dropTarget->handleDragLeave();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    m_dropTarget->handleDrop(event);
 }
 
 void MainWindow::keyReleaseEvent(QKeyEvent *event)
@@ -1796,10 +1819,14 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
                 if (Utils::Misc::isTorrentLink(line))
                     links.append(line);
             }
-            app()->addTorrentManager()->addTorrents(links);
-
-            return;
+            if (!links.isEmpty())
+            {
+                app()->addTorrentManager()->addTorrents(links);
+                return;
+            }
         }
+        Toast::show(this, Toast::Type::Info, tr("No torrent link in the clipboard."));
+        return;
     }
 
     QMainWindow::keyPressEvent(event);
@@ -1855,23 +1882,24 @@ void MainWindow::closeEvent(QCloseEvent *e)
         {
             if (!isVisible())
                 show();
-            QMessageBox confirmBox(QMessageBox::Question, tr("Exiting qBittorrent"),
-                                   // Split it because the last sentence is used in the WebUI
-                                   tr("Some files are currently transferring.") + u'\n' + tr("Are you sure you want to quit qBittorrent?"),
-                                   QMessageBox::NoButton, this);
-            QPushButton *noBtn = confirmBox.addButton(tr("&No"), QMessageBox::NoRole);
-            confirmBox.addButton(tr("&Yes"), QMessageBox::YesRole);
-            QPushButton *alwaysBtn = confirmBox.addButton(tr("&Always Yes"), QMessageBox::YesRole);
-            confirmBox.setDefaultButton(noBtn);
+            QMessageBox confirmBox {QMessageBox::Question, tr("Exiting qBittorrent")
+                    , tr("Some files are currently transferring."), QMessageBox::NoButton, this};
+            // Split it because the last sentence is used in the WebUI
+            confirmBox.setInformativeText(tr("Are you sure you want to quit qBittorrent?"));
+            confirmBox.setCheckBox(new QCheckBox(tr("Never show again")));
+            QPushButton *keepRunningButton = confirmBox.addButton(tr("Keep running"), QMessageBox::RejectRole);
+            QPushButton *quitButton = confirmBox.addButton(tr("Quit"), QMessageBox::AcceptRole);
+            confirmBox.setDefaultButton(quitButton);
+            confirmBox.setEscapeButton(keepRunningButton);
             confirmBox.exec();
-            if (!confirmBox.clickedButton() || (confirmBox.clickedButton() == noBtn))
+            if (confirmBox.clickedButton() != quitButton)
             {
                 // Cancel exit
                 e->ignore();
                 m_forceExit = false;
                 return;
             }
-            if (confirmBox.clickedButton() == alwaysBtn)
+            if (confirmBox.checkBox()->isChecked())
                 // Remember choice
                 Preferences::instance()->setConfirmOnExit(false);
         }

@@ -81,4 +81,5 @@ private:
     QHash<QString, BitTorrent::AddTorrentParams> m_downloadedTorrents;
     QHash<BitTorrent::InfoHash, AddNewTorrentDialog *> m_dialogs;
     QPointer<ReviewTorrentsDialog> m_reviewDialog;
+    bool m_isAddedByUser = false;
 };

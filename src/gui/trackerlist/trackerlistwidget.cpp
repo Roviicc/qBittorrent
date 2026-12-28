@@ -46,12 +46,14 @@
 #include <QUrl>
 #include <QWheelEvent>
 
+#include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
 #include "base/bittorrent/trackerentrystatus.h"
 #include "base/global.h"
 #include "base/preferences.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/feedback.h"
 #include "gui/trackersadditiondialog.h"
 #include "gui/uithememanager.h"
 #include "gui/utils/keysequence.h"
@@ -256,7 +258,24 @@ void TrackerListWidget::deleteSelectedTrackers()
         urlsToRemove.append(trackerURL);
     }
 
+    QList<BitTorrent::TrackerEntry> removedTrackers;
+    for (const BitTorrent::TrackerEntryStatus &tracker : asConst(torrent()->trackers()))
+    {
+        if (urlsToRemove.contains(tracker.url))
+            removedTrackers.append({tracker.url, tracker.tier});
+    }
+
     torrent()->removeTrackers(urlsToRemove);
+
+    if (removedTrackers.isEmpty())
+        return;
+    const QString text = (removedTrackers.size() == 1) ? Toast::removedText(removedTrackers.first().url)
+            : tr("Removed %1 trackers.").arg(removedTrackers.size());
+    Toast::showRemoved(this, text, [id = torrent()->id(), removedTrackers]
+    {
+        if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(id))
+            torrent->addTrackers(removedTrackers);
+    });
 }
 
 void TrackerListWidget::editSelectedTracker()
