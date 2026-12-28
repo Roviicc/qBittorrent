@@ -64,6 +64,7 @@ namespace
     const QMargins SHADOW_MARGINS {48, 32, 48, 64};
     const int SLIDE_DISTANCE = 8;
     const int RESIZE_BORDER = 6;
+    const int MESSAGE_WIDTH_MIN = 280;
     const int MESSAGE_WIDTH_MAX = 400;
 
     struct ShadowLayer
@@ -320,19 +321,33 @@ void DialogFrame::attachToMessageBox(QMessageBox *messageBox)
 
     if (auto *icon = messageBox->findChild<QLabel *>(u"qt_msgboxex_icon_label"_s))
         icon->hide();
+    auto *grid = qobject_cast<QGridLayout *>(messageBox->layout());
     for (const QString &name : {u"qt_msgbox_label"_s, u"qt_msgbox_informativelabel"_s})
     {
-        auto *text = messageBox->findChild<QLabel *>(name);
-        if (!text)
+        auto *original = messageBox->findChild<QLabel *>(name);
+        const int index = (grid && original) ? grid->indexOf(original) : -1;
+        if (index < 0)
             continue;
-        text->setContentsMargins(0, 0, 0, 0);
-        text->setIndent(0);
-        // Long questions get more lines instead of a very wide or a cut text
+
+        // Qt switches the line breaks of its own label off again when the message box opens.
+        // So another label shows the text. Long questions get more lines instead of a cut text.
+        int row = 0;
+        int column = 0;
+        int rowSpan = 1;
+        int columnSpan = 1;
+        grid->getItemPosition(index, &row, &column, &rowSpan, &columnSpan);
+        auto *text = new QLabel(original->text(), messageBox);
+        text->setTextFormat(original->textFormat());
+        text->setTextInteractionFlags(original->textInteractionFlags());
+        text->setOpenExternalLinks(original->openExternalLinks());
         const int textWidth = text->fontMetrics().size(Qt::TextShowMnemonic, text->text()).width();
-        text->setMinimumWidth(qMin(qMax(textWidth, text->sizeHint().width()), MESSAGE_WIDTH_MAX));
+        text->setMinimumWidth(qBound(MESSAGE_WIDTH_MIN, qMax(textWidth, text->sizeHint().width()), MESSAGE_WIDTH_MAX));
         text->setWordWrap(true);
+        grid->removeWidget(original);
+        original->hide();
+        grid->addWidget(text, row, column, rowSpan, columnSpan);
     }
-    if (auto *grid = qobject_cast<QGridLayout *>(messageBox->layout()))
+    if (grid)
     {
         grid->setHorizontalSpacing(0);
         // The room between the icon and the text
