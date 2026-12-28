@@ -84,9 +84,11 @@ GUIAddTorrentManager::GUIAddTorrentManager(IGUIApplication *app, BitTorrent::Ses
 {
     connect(btSession(), &BitTorrent::Session::metadataDownloaded, this, &GUIAddTorrentManager::onMetadataDownloaded);
     connect(this, &AddTorrentManager::duplicateTorrentDetected, this
-            , [this]([[maybe_unused]] const QString &source, BitTorrent::Torrent *torrent)
+            , [this](const QString &source, BitTorrent::Torrent *torrent)
     {
-        if (!m_isAddedByUser || !torrent)
+        // A link is downloaded first, so its result comes later
+        const bool isAddedByUser = m_sourcesAddedByUser.remove(source) || m_isAddedByUser;
+        if (!isAddedByUser || !torrent)
             return;
 
         const Toast *toast = Toast::show(this->app()->mainWindow(), Toast::Type::Info
@@ -97,6 +99,21 @@ GUIAddTorrentManager::GUIAddTorrentManager(IGUIApplication *app, BitTorrent::Ses
                 this->app()->mainWindow()->showTorrent(torrent);
         });
     });
+    connect(this, &AddTorrentManager::torrentAdded, this, [this](const QString &source, BitTorrent::Torrent *torrent)
+    {
+        // The transfer list shows it itself
+        MainWindow *mainWindow = this->app()->mainWindow();
+        if (!m_sourcesAddedByUser.remove(source) || mainWindow->isTransferListShown())
+            return;
+
+        const Toast *toast = Toast::show(mainWindow, Toast::Type::Success, tr("Added “%1”.").arg(torrent->name()), tr("Show in list"));
+        connect(toast, &Toast::actionTriggered, this, [this, torrent = QPointer<BitTorrent::Torrent>(torrent)]
+        {
+            if (torrent)
+                this->app()->mainWindow()->showTorrent(torrent);
+        });
+    });
+    connect(this, &AddTorrentManager::addTorrentFailed, this, [this](const QString &source) { m_sourcesAddedByUser.remove(source); });
 }
 
 GUIAddTorrentManager::~GUIAddTorrentManager()
@@ -137,6 +154,8 @@ bool GUIAddTorrentManager::addTorrent(const QString &source, const BitTorrent::A
         m_isAddedByUser = (option == AddTorrentOption::Default);
         const bool isAdded = AddTorrentManager::addTorrent(source, params);
         m_isAddedByUser = false;
+        if (isAdded)
+            m_sourcesAddedByUser.insert(source);
         return isAdded;
     }
 
@@ -462,7 +481,8 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
                 torrentFileGuard->setAutoRemove(false);
         }
 
-        addTorrentToSession(source, torrentDescr, addTorrentParams);
+        if (addTorrentToSession(source, torrentDescr, addTorrentParams))
+            m_sourcesAddedByUser.insert(source);
     });
     connect(dlg, &AddNewTorrentDialog::torrentRejected, this, [this, source]
     {

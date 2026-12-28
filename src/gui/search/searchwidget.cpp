@@ -419,6 +419,11 @@ SearchWidget::SearchWidget(IGUIApplication *app, QWidget *parent)
 SearchWidget::~SearchWidget()
 {
     qDebug("Search destruction");
+    if (m_tabList)
+    {
+        m_tabList->removeEventFilter(this);
+        m_tabList->viewport()->removeEventFilter(this);
+    }
     // The main window can have taken them already
     delete m_headerActions;
     delete m_sidebarContent;

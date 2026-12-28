@@ -103,6 +103,7 @@ public:
 
     // Opens the transfer list with this torrent selected
     void showTorrent(BitTorrent::Torrent *torrent);
+    bool isTransferListShown() const;
 
     QWidget *currentTabWidget() const;
     TransferListWidget *transferListWidget() const;

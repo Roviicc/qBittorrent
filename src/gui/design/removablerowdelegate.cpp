@@ -105,10 +105,11 @@ QSize RemovableRowDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
 
 bool RemovableRowDelegate::eventFilter(QObject *object, QEvent *event)
 {
-    if (object == m_view->viewport())
+    // The viewport is the only filtered child of the view. It also sends events while the view is deleted.
+    if (object->parent() == m_view)
     {
         if ((event->type() == QEvent::MouseMove) || (event->type() == QEvent::Leave))
-            m_view->viewport()->update();
+            static_cast<QWidget *>(object)->update();
         return false;
     }
 

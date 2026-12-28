@@ -364,6 +364,7 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
         case Qt::Key_End:
         case Qt::Key_PageUp:
         case Qt::Key_PageDown:
+        case Qt::Key_Delete:
             if (auto *widget = qobject_cast<QWidget *>(object))
                 setKeyboardUsed(widget, true);
             break;

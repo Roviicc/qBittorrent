@@ -31,6 +31,7 @@
 
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QStringList>
 
 #include "base/addtorrentmanager.h"
@@ -81,5 +82,6 @@ private:
     QHash<QString, BitTorrent::AddTorrentParams> m_downloadedTorrents;
     QHash<BitTorrent::InfoHash, AddNewTorrentDialog *> m_dialogs;
     QPointer<ReviewTorrentsDialog> m_reviewDialog;
+    QSet<QString> m_sourcesAddedByUser;
     bool m_isAddedByUser = false;
 };

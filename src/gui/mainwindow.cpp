@@ -1562,6 +1562,11 @@ void MainWindow::showTorrent(BitTorrent::Torrent *torrent)
     m_transferListWidget->selectTorrent(torrent);
 }
 
+bool MainWindow::isTransferListShown() const
+{
+    return isVisible() && (m_pages->currentWidget() == m_transfersPage);
+}
+
 void MainWindow::displayTransferTab()
 {
     m_pages->setCurrentWidget(m_transfersPage);
