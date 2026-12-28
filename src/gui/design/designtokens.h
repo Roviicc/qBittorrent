@@ -95,6 +95,7 @@ namespace Design
     {
         inline constexpr int CONTROL = 28;
         inline constexpr int ICON = 16;
+        inline constexpr int ICON_SIDEBAR = 20;
         inline constexpr int ROW = 44;
         inline constexpr int ROW_COMPACT = 28;
         inline constexpr int SIDEBAR = 248;

@@ -103,6 +103,26 @@
         <file>settings.svg</file>
         <file>shield-alert-filled.svg</file>
         <file>shield-alert.svg</file>
+        <file>sidebar/checked-completed.svg</file>
+        <file>sidebar/downloading.svg</file>
+        <file>sidebar/error.svg</file>
+        <file>sidebar/filter-active.svg</file>
+        <file>sidebar/filter-all.svg</file>
+        <file>sidebar/filter-inactive.svg</file>
+        <file>sidebar/filter-stalled.svg</file>
+        <file>sidebar/force-recheck.svg</file>
+        <file>sidebar/set-location.svg</file>
+        <file>sidebar/stalledDL.svg</file>
+        <file>sidebar/stalledUP.svg</file>
+        <file>sidebar/stopped.svg</file>
+        <file>sidebar/tags.svg</file>
+        <file>sidebar/torrent-start.svg</file>
+        <file>sidebar/tracker-error.svg</file>
+        <file>sidebar/tracker-warning.svg</file>
+        <file>sidebar/trackerless.svg</file>
+        <file>sidebar/trackers.svg</file>
+        <file>sidebar/uploading.svg</file>
+        <file>sidebar/view-categories.svg</file>
         <file>sliders-filled.svg</file>
         <file>sliders.svg</file>
         <file>stalled-filled.svg</file>

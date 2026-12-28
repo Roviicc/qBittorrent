@@ -43,8 +43,12 @@ namespace Design
     // Returns a null icon if there is none.
     QIcon iconForId(const QString &iconId);
 
-    // The same icon without its status color. Other icons are returned as they are.
-    QIcon neutralIcon(const QIcon &icon);
+    // Tells if the icon was made by one of the functions above
+    bool isDesignIcon(const QIcon &icon);
+
+    // The bold icon of a filter in the sidebar. It has the colors of the original interface in light and dark mode.
+    // Returns a null icon if there is none.
+    QIcon sidebarIconForId(const QString &iconId);
 
     void paintIcon(QPainter *painter, const QRectF &rect, const QString &name, const QColor &color);
 }

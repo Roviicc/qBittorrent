@@ -34,7 +34,6 @@
 #include <QTreeView>
 
 #include "base/global.h"
-#include "designicons.h"
 #include "designstyle.h"
 #include "designtokens.h"
 
@@ -91,7 +90,7 @@ void SidebarItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
     const bool isAllRow = (index.row() == 0) && !index.parent().isValid();
     const bool selected = option.state.testFlag(QStyle::State_Selected) && !isAllRow;
 
-    paintRow(painter, rowRect, Design::neutralIcon(index.data(Qt::DecorationRole).value<QIcon>())
+    paintRow(painter, rowRect, index.data(Qt::DecorationRole).value<QIcon>()
             , (match.hasMatch() ? match.captured(1) : text), (match.hasMatch() ? match.captured(2) : QString())
             , selected, hovered, focused, option.direction);
 }
@@ -114,7 +113,7 @@ void SidebarItemDelegate::paintRow(QPainter *painter, const QRect &rect, const Q
     const QRect content = rect.adjusted(PADDING, 0, -PADDING, 0);
     const auto place = [&content, direction](const QRect &logicalRect) { return QStyle::visualRect(direction, content, logicalRect); };
 
-    const QRect iconRect {content.left(), (content.center().y() - (Design::Size::ICON / 2) + 1), Design::Size::ICON, Design::Size::ICON};
+    const QRect iconRect {content.left(), (content.center().y() - (Design::Size::ICON_SIDEBAR / 2) + 1), Design::Size::ICON_SIDEBAR, Design::Size::ICON_SIDEBAR};
     icon.paint(painter, place(iconRect));
 
     int right = content.right();

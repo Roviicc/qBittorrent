@@ -241,10 +241,16 @@ QIcon Design::iconForId(const QString &iconId)
     return (iter != iconMappings().cend()) ? icon(iter->name, iter->token) : QIcon();
 }
 
-QIcon Design::neutralIcon(const QIcon &icon)
+bool Design::isDesignIcon(const QIcon &icon)
 {
     const QString name = icon.name();
-    return (!name.isEmpty() && QFile::exists(u":/icons/design/" + name + u".svg")) ? Design::icon(name) : icon;
+    return !name.isEmpty() && QFile::exists(u":/icons/design/" + name + u".svg");
+}
+
+QIcon Design::sidebarIconForId(const QString &iconId)
+{
+    const QString path = u":/icons/design/sidebar/" + iconId + u".svg";
+    return QFile::exists(path) ? QIcon(path) : QIcon();
 }
 
 void Design::paintIcon(QPainter *painter, const QRectF &rect, const QString &name, const QColor &color)

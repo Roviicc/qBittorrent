@@ -59,6 +59,7 @@ public:
     void setTrayIconStyle(TrayIconStyle value);
 
     QIcon getIcon(const QString &iconId, const QString &fallback = {}) const;
+    QIcon getSidebarIcon(const QString &iconId, const QString &fallback = {}) const;
     QIcon getSystrayIcon() const;
     QIcon getFlagIcon(const QString &countryIsoCode) const;
     QPixmap getScaledPixmap(const QString &iconId, int height) const;

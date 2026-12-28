@@ -52,6 +52,7 @@
 #include <QMetaObject>
 #include <QMimeData>
 #include <QOverload>
+#include <QPainter>
 #include <QProcess>
 #include <QPushButton>
 #include <QShortcut>
@@ -1139,6 +1140,13 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 {
     GUIApplicationComponent<QMainWindow>::resizeEvent(event);
     updateLayoutMode();
+}
+
+void MainWindow::paintEvent([[maybe_unused]] QPaintEvent *event)
+{
+    // The area around the page has the same color as the sidebar
+    QPainter painter {this};
+    painter.fillRect(rect(), Design::color(Design::Token::BgApp));
 }
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)

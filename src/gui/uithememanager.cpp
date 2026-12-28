@@ -248,6 +248,17 @@ QIcon UIThemeManager::getIcon(const QString &iconId, const QString &fallback) co
     return getIcon(iconId, fallback, colorMode);
 }
 
+QIcon UIThemeManager::getSidebarIcon(const QString &iconId, const QString &fallback) const
+{
+    // An icon from the system or from a custom theme is used before the sidebar icon
+    const QIcon icon = getIcon(iconId, fallback);
+    if (!Design::isDesignIcon(icon))
+        return icon;
+
+    const QIcon sidebarIcon = Design::sidebarIconForId(iconId);
+    return sidebarIcon.isNull() ? icon : sidebarIcon;
+}
+
 QIcon UIThemeManager::getSystrayIcon() const
 {
 #ifdef Q_OS_WIN

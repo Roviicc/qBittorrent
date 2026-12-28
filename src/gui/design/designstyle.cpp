@@ -1120,7 +1120,8 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
     case CE_Splitter:
     {
         const bool active = option->state.testFlag(State_MouseOver) || option->state.testFlag(State_Sunken);
-        const bool isPlain = widget && widget->parentWidget() && widget->parentWidget()->property("plain").toBool();
+        // `QSplitterHandle` gives its splitter as the widget
+        const bool isPlain = widget && widget->property("plain").toBool();
         if (isPlain && !active)
             return;
         const QColor color = Design::color(active ? Token::BorderFocus : Token::BorderDefault);
