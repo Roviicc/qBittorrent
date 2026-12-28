@@ -53,6 +53,7 @@ namespace
 {
     const int FILTER_WIDTH = 240;
     const int FILTER_WIDTH_MIN = 120;
+    const int TITLE_WIDTH_MIN = 160;
 
     QPushButton *createButton(const QString &iconName, const QString &text, QWidget *parent, const QString &kind = u"ghost"_s)
     {
@@ -124,6 +125,28 @@ namespace
         }
 
         QAction *m_action = nullptr;
+    };
+
+    // A long title is cut only when the actions of the page need the space
+    class TitleLabel final : public QLabel
+    {
+    public:
+        using QLabel::QLabel;
+
+        QSize minimumSizeHint() const override
+        {
+            const QSize size = QLabel::minimumSizeHint();
+            return {qMin(size.width(), TITLE_WIDTH_MIN), size.height()};
+        }
+
+    private:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            painter.setPen(palette().color(foregroundRole()));
+            painter.drawText(contentsRect(), static_cast<int>(QStyle::visualAlignment(layoutDirection(), Qt::AlignLeft) | Qt::AlignVCenter)
+                    , fontMetrics().elidedText(text(), Qt::ElideRight, contentsRect().width()));
+        }
     };
 
     class SeparatorLine final : public QWidget
@@ -204,7 +227,11 @@ PageHeader::PageHeader(QWidget *parent)
     m_normalBar = new QWidget(this);
     m_sidebarButton = createButton(u"panel-left"_s, tr("Show sidebar"), m_normalBar);
     setLabelVisible(m_sidebarButton, false);
-    m_titleLabel = new QLabel(m_normalBar);
+    m_backButton = createButton(u"chevron-left"_s, tr("Back"), m_normalBar);
+    setLabelVisible(m_backButton, false);
+    m_backButton->hide();
+    m_titleLabel = new TitleLabel(m_normalBar);
+    m_titleLabel->setTextFormat(Qt::PlainText);
     m_titleLabel->setFont(Design::font(TextStyle::Section));
     m_countLabel = new QLabel(m_normalBar);
     m_countLabel->setFont(Design::font(TextStyle::Body));
@@ -229,6 +256,7 @@ PageHeader::PageHeader(QWidget *parent)
     m_normalLayout->setContentsMargins(16, 0, 12, 0);
     m_normalLayout->setSpacing(8);
     m_normalLayout->addWidget(m_sidebarButton);
+    m_normalLayout->addWidget(m_backButton);
     m_normalLayout->addWidget(m_titleLabel);
     m_normalLayout->addWidget(m_countLabel);
     m_normalLayout->addStretch(1);
@@ -258,6 +286,7 @@ PageHeader::PageHeader(QWidget *parent)
     m_stack->addWidget(m_selectionBar);
 
     connect(m_sidebarButton, &QPushButton::clicked, this, &PageHeader::sidebarRequested);
+    connect(m_backButton, &QPushButton::clicked, this, &PageHeader::backRequested);
     connect(clearButton, &QPushButton::clicked, this, &PageHeader::selectionCleared);
     connect(m_searchButton, &QPushButton::clicked, this, &PageHeader::showFilterField);
 
@@ -287,6 +316,7 @@ QPushButton *PageHeader::addButton() const
 void PageHeader::setTitle(const QString &title)
 {
     m_titleLabel->setText(title);
+    m_titleLabel->setToolTip(title);
     updateItems();
 }
 
@@ -324,6 +354,11 @@ void PageHeader::setSidebarButtonVisible(const bool visible)
 {
     m_isSidebarButtonVisible = visible;
     updateItems();
+}
+
+void PageHeader::setBackButtonVisible(const bool visible)
+{
+    m_backButton->setVisible(visible);
 }
 
 void PageHeader::setNarrow(const bool narrow)

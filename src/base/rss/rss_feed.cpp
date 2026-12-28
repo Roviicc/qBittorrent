@@ -227,6 +227,11 @@ bool Feed::hasError() const
     return m_hasError;
 }
 
+QString Feed::lastError() const
+{
+    return m_lastError;
+}
+
 void Feed::handleDownloadFinished(const Net::DownloadResult &result)
 {
     m_downloadHandler = nullptr; // will be deleted by DownloadManager later
@@ -245,6 +250,7 @@ void Feed::handleDownloadFinished(const Net::DownloadResult &result)
     {
         m_isLoading = false;
         m_hasError = true;
+        m_lastError = result.errorString;
 
         LogMsg(tr("Failed to download RSS feed at '%1'. Reason: %2")
                .arg(result.url, result.errorString), Log::WARNING);
@@ -256,6 +262,7 @@ void Feed::handleDownloadFinished(const Net::DownloadResult &result)
 void Feed::handleParsingFinished(const RSS::Private::ParsingResult &result)
 {
     m_hasError = !result.error.isEmpty();
+    m_lastError = result.error;
 
     if (!result.title.isEmpty() && (title() != result.title))
     {

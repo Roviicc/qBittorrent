@@ -85,6 +85,9 @@ public slots:
     void showSpeedWidgetSetting();
     void showRSSTab();
 
+signals:
+    void rssDownloaderRequested();
+
 private slots:
     void adjustProxyOptions();
     void changeSMTPEncryptionPortInfoLabel();

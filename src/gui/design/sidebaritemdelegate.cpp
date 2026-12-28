@@ -56,7 +56,18 @@ QSize SidebarItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QM
 
 void SidebarItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    // The models give the text as "Name (count)"
+    const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+    const bool focused = option.state.testFlags(QStyle::State_HasFocus | QStyle::State_KeyboardFocusChange);
+    const QRect rowRect = option.rect.adjusted(0, (ROW_GAP / 2), 0, -(ROW_GAP / 2));
+    if (const QVariant count = index.data(CountRole); count.isValid())
+    {
+        paintRow(painter, rowRect, index.data(Qt::DecorationRole).value<QIcon>(), index.data(Qt::DisplayRole).toString()
+                , ((count.toInt() > 0) ? count.toString() : QString())
+                , option.state.testFlag(QStyle::State_Selected), hovered, focused, option.direction);
+        return;
+    }
+
+    // The other models give the text as "Name (count)"
     static const QRegularExpression countPattern {uR"(^(.*\S)\s*\((\d+)\)$)"_s, QRegularExpression::DotMatchesEverythingOption};
     const QString text = index.data(Qt::DisplayRole).toString();
     const QRegularExpressionMatch match = countPattern.match(text);
@@ -64,10 +75,8 @@ void SidebarItemDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
     // The first row means "All": no filter is active, so it is not highlighted
     const bool isAllRow = (index.row() == 0) && !index.parent().isValid();
     const bool selected = option.state.testFlag(QStyle::State_Selected) && !isAllRow;
-    const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
-    const bool focused = option.state.testFlags(QStyle::State_HasFocus | QStyle::State_KeyboardFocusChange);
 
-    paintRow(painter, option.rect.adjusted(0, (ROW_GAP / 2), 0, -(ROW_GAP / 2)), Design::neutralIcon(index.data(Qt::DecorationRole).value<QIcon>())
+    paintRow(painter, rowRect, Design::neutralIcon(index.data(Qt::DecorationRole).value<QIcon>())
             , (match.hasMatch() ? match.captured(1) : text), (match.hasMatch() ? match.captured(2) : QString())
             , selected, hovered, focused, option.direction);
 }

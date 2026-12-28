@@ -32,6 +32,7 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QHeaderView>
+#include <QPixmap>
 #include <QTreeWidgetItem>
 
 #include "base/global.h"
@@ -39,15 +40,19 @@
 #include "base/rss/rss_feed.h"
 #include "base/rss/rss_folder.h"
 #include "base/rss/rss_session.h"
-#include "gui/uithememanager.h"
+#include "gui/design/designicons.h"
+#include "gui/design/designtokens.h"
+#include "gui/design/sidebaritemdelegate.h"
 
 namespace
 {
+    const int FOLDER_INDENTATION = 16;
+
     enum class ItemTag
     {
         RegularItem = 0,
-        AllArticlesItem,
-        UnreadArticlesItem
+        UnreadArticlesItem,
+        AllArticlesItem
     };
 
     enum
@@ -81,24 +86,31 @@ namespace
         }
     };
 
-    QIcon loadIcon(const Path &path, const QString &fallbackId)
-    {
-        const QPixmap pixmap {path.data()};
-        if (!pixmap.isNull())
-            return {pixmap};
-
-        return UIThemeManager::instance()->getIcon(fallbackId);
-    }
-
     QIcon rssFeedIcon(const RSS::Feed *feed)
     {
         if (feed->isLoading())
-            return UIThemeManager::instance()->getIcon(u"loading"_s);
+            return Design::icon(u"refresh"_s);
         if (feed->hasError())
-            return UIThemeManager::instance()->getIcon(u"task-reject"_s, u"unavailable"_s);
+            return Design::icon(u"error-circle"_s, Design::Token::StatusError);
 
-        return loadIcon(feed->iconPath(), u"application-rss"_s);
+        const QPixmap pixmap {feed->iconPath().data()};
+        return pixmap.isNull() ? Design::icon(u"rss"_s) : QIcon(pixmap);
     }
+
+    void setItemData(QTreeWidgetItem *item, const QString &name, const int unreadCount)
+    {
+        item->setText(0, name);
+        item->setToolTip(0, name);
+        item->setData(0, SidebarItemDelegate::CountRole, unreadCount);
+        // The number is only painted, so a screen reader needs it in the name
+        item->setData(0, Qt::AccessibleTextRole, ((unreadCount > 0) ? u"%1 (%2)"_s.arg(name, QString::number(unreadCount)) : name));
+    }
+}
+
+QString FeedListWidget::unreadItemName()
+{
+    // The number is shown separately
+    return tr("Unread  (%1)").remove(u"(%1)"_s).trimmed();
 }
 
 FeedListWidget::FeedListWidget(QWidget *parent)
@@ -108,7 +120,15 @@ FeedListWidget::FeedListWidget(QWidget *parent)
     setDragDropMode(QAbstractItemView::InternalMove);
     setSelectionMode(QAbstractItemView::ExtendedSelection);
     setColumnCount(1);
-    headerItem()->setText(0, tr("RSS feeds"));
+    setHeaderHidden(true);
+    setFrameShape(QFrame::NoFrame);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setIndentation(FOLDER_INDENTATION);
+    setItemDelegate(new SidebarItemDelegate(this));
+    viewport()->setAutoFillBackground(false);
+#ifdef Q_OS_MACOS
+    setAttribute(Qt::WA_MacShowFocusRect, false);
+#endif
 
     connect(RSS::Session::instance(), &RSS::Session::itemAdded, this, &FeedListWidget::handleItemAdded);
     connect(RSS::Session::instance(), &RSS::Session::feedStateChanged, this, &FeedListWidget::handleFeedStateChanged);
@@ -121,15 +141,15 @@ FeedListWidget::FeedListWidget(QWidget *parent)
     m_stickyItemAllArticles = new FeedListItem(this);
     m_stickyItemAllArticles->setData(0, Qt::UserRole, QVariant::fromValue(
             reinterpret_cast<intptr_t>(RSS::Session::instance()->rootFolder())));
-    m_stickyItemAllArticles->setText(0, tr("All"));
-    m_stickyItemAllArticles->setData(0, Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"mail-inbox"_s));
+    setItemData(m_stickyItemAllArticles, tr("All"), 0);
+    m_stickyItemAllArticles->setData(0, Qt::DecorationRole, Design::icon(u"list"_s));
     m_stickyItemAllArticles->setData(0, ItemTagRole, QVariant::fromValue(ItemTag::AllArticlesItem));
 
     m_stickyItemUnreadArticles = new FeedListItem(this);
     m_stickyItemUnreadArticles->setData(0, Qt::UserRole, QVariant::fromValue(
             reinterpret_cast<intptr_t>(RSS::Session::instance()->rootFolder())));
-    m_stickyItemUnreadArticles->setText(0, tr("Unread  (%1)").arg(RSS::Session::instance()->rootFolder()->unreadCount()));
-    m_stickyItemUnreadArticles->setData(0, Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"mail-inbox"_s));
+    setItemData(m_stickyItemUnreadArticles, unreadItemName(), RSS::Session::instance()->rootFolder()->unreadCount());
+    m_stickyItemUnreadArticles->setData(0, Qt::DecorationRole, Design::icon(u"list"_s));
     m_stickyItemUnreadArticles->setData(0, ItemTagRole, QVariant::fromValue(ItemTag::UnreadArticlesItem));
 
     connect(RSS::Session::instance()->rootFolder(), &RSS::Item::unreadCountChanged, this, &FeedListWidget::handleItemUnreadCountChanged);
@@ -137,8 +157,11 @@ FeedListWidget::FeedListWidget(QWidget *parent)
     setSortingEnabled(false);
     fill(nullptr, RSS::Session::instance()->rootFolder());
     setSortingEnabled(true);
+    sortByColumn(0, Qt::AscendingOrder);
 
-//    setCurrentItem(m_unreadStickyItem);
+    updateDecoration();
+    connect(model(), &QAbstractItemModel::rowsInserted, this, &FeedListWidget::updateDecoration);
+    connect(model(), &QAbstractItemModel::rowsRemoved, this, &FeedListWidget::updateDecoration);
 }
 
 QTreeWidgetItem *FeedListWidget::stickyItemAllArticles() const
@@ -186,13 +209,13 @@ void FeedListWidget::handleItemUnreadCountChanged(RSS::Item *rssItem)
 {
     if (rssItem == RSS::Session::instance()->rootFolder())
     {
-        m_stickyItemUnreadArticles->setText(0, tr("Unread  (%1)").arg(RSS::Session::instance()->rootFolder()->unreadCount()));
+        setItemData(m_stickyItemUnreadArticles, unreadItemName(), rssItem->unreadCount());
     }
     else
     {
         QTreeWidgetItem *item = mapRSSItem(rssItem);
         Q_ASSERT(item);
-        item->setData(0, Qt::DisplayRole, u"%1  (%2)"_s.arg(rssItem->name(), QString::number(rssItem->unreadCount())));
+        setItemData(item, rssItem->name(), rssItem->unreadCount());
     }
 }
 
@@ -201,7 +224,7 @@ void FeedListWidget::handleItemPathChanged(RSS::Item *rssItem)
     QTreeWidgetItem *item = mapRSSItem(rssItem);
     Q_ASSERT(item);
 
-    item->setData(0, Qt::DisplayRole, u"%1  (%2)"_s.arg(rssItem->name(), QString::number(rssItem->unreadCount())));
+    setItemData(item, rssItem->name(), rssItem->unreadCount());
 
     RSS::Item *parentRssItem = RSS::Session::instance()->itemByPath(RSS::Item::parentPath(rssItem->path()));
     QTreeWidgetItem *parentItem = mapRSSItem(parentRssItem);
@@ -305,7 +328,7 @@ void FeedListWidget::dropEvent(QDropEvent *event)
 QTreeWidgetItem *FeedListWidget::createItem(RSS::Item *rssItem, QTreeWidgetItem *parentItem)
 {
     auto *item = new FeedListItem;
-    item->setData(0, Qt::DisplayRole, u"%1  (%2)"_s.arg(rssItem->name(), QString::number(rssItem->unreadCount())));
+    setItemData(item, rssItem->name(), rssItem->unreadCount());
     item->setData(0, Qt::UserRole, QVariant::fromValue(reinterpret_cast<intptr_t>(rssItem)));
     m_rssToTreeItemMapping[rssItem] = item;
 
@@ -313,7 +336,7 @@ QTreeWidgetItem *FeedListWidget::createItem(RSS::Item *rssItem, QTreeWidgetItem 
     if (auto *feed = qobject_cast<RSS::Feed *>(rssItem))
         icon = rssFeedIcon(feed);
     else
-        icon = UIThemeManager::instance()->getIcon(u"directory"_s);
+        icon = Design::icon(u"folder"_s);
     item->setData(0, Qt::DecorationRole, icon);
 
     connect(rssItem, &RSS::Item::unreadCountChanged, this, &FeedListWidget::handleItemUnreadCountChanged);
@@ -324,6 +347,15 @@ QTreeWidgetItem *FeedListWidget::createItem(RSS::Item *rssItem, QTreeWidgetItem 
         parentItem->addChild(item);
 
     return item;
+}
+
+void FeedListWidget::updateDecoration()
+{
+    // Without folders no space is needed for their arrows
+    bool hasFolder = false;
+    for (int i = 0; !hasFolder && (i < topLevelItemCount()); ++i)
+        hasFolder = !isStickyItem(topLevelItem(i)) && isFolder(topLevelItem(i));
+    setRootIsDecorated(hasFolder);
 }
 
 void FeedListWidget::fill(QTreeWidgetItem *parent, RSS::Folder *rssParent)

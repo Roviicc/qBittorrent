@@ -207,6 +207,12 @@ QPoint Utils::Gui::screenCenter(const QWidget *w)
     return {(r.x() + (r.width() - w->frameSize().width()) / 2), (r.y() + (r.height() - w->frameSize().height()) / 2)};
 }
 
+QString Utils::Gui::breakableName(const QString &name)
+{
+    static const QRegularExpression separators {u"([._\\-+\\]\\)/])"_s};
+    return QString(name).replace(separators, u"\\1\u200B"_s);
+}
+
 // Open the given path with an appropriate application
 void Utils::Gui::openPath(const Path &path)
 {

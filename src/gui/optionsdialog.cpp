@@ -75,7 +75,6 @@
 #include "banlistoptionsdialog.h"
 #include "interfaces/iguiapplication.h"
 #include "ipsubnetwhitelistoptionsdialog.h"
-#include "rss/automatedrssdownloader.h"
 #include "ui_optionsdialog.h"
 #include "uithemedialog.h"
 #include "uithememanager.h"
@@ -1366,11 +1365,10 @@ void OptionsDialog::loadRSSTabOptions()
 
     connect(m_ui->checkRSSEnable, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);
     connect(m_ui->checkRSSAutoDownloaderEnable, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);
-    connect(m_ui->btnEditRules, &QPushButton::clicked, this, [this]()
+    connect(m_ui->btnEditRules, &QPushButton::clicked, this, [this]
     {
-        auto *downloader = new AutomatedRssDownloader(this);
-        downloader->setAttribute(Qt::WA_DeleteOnClose);
-        downloader->open();
+        emit rssDownloaderRequested();
+        reject();
     });
     connect(m_ui->textSmartEpisodeFilters, &QPlainTextEdit::textChanged, this, &OptionsDialog::enableApplyButton);
     connect(m_ui->checkSmartFilterDownloadRepacks, &QCheckBox::toggled, this, &OptionsDialog::enableApplyButton);

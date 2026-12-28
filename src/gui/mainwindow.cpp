@@ -577,6 +577,11 @@ void MainWindow::createHeader()
     connect(m_columnFilterEdit, &QWidget::customContextMenuRequested, this, &MainWindow::showFilterContextMenu);
     connect(m_columnFilterEdit, &LineEdit::textUpdated, this, &MainWindow::applyTransferListFilter);
 
+    connect(m_header, &PageHeader::backRequested, this, [this]
+    {
+        if (m_rssWidget)
+            m_rssWidget->goBack();
+    });
     connect(m_header, &PageHeader::sidebarRequested, this, [this]
     {
         if (m_isNarrow)
@@ -1216,10 +1221,10 @@ void MainWindow::displayRSSTab(bool enable)
         {
             m_rssWidget = new RSSWidget(app(), m_pages);
             connect(m_rssWidget.data(), &RSSWidget::unreadCountUpdated, this, &MainWindow::handleRSSUnreadCountUpdated);
-            connect(m_rssWidget.data(), &RSSWidget::openRSSSettingsLinkActivated, this, [this]
+            connect(m_rssWidget.data(), &RSSWidget::viewChanged, this, [this]
             {
-                on_actionOptions_triggered();
-                m_options->showRSSTab();
+                if (m_pages->currentWidget() == m_rssWidget)
+                    updateRSSPage();
             });
             m_pages->addWidget(m_rssWidget);
         }
@@ -1305,6 +1310,7 @@ void MainWindow::handlePageChanged()
 
     if (page == m_transfersPage)
     {
+        m_header->setBackButtonVisible(false);
         m_header->setPageActions(nullptr);
         m_sidebar->setPageContent(m_transferListFiltersWidget);
         updateTransfersPage();
@@ -1315,17 +1321,20 @@ void MainWindow::handlePageChanged()
     m_header->setTransferActionsVisible(false, false);
     m_header->setSelectionCount(0);
     m_header->setCount({});
+    updateStatusBarVisibility();
+    if (m_rssWidget && (page == m_rssWidget))
+    {
+        updateRSSPage();
+        return;
+    }
+
+    m_header->setBackButtonVisible(false);
     m_header->setPageActions((m_executionLog && (page == m_executionLog)) ? m_executionLog->headerActions() : nullptr);
     m_sidebar->setPageContent(nullptr);
-    updateStatusBarVisibility();
     if (m_searchWidget && (page == m_searchWidget))
     {
         m_header->setTitle(tr("Search"));
         m_searchWidget->giveFocusToSearchInput();
-    }
-    else if (m_rssWidget && (page == m_rssWidget))
-    {
-        m_header->setTitle(tr("RSS"));
     }
     else
     {
@@ -1333,6 +1342,16 @@ void MainWindow::handlePageChanged()
         if (m_problemToast)
             m_problemToast->leave();
     }
+}
+
+void MainWindow::updateRSSPage()
+{
+    const RSSWidget::View view = m_rssWidget->currentView();
+    m_header->setTitle(view.title);
+    m_header->setCount((view.count > 0) ? QString::number(view.count) : QString());
+    m_header->setBackButtonVisible(view.isSubpage);
+    m_header->setPageActions(view.actions);
+    m_sidebar->setPageContent(view.sidebarContent);
 }
 
 void MainWindow::saveSettings() const
@@ -2116,6 +2135,11 @@ void MainWindow::on_actionOptions_triggered()
     {
         m_options = new OptionsDialog(app(), this);
         m_options->setAttribute(Qt::WA_DeleteOnClose);
+        connect(m_options, &OptionsDialog::rssDownloaderRequested, this, [this]
+        {
+            displayRSSTab();
+            m_rssWidget->showDownloader();
+        });
         m_options->open();
     }
 }

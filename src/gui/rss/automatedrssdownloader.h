@@ -31,9 +31,10 @@
 
 #include <utility>
 
-#include <QDialog>
 #include <QHash>
+#include <QPointer>
 #include <QSet>
+#include <QWidget>
 
 #include "base/rss/rss_autodownloadrule.h"
 #include "base/settingvalue.h"
@@ -52,8 +53,11 @@ namespace Ui
 }
 
 class AddTorrentParamsWidget;
+class Banner;
+class EmptyState;
+class PageActions;
 
-class AutomatedRssDownloader : public QDialog
+class AutomatedRssDownloader final : public QWidget
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(AutomatedRssDownloader)
@@ -62,12 +66,14 @@ public:
     explicit AutomatedRssDownloader(QWidget *parent = nullptr);
     ~AutomatedRssDownloader() override;
 
+    // Shown in the page header
+    QWidget *headerActions() const;
+
 private slots:
     void onAddRuleBtnClicked();
     void onRemoveRuleBtnClicked();
     void onExportBtnClicked();
     void onImportBtnClicked();
-    void onRenameRuleBtnClicked();
     void handleRuleCheckStateChange(QListWidgetItem *ruleItem);
     void handleFeedCheckStateChange(QListWidgetItem *feedItem);
     void displayRulesListMenu();
@@ -88,13 +94,17 @@ private slots:
     void handleProcessingStateChanged(bool enabled);
 
 private:
-    void loadSettings();
+    bool eventFilter(QObject *object, QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void saveSettings();
+    void updateRuleState();
     void createRuleItem(const RSS::AutoDownloadRule &rule);
     void clearRuleDefinitionBox();
     void updateEditedRule();
     void updateMatchingArticles();
     void saveEditedRule();
+    QString expressionError(const QString &text) const;
     void loadFeedList();
     void updateFeedList();
     void addFeedArticlesToTree(RSS::Feed *feed, const QStringList &articles);
@@ -104,13 +114,16 @@ private:
 
     Ui::AutomatedRssDownloader *m_ui = nullptr;
     AddTorrentParamsWidget *m_addTorrentParamsWidget = nullptr;
+    // The header becomes the parent, so it can delete them first
+    QPointer<PageActions> m_headerActions;
+    Banner *m_disabledBanner = nullptr;
+    EmptyState *m_noRulesState = nullptr;
+    bool m_isSplitterMoved = false;
     QListWidgetItem *m_currentRuleItem = nullptr;
     QSet<std::pair<QString, QString>> m_treeListEntries;
     RSS::AutoDownloadRule m_currentRule;
     QHash<QString, QListWidgetItem *> m_itemsByRuleName;
     QRegularExpression *m_episodeRegex = nullptr;
 
-    SettingValue<QSize> m_storeDialogSize;
     SettingValue<QByteArray> m_storeMainSplitterState;
-    SettingValue<QByteArray> m_storeRuleDefSplitterState;
 };

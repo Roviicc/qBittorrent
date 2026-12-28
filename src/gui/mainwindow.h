@@ -144,6 +144,7 @@ private slots:
     void handleNewProblem(const Log::Problem &problem);
     void updateProblemCount();
     void updateStatusBarVisibility();
+    void updateRSSPage();
     void toggleFocusBetweenLineEdits();
     void loadSessionStats();
     void reloadTorrentStats(const QList<BitTorrent::Torrent *> &torrents);

@@ -30,16 +30,20 @@
 
 #include "rsswidget.h"
 
+#include <algorithm>
+
 #include <QClipboard>
 #include <QDesktopServices>
 #include <QDragMoveEvent>
-#include <QHeaderView>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QShortcut>
 #include <QString>
+#include <QTextBlockFormat>
+#include <QTextCursor>
+#include <QVBoxLayout>
 
 #include "base/global.h"
 #include "base/logger.h"
@@ -50,9 +54,16 @@
 #include "base/rss/rss_folder.h"
 #include "base/rss/rss_session.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/designicons.h"
+#include "gui/design/designtokens.h"
+#include "gui/design/emptystate.h"
+#include "gui/design/feedback.h"
+#include "gui/design/pageactions.h"
 #include "gui/interfaces/iguiapplication.h"
 #include "gui/lineedit.h"
+#include "gui/transferlistfilterswidgetitem.h"
 #include "gui/uithememanager.h"
+#include "gui/utils.h"
 #include "gui/utils/keysequence.h"
 #include "articlelistwidget.h"
 #include "automatedrssdownloader.h"
@@ -99,13 +110,20 @@ namespace
             html.replace(fullMatch, (prefix + absoluteUrl + suffix));
         }
     }
-}
 
+    const int FILTER_WIDTH = 220;
+    const int FILTER_WIDTH_MIN = 160;
+    const int LIST_WIDTH = 360;
+    const int TEXT_WIDTH_MAX = 560;
+    const int WIDE_ARTICLE_WIDTH = 480;
+    const int BANNER_MARGIN = 16;
+    const int LINE_HEIGHT_PERCENT = 125;
+}
 
 RSSWidget::RSSWidget(IGUIApplication *app, QWidget *parent)
     : GUIApplicationComponent(app, parent)
     , m_ui {new Ui::RSSWidget}
-    , m_rssFilter {new LineEdit(this)}
+    , m_rssFilter {new LineEdit}
 {
     m_ui->setupUi(this);
 
@@ -121,37 +139,31 @@ RSSWidget::RSSWidget(IGUIApplication *app, QWidget *parent)
     m_ui->actionRename->setIcon(UIThemeManager::instance()->getIcon(u"edit-rename"_s));
     m_ui->actionUpdate->setIcon(UIThemeManager::instance()->getIcon(u"view-refresh"_s));
     m_ui->actionUpdateAllFeeds->setIcon(UIThemeManager::instance()->getIcon(u"view-refresh"_s));
-#ifndef Q_OS_MACOS
-    m_ui->newFeedButton->setIcon(UIThemeManager::instance()->getIcon(u"list-add"_s));
-    m_ui->markReadButton->setIcon(UIThemeManager::instance()->getIcon(u"task-complete"_s, u"mail-mark-read"_s));
-    m_ui->updateAllButton->setIcon(UIThemeManager::instance()->getIcon(u"view-refresh"_s));
-    m_ui->rssDownloaderBtn->setIcon(UIThemeManager::instance()->getIcon(u"downloading"_s, u"download"_s));
-#endif
+    m_ui->downloadButton->setIcon(Design::icon(u"download"_s, Design::Token::TextOnFill));
+    m_ui->openButton->setIcon(Design::icon(u"external-link"_s, Design::Token::TextPrimary));
 
-    m_rssFilter->setMaximumWidth(200);
-    m_rssFilter->setPlaceholderText(tr("Filter feed items..."));
+    m_ui->titleLabel->setFont(Design::font(Design::TextStyle::PageTitle));
 
-    const int spacerIndex = m_ui->horizontalLayout->indexOf(m_ui->spacer1);
-    m_ui->horizontalLayout->insertWidget((spacerIndex + 1), m_rssFilter);
+    createSidebarContent();
+    createHeaderActions();
+    createEmptyStates();
 
     connect(m_rssFilter, &QLineEdit::textChanged, this, &RSSWidget::handleRSSFilterTextChanged);
     connect(m_ui->articleListWidget, &ArticleListWidget::customContextMenuRequested, this, &RSSWidget::displayItemsListMenu);
-    connect(m_ui->articleListWidget, &ArticleListWidget::currentItemChanged, this, &RSSWidget::handleCurrentArticleItemChanged);
+    connect(m_ui->articleListWidget, &ArticleListWidget::itemSelectionChanged, this, &RSSWidget::handleArticleSelectionChanged);
+    connect(m_ui->articleListWidget, &ArticleListWidget::countChanged, this, &RSSWidget::updateArticleListState);
     connect(m_ui->articleListWidget, &ArticleListWidget::itemDoubleClicked, this, &RSSWidget::downloadSelectedTorrents);
+    connect(m_ui->downloadButton, &QAbstractButton::clicked, this, &RSSWidget::downloadSelectedTorrents);
+    connect(m_ui->openButton, &QAbstractButton::clicked, this, &RSSWidget::openSelectedArticlesUrls);
 
-    connect(m_ui->feedListWidget, &QAbstractItemView::doubleClicked, this, &RSSWidget::renameSelectedRSSItem);
-    connect(m_ui->feedListWidget, &QTreeWidget::currentItemChanged, this, &RSSWidget::handleCurrentFeedItemChanged);
-    connect(m_ui->feedListWidget, &QWidget::customContextMenuRequested, this, &RSSWidget::displayRSSListMenu);
-    const QByteArray feedListState = Preferences::instance()->getRssFeedListState();
-    if (!feedListState.isEmpty())
-        m_ui->feedListWidget->header()->restoreState(feedListState);
-    connect(m_ui->feedListWidget->header(), &QHeaderView::sortIndicatorChanged, this, &RSSWidget::saveFeedListState);
+    connect(m_feedListWidget, &QAbstractItemView::doubleClicked, this, &RSSWidget::renameSelectedRSSItem);
+    connect(m_feedListWidget, &QTreeWidget::currentItemChanged, this, &RSSWidget::handleCurrentFeedItemChanged);
+    connect(m_feedListWidget, &QWidget::customContextMenuRequested, this, &RSSWidget::displayRSSListMenu);
     loadFoldersOpenState();
-    m_ui->feedListWidget->setCurrentItem(m_ui->feedListWidget->stickyItemUnreadArticles());
 
-    const auto *editHotkey = new QShortcut(Qt::Key_F2, m_ui->feedListWidget, nullptr, nullptr, Qt::WidgetShortcut);
+    const auto *editHotkey = new QShortcut(Qt::Key_F2, m_feedListWidget, nullptr, nullptr, Qt::WidgetShortcut);
     connect(editHotkey, &QShortcut::activated, this, &RSSWidget::renameSelectedRSSItem);
-    const auto *deleteHotkey = new QShortcut(Utils::KeySequence::deleteItem(), m_ui->feedListWidget, nullptr, nullptr, Qt::WidgetShortcut);
+    const auto *deleteHotkey = new QShortcut(Utils::KeySequence::deleteItem(), m_feedListWidget, nullptr, nullptr, Qt::WidgetShortcut);
     connect(deleteHotkey, &QShortcut::activated, this, &RSSWidget::deleteSelectedItems);
 
     // Feeds list actions
@@ -160,33 +172,61 @@ RSSWidget::RSSWidget(IGUIApplication *app, QWidget *parent)
     connect(m_ui->actionEditFeed, &QAction::triggered, this, &RSSWidget::editSelectedRSSFeed);
     connect(m_ui->actionUpdate, &QAction::triggered, this, &RSSWidget::refreshSelectedItems);
     connect(m_ui->actionNewFolder, &QAction::triggered, this, &RSSWidget::askNewFolder);
-    connect(m_ui->actionNewSubscription, &QAction::triggered, this, &RSSWidget::on_newFeedButton_clicked);
+    connect(m_ui->actionNewSubscription, &QAction::triggered, this, &RSSWidget::addSubscription);
     connect(m_ui->actionUpdateAllFeeds, &QAction::triggered, this, &RSSWidget::refreshAllFeeds);
-    connect(m_ui->updateAllButton, &QAbstractButton::clicked, this, &RSSWidget::refreshAllFeeds);
     connect(m_ui->actionCopyFeedURL, &QAction::triggered, this, &RSSWidget::copySelectedFeedsURL);
-    connect(m_ui->actionMarkItemsRead, &QAction::triggered, this, &RSSWidget::on_markReadButton_clicked);
+    connect(m_ui->actionMarkItemsRead, &QAction::triggered, this, &RSSWidget::markSelectedItemsRead);
 
     // News list actions
     connect(m_ui->actionOpenNewsURL, &QAction::triggered, this, &RSSWidget::openSelectedArticlesUrls);
     connect(m_ui->actionDownloadTorrent, &QAction::triggered, this, &RSSWidget::downloadSelectedTorrents);
 
-    // Restore sliders position
+    m_ui->splitterMain->setStretchFactor(0, 0);
+    m_ui->splitterMain->setStretchFactor(1, 1);
     restoreSlidersPosition();
-    // Bind saveSliders slots
-    connect(m_ui->splitterMain, &QSplitter::splitterMoved, this, &RSSWidget::saveSlidersPosition);
-    connect(m_ui->splitterSide, &QSplitter::splitterMoved, this, &RSSWidget::saveSlidersPosition);
+    connect(m_ui->splitterMain, &QSplitter::splitterMoved, this, [this]
+    {
+        m_isSplitterMoved = true;
+        saveSlidersPosition();
+        updateArticleLayout();
+    });
 
-    connect(m_ui->labelWarn, &QLabel::linkActivated, this, &RSSWidget::openRSSSettingsLinkActivated);
+    m_disabledBanner = new Banner(Banner::Type::Info);
+    m_disabledBanner->setText(tr("Fetching of RSS feeds is disabled now! You can enable it in application settings."));
+    connect(m_disabledBanner->addButton(tr("Enable fetching RSS feeds")), &QAbstractButton::clicked, this, []
+    {
+        RSS::Session::instance()->setProcessingEnabled(true);
+    });
+    m_errorBanner = new Banner(Banner::Type::Error);
+    m_errorButton = m_errorBanner->addButton(tr("Update"));
+    connect(m_errorButton, &QAbstractButton::clicked, this, [this]
+    {
+        for (RSS::Feed *feed : asConst(failedFeeds()))
+            feed->refresh();
+    });
+    m_ui->bannersLayout->addWidget(m_disabledBanner);
+    m_ui->bannersLayout->addWidget(m_errorBanner);
 
-    if (RSS::Session::instance()->isProcessingEnabled())
-        m_ui->labelWarn->hide();
-    connect(RSS::Session::instance(), &RSS::Session::processingStateChanged
-            , this, &RSSWidget::handleSessionProcessingStateChanged);
-    connect(RSS::Session::instance()->rootFolder(), &RSS::Folder::unreadCountChanged
-            , this, &RSSWidget::handleUnreadCountChanged);
+    const auto *session = RSS::Session::instance();
+    connect(session, &RSS::Session::processingStateChanged, this, &RSSWidget::updateBanners);
+    connect(session, &RSS::Session::feedStateChanged, this, &RSSWidget::updateBanners);
+    connect(session->rootFolder(), &RSS::Folder::unreadCountChanged, this, &RSSWidget::handleUnreadCountChanged);
+    // The feeds change after these signals, so the page is updated later
+    connect(session, &RSS::Session::itemAdded, this, &RSSWidget::updatePage, Qt::QueuedConnection);
+    connect(session, &RSS::Session::itemPathChanged, this, &RSSWidget::updatePage, Qt::QueuedConnection);
+    connect(session, &RSS::Session::itemAboutToBeRemoved, this, &RSSWidget::updatePage, Qt::QueuedConnection);
+
+    connect(app->addTorrentManager(), &GUIAddTorrentManager::addTorrentFailed, this, &RSSWidget::handleAddTorrentFailed);
+    connect(app->addTorrentManager(), &GUIAddTorrentManager::torrentAdded, this, [this](const QString &source)
+    {
+        m_requestedTorrents.remove(source);
+    });
 
     m_ui->textBrowser->installEventFilter(this);
     m_ui->textBrowser->setOpenLinks(false);
+    m_ui->textBrowser->setFont(Design::font(Design::TextStyle::Body));
+    m_ui->textBrowser->document()->setDocumentMargin(0);
+    m_ui->textBrowser->setLineWrapMode(QTextEdit::FixedPixelWidth);
 
     connect(m_ui->textBrowser, &QTextBrowser::anchorClicked, this, [app](const QUrl &link)
     {
@@ -201,31 +241,126 @@ RSSWidget::RSSWidget(IGUIApplication *app, QWidget *parent)
             QDesktopServices::openUrl(link);
         }
     });
+
+    m_feedListWidget->setCurrentItem(m_feedListWidget->stickyItemUnreadArticles());
+    updatePage();
 }
 
 RSSWidget::~RSSWidget()
 {
-    // we need it here to properly mark latest article
-    // as read without having additional code
-    m_ui->articleListWidget->clear();
-
     saveFoldersOpenState();
-    saveFeedListState();
 
+    delete m_downloader;
+    delete m_headerActions;
+    delete m_sidebarContent;
     delete m_ui;
+}
+
+RSSWidget::View RSSWidget::currentView() const
+{
+    if (m_downloader)
+        return {.title = tr("RSS Downloader"), .count = 0, .isSubpage = true, .actions = m_downloader->headerActions(), .sidebarContent = nullptr};
+
+    if (m_ui->stack->currentWidget() == m_noFeedsState)
+        return {.title = tr("RSS"), .count = 0, .isSubpage = false, .actions = nullptr, .sidebarContent = nullptr};
+
+    const QTreeWidgetItem *feedItem = m_feedListWidget->currentItem();
+    const RSS::Item *rssItem = m_feedListWidget->getRSSItem(m_feedListWidget->currentItem());
+    return {.title = (feedItem ? feedItem->text(0) : tr("RSS")), .count = (rssItem ? rssItem->unreadCount() : 0), .isSubpage = false
+            , .actions = m_headerActions, .sidebarContent = m_sidebarContent};
+}
+
+void RSSWidget::showDownloader()
+{
+    if (m_downloader)
+        return;
+
+    m_downloader = new AutomatedRssDownloader(this);
+    m_ui->stack->addWidget(m_downloader);
+    m_ui->stack->setCurrentWidget(m_downloader);
+    emit viewChanged();
+}
+
+void RSSWidget::goBack()
+{
+    // The downloader saves the current rule when it is deleted
+    delete m_downloader;
+    updatePage();
+}
+
+void RSSWidget::createSidebarContent()
+{
+    m_sidebarContent = new QWidget;
+    m_feedListWidget = new FeedListWidget(m_sidebarContent);
+    auto *group = new TransferListFiltersWidgetItem(FeedListWidget::tr("RSS feeds"), m_feedListWidget, m_sidebarContent);
+    auto *layout = new QVBoxLayout(m_sidebarContent);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(group, 1);
+    layout->addStretch(0);
+    connect(group, &TransferListFiltersWidgetItem::toggled, layout, [layout](const bool checked)
+    {
+        layout->setStretch(0, (checked ? 1 : 0));
+        layout->setStretch(1, (checked ? 0 : 1));
+    });
+    group->setChecked(true);
+    m_sidebarContent->hide();
+}
+
+void RSSWidget::createHeaderActions()
+{
+    m_headerActions = new PageActions;
+
+    m_rssFilter->setProperty("search", true);
+    m_rssFilter->setPlaceholderText(tr("Filter feed items..."));
+    m_rssFilter->setAccessibleName(tr("Filter feed items..."));
+    m_rssFilter->setFixedHeight(Design::Size::CONTROL);
+    m_rssFilter->setMinimumWidth(FILTER_WIDTH_MIN);
+    m_rssFilter->setMaximumWidth(FILTER_WIDTH);
+    m_headerActions->addWidget(m_rssFilter);
+
+    m_headerActions->addAction(m_ui->actionMarkItemsRead, u"check"_s);
+
+    auto *updateAllAction = new QAction(tr("Update all"), this);
+    updateAllAction->setToolTip(tr("Refresh RSS streams"));
+    connect(updateAllAction, &QAction::triggered, this, &RSSWidget::refreshAllFeeds);
+    m_headerActions->addAction(updateAllAction, u"refresh"_s);
+
+    auto *downloaderAction = new QAction(tr("RSS Downloader..."), this);
+    downloaderAction->setIconText(downloaderAction->text());
+    connect(downloaderAction, &QAction::triggered, this, &RSSWidget::showDownloader);
+    m_headerActions->addAction(downloaderAction, u"sliders"_s);
+
+    m_headerActions->addAction(m_ui->actionNewSubscription, u"plus"_s, {});
+    m_headerActions->hide();
+}
+
+void RSSWidget::createEmptyStates()
+{
+    m_noFeedsState = new EmptyState(u"rss"_s);
+    m_noFeedsState->setTitle(tr("No RSS feeds yet"));
+    m_noFeedsState->setText(tr("Add a feed to see its articles here."));
+    connect(m_noFeedsState->addButton(u"plus"_s, tr("New subscription"), true), &QAbstractButton::clicked, this, &RSSWidget::addSubscription);
+    m_ui->stack->addWidget(m_noFeedsState);
+
+    m_noArticlesState = new EmptyState(u"check-circle"_s);
+    m_ui->listStack->addWidget(m_noArticlesState);
+
+    m_noSelectionState = new EmptyState(u"file-text"_s);
+    m_noSelectionState->setTitle(tr("Select an article to read it"));
+    m_ui->articleStack->addWidget(m_noSelectionState);
 }
 
 // display a right-click menu
 void RSSWidget::displayRSSListMenu(const QPoint &pos)
 {
-    if (!m_ui->feedListWidget->indexAt(pos).isValid())
+    if (!m_feedListWidget->indexAt(pos).isValid())
         // No item under the mouse, clear selection
-        m_ui->feedListWidget->clearSelection();
+        m_feedListWidget->clearSelection();
 
     QMenu *menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
 
-    const QList<QTreeWidgetItem *> selectedItems = m_ui->feedListWidget->selectedItems();
+    const QList<QTreeWidgetItem *> selectedItems = m_feedListWidget->selectedItems();
     if (!selectedItems.isEmpty())
     {
         menu->addAction(m_ui->actionUpdate);
@@ -235,14 +370,14 @@ void RSSWidget::displayRSSListMenu(const QPoint &pos)
         if (selectedItems.size() == 1)
         {
             QTreeWidgetItem *selectedItem = selectedItems.first();
-            if (!m_ui->feedListWidget->isStickyItem(selectedItem))
+            if (!m_feedListWidget->isStickyItem(selectedItem))
             {
                 menu->addAction(m_ui->actionRename);
-                if (m_ui->feedListWidget->isFeed(selectedItem))
+                if (m_feedListWidget->isFeed(selectedItem))
                     menu->addAction(m_ui->actionEditFeed);
                 menu->addAction(m_ui->actionDelete);
                 menu->addSeparator();
-                if (m_ui->feedListWidget->isFolder(selectedItem))
+                if (m_feedListWidget->isFolder(selectedItem))
                     menu->addAction(m_ui->actionNewFolder);
             }
         }
@@ -254,7 +389,7 @@ void RSSWidget::displayRSSListMenu(const QPoint &pos)
 
         menu->addAction(m_ui->actionNewSubscription);
 
-        if (m_ui->feedListWidget->isFeed(selectedItems.first()))
+        if (m_feedListWidget->isFeed(selectedItems.first()))
         {
             menu->addSeparator();
             menu->addAction(m_ui->actionCopyFeedURL);
@@ -304,17 +439,17 @@ void RSSWidget::askNewFolder()
 {
     // Determine destination folder for new item
     QTreeWidgetItem *destItem = nullptr;
-    QList<QTreeWidgetItem *> selectedItems = m_ui->feedListWidget->selectedItems();
+    QList<QTreeWidgetItem *> selectedItems = m_feedListWidget->selectedItems();
     if (!selectedItems.empty())
     {
         destItem = selectedItems.first();
-        if (!m_ui->feedListWidget->isFolder(destItem))
+        if (!m_feedListWidget->isFolder(destItem))
             destItem = destItem->parent();
     }
     // Consider the case where the user clicked on All/Unread item
-    RSS::Folder *rssDestFolder = ((!destItem || m_ui->feedListWidget->isStickyItem(destItem))
+    RSS::Folder *rssDestFolder = ((!destItem || m_feedListWidget->isStickyItem(destItem))
             ? RSS::Session::instance()->rootFolder()
-            : qobject_cast<RSS::Folder *>(m_ui->feedListWidget->getRSSItem(destItem)));
+            : qobject_cast<RSS::Folder *>(m_feedListWidget->getRSSItem(destItem)));
 
     RSS::Folder *newFolder = nullptr;
     const std::optional<QString> newName = AutoExpandableDialog::getValidText(this, tr("Please choose a folder name"), tr("Folder name:"), tr("New folder")
@@ -333,28 +468,28 @@ void RSSWidget::askNewFolder()
         return;
 
     // Expand destination folder to display new feed
-    if (destItem && !m_ui->feedListWidget->isStickyItem(destItem))
+    if (destItem && !m_feedListWidget->isStickyItem(destItem))
         destItem->setExpanded(true);
     // As new RSS items are added synchronously, we can do the following here.
-    m_ui->feedListWidget->setCurrentItem(m_ui->feedListWidget->mapRSSItem(newFolder));
+    m_feedListWidget->setCurrentItem(m_feedListWidget->mapRSSItem(newFolder));
 }
 
 // add a stream by a button
-void RSSWidget::on_newFeedButton_clicked()
+void RSSWidget::addSubscription()
 {
     // Determine destination folder for new item
     QTreeWidgetItem *destItem = nullptr;
-    QList<QTreeWidgetItem *> selectedItems = m_ui->feedListWidget->selectedItems();
+    QList<QTreeWidgetItem *> selectedItems = m_feedListWidget->selectedItems();
     if (!selectedItems.empty())
     {
         destItem = selectedItems.first();
-        if (!m_ui->feedListWidget->isFolder(destItem))
+        if (!m_feedListWidget->isFolder(destItem))
             destItem = destItem->parent();
     }
     // Consider the case where the user clicked on All/Unread item
-    RSS::Folder *destFolder = ((!destItem || m_ui->feedListWidget->isStickyItem(destItem))
+    RSS::Folder *destFolder = ((!destItem || m_feedListWidget->isStickyItem(destItem))
             ? RSS::Session::instance()->rootFolder()
-            : qobject_cast<RSS::Folder *>(m_ui->feedListWidget->getRSSItem(destItem)));
+            : qobject_cast<RSS::Folder *>(m_feedListWidget->getRSSItem(destItem)));
 
     // Ask for feed URL
     const QString clipText = qApp->clipboard()->text();
@@ -380,18 +515,18 @@ void RSSWidget::on_newFeedButton_clicked()
         return;
 
     // Expand destination folder to display new feed
-    if (destItem && !m_ui->feedListWidget->isStickyItem(destItem))
+    if (destItem && !m_feedListWidget->isStickyItem(destItem))
         destItem->setExpanded(true);
     // As new RSS items are added synchronously, we can do the following here.
-    m_ui->feedListWidget->setCurrentItem(m_ui->feedListWidget->mapRSSItem(newFeed));
+    m_feedListWidget->setCurrentItem(m_feedListWidget->mapRSSItem(newFeed));
 }
 
 void RSSWidget::deleteSelectedItems()
 {
-    const QList<QTreeWidgetItem *> selectedItems = m_ui->feedListWidget->selectedItems();
+    const QList<QTreeWidgetItem *> selectedItems = m_feedListWidget->selectedItems();
     if (selectedItems.isEmpty())
         return;
-    if ((selectedItems.size() == 1) && m_ui->feedListWidget->isStickyItem(selectedItems.first()))
+    if ((selectedItems.size() == 1) && m_feedListWidget->isStickyItem(selectedItems.first()))
         return;
 
     QMessageBox::StandardButton answer = QMessageBox::question(
@@ -402,8 +537,8 @@ void RSSWidget::deleteSelectedItems()
 
     for (QTreeWidgetItem *item : selectedItems)
     {
-        if (!m_ui->feedListWidget->isStickyItem(item))
-            std::ignore = RSS::Session::instance()->removeItem(m_ui->feedListWidget->itemPath(item));
+        if (!m_feedListWidget->isStickyItem(item))
+            std::ignore = RSS::Session::instance()->removeItem(m_feedListWidget->itemPath(item));
     }
 }
 
@@ -415,11 +550,11 @@ void RSSWidget::loadFoldersOpenState()
         QTreeWidgetItem *parent = nullptr;
         for (const QString &name : asConst(varPath.split(u'\\')))
         {
-            int nbChildren = (parent ? parent->childCount() : m_ui->feedListWidget->topLevelItemCount());
+            int nbChildren = (parent ? parent->childCount() : m_feedListWidget->topLevelItemCount());
             for (int i = 0; i < nbChildren; ++i)
             {
-                QTreeWidgetItem *child = (parent ? parent->child(i) : m_ui->feedListWidget->topLevelItem(i));
-                if (m_ui->feedListWidget->getRSSItem(child)->name() == name)
+                QTreeWidgetItem *child = (parent ? parent->child(i) : m_feedListWidget->topLevelItem(i));
+                if (m_feedListWidget->getRSSItem(child)->name() == name)
                 {
                     parent = child;
                     parent->setExpanded(true);
@@ -433,14 +568,30 @@ void RSSWidget::loadFoldersOpenState()
 void RSSWidget::saveFoldersOpenState()
 {
     QStringList openedFolders;
-    for (QTreeWidgetItem *item : asConst(m_ui->feedListWidget->getAllOpenedFolders()))
-        openedFolders << m_ui->feedListWidget->itemPath(item);
+    for (QTreeWidgetItem *item : asConst(m_feedListWidget->getAllOpenedFolders()))
+        openedFolders << m_feedListWidget->itemPath(item);
     Preferences::instance()->setRssOpenFolders(openedFolders);
 }
 
 void RSSWidget::refreshAllFeeds()
 {
     RSS::Session::instance()->rootFolder()->refresh();
+}
+
+void RSSWidget::requestTorrent(const QString &url)
+{
+    m_requestedTorrents.insert(url);
+    app()->addTorrentManager()->addTorrent(url);
+}
+
+void RSSWidget::handleAddTorrentFailed(const QString &source, const QString &reason)
+{
+    // The automatic downloads of the rules are only in the log
+    if (!m_requestedTorrents.remove(source) || !isVisible())
+        return;
+
+    auto *toast = Toast::show(window(), Toast::Type::Error, tr("The torrent could not be added. %1", "%1 is the reason").arg(reason), tr("Try again"));
+    connect(toast, &Toast::actionTriggered, this, [this, source] { requestTorrent(source); });
 }
 
 void RSSWidget::downloadSelectedTorrents()
@@ -469,7 +620,7 @@ void RSSWidget::downloadSelectedTorrents()
             continue;
         }
 
-        app()->addTorrentManager()->addTorrent(torrentURL);
+        requestTorrent(torrentURL);
     }
 
     if (badURLCount > 0)
@@ -535,14 +686,14 @@ void RSSWidget::openSelectedArticlesUrls()
 
 void RSSWidget::renameSelectedRSSItem()
 {
-    QList<QTreeWidgetItem *> selectedItems = m_ui->feedListWidget->selectedItems();
+    QList<QTreeWidgetItem *> selectedItems = m_feedListWidget->selectedItems();
     if (selectedItems.size() != 1) return;
 
     QTreeWidgetItem *item = selectedItems.first();
-    if (m_ui->feedListWidget->isStickyItem(item))
+    if (m_feedListWidget->isStickyItem(item))
         return;
 
-    RSS::Item *rssItem = m_ui->feedListWidget->getRSSItem(item);
+    RSS::Item *rssItem = m_feedListWidget->getRSSItem(item);
     const QString parentPath = RSS::Item::parentPath(rssItem->path());
     AutoExpandableDialog::getValidText(this, tr("Please choose a new name for this RSS feed"), tr("New feed name:"), rssItem->name()
             , [rssItem, &parentPath](const QString &text) -> QString
@@ -554,12 +705,12 @@ void RSSWidget::renameSelectedRSSItem()
 
 void RSSWidget::editSelectedRSSFeed()
 {
-    QList<QTreeWidgetItem *> selectedItems = m_ui->feedListWidget->selectedItems();
+    QList<QTreeWidgetItem *> selectedItems = m_feedListWidget->selectedItems();
     if (selectedItems.size() != 1)
         return;
 
     QTreeWidgetItem *item = selectedItems.first();
-    RSS::Feed *rssFeed = qobject_cast<RSS::Feed *>(m_ui->feedListWidget->getRSSItem(item));
+    RSS::Feed *rssFeed = qobject_cast<RSS::Feed *>(m_feedListWidget->getRSSItem(item));
     Q_ASSERT(rssFeed);
     if (!rssFeed) [[unlikely]]
         return;
@@ -583,25 +734,25 @@ void RSSWidget::editSelectedRSSFeed()
 
 void RSSWidget::refreshSelectedItems()
 {
-    for (QTreeWidgetItem *item : asConst(m_ui->feedListWidget->selectedItems()))
+    for (QTreeWidgetItem *item : asConst(m_feedListWidget->selectedItems()))
     {
-        if ((item == m_ui->feedListWidget->stickyItemAllArticles())
-            || (item == m_ui->feedListWidget->stickyItemUnreadArticles()))
+        if ((item == m_feedListWidget->stickyItemAllArticles())
+            || (item == m_feedListWidget->stickyItemUnreadArticles()))
         {
             refreshAllFeeds();
             return;
         }
 
-        m_ui->feedListWidget->getRSSItem(item)->refresh();
+        m_feedListWidget->getRSSItem(item)->refresh();
     }
 }
 
 void RSSWidget::copySelectedFeedsURL()
 {
     QStringList URLs;
-    for (QTreeWidgetItem *item : asConst(m_ui->feedListWidget->selectedItems()))
+    for (QTreeWidgetItem *item : asConst(m_feedListWidget->selectedItems()))
     {
-        if (auto *feed = qobject_cast<RSS::Feed *>(m_ui->feedListWidget->getRSSItem(item)))
+        if (auto *feed = qobject_cast<RSS::Feed *>(m_feedListWidget->getRSSItem(item)))
             URLs << feed->url();
     }
     qApp->clipboard()->setText(URLs.join(u'\n'));
@@ -609,18 +760,20 @@ void RSSWidget::copySelectedFeedsURL()
 
 void RSSWidget::handleCurrentFeedItemChanged(QTreeWidgetItem *currentItem)
 {
-    m_ui->articleListWidget->setRSSItem(m_ui->feedListWidget->getRSSItem(currentItem)
-        , (currentItem == m_ui->feedListWidget->stickyItemUnreadArticles())
+    m_ui->articleListWidget->setRSSItem(m_feedListWidget->getRSSItem(currentItem)
+        , (currentItem == m_feedListWidget->stickyItemUnreadArticles())
         , m_rssFilter->text());
+    updateBanners();
+    emit viewChanged();
 }
 
-void RSSWidget::on_markReadButton_clicked()
+void RSSWidget::markSelectedItemsRead()
 {
-    for (QTreeWidgetItem *item : asConst(m_ui->feedListWidget->selectedItems()))
+    for (QTreeWidgetItem *item : asConst(m_feedListWidget->selectedItems()))
     {
-        m_ui->feedListWidget->getRSSItem(item)->markAsRead();
-        if ((item == m_ui->feedListWidget->stickyItemAllArticles())
-            || (item == m_ui->feedListWidget->stickyItemUnreadArticles()))
+        m_feedListWidget->getRSSItem(item)->markAsRead();
+        if ((item == m_feedListWidget->stickyItemAllArticles())
+            || (item == m_feedListWidget->stickyItemUnreadArticles()))
         {
             break; // all items was read
         }
@@ -628,46 +781,45 @@ void RSSWidget::on_markReadButton_clicked()
 }
 
 // display a news
-void RSSWidget::handleCurrentArticleItemChanged(QListWidgetItem *currentItem, QListWidgetItem *previousItem)
+void RSSWidget::handleArticleSelectionChanged()
 {
-    m_ui->textBrowser->clear();
-
-    if (previousItem)
-    {
-        auto *article = m_ui->articleListWidget->getRSSArticle(previousItem);
-        Q_ASSERT(article);
-        article->markAsRead();
-    }
+    const QList<QListWidgetItem *> selectedItems = m_ui->articleListWidget->selectedItems();
+    QListWidgetItem *currentItem = m_ui->articleListWidget->currentItem();
+    if (!selectedItems.contains(currentItem))
+        currentItem = selectedItems.value(0);
 
     if (!currentItem)
+    {
+        m_ui->textBrowser->clear();
+        // An empty list already tells what is missing
+        m_noSelectionState->setVisible(m_ui->articleListWidget->count() > 0);
+        m_ui->articleStack->setCurrentWidget(m_noSelectionState);
         return;
+    }
 
-    auto *article = m_ui->articleListWidget->getRSSArticle(currentItem);
+    RSS::Article *article = m_ui->articleListWidget->getRSSArticle(currentItem);
+    Q_ASSERT(article);
+    const bool hasTorrent = std::ranges::any_of(selectedItems, [](const QListWidgetItem *item)
+    {
+        return !item->data(Qt::UserRole).value<RSS::Article *>()->torrentUrl().isEmpty();
+    });
+    m_ui->downloadButton->setVisible(hasTorrent);
+    m_ui->openButton->setVisible(!article->link().isEmpty());
+    m_ui->articleStack->setCurrentWidget(m_ui->articlePage);
     renderArticle(article);
+    updateArticleLayout();
+    article->markAsRead();
 }
 
 void RSSWidget::saveSlidersPosition()
 {
-    // Remember sliders positions
-    Preferences *const pref = Preferences::instance();
-    pref->setRssSideSplitterState(m_ui->splitterSide->saveState());
-    pref->setRssMainSplitterState(m_ui->splitterMain->saveState());
+    Preferences::instance()->setRssMainSplitterState(m_ui->splitterMain->saveState());
 }
 
 void RSSWidget::restoreSlidersPosition()
 {
-    const Preferences *const pref = Preferences::instance();
-    const QByteArray stateSide = pref->getRssSideSplitterState();
-    if (!stateSide.isEmpty())
-        m_ui->splitterSide->restoreState(stateSide);
-    const QByteArray stateMain = pref->getRssMainSplitterState();
-    if (!stateMain.isEmpty())
-        m_ui->splitterMain->restoreState(stateMain);
-}
-
-void RSSWidget::saveFeedListState()
-{
-    Preferences::instance()->setRssFeedListState(m_ui->feedListWidget->header()->saveState());
+    const QByteArray state = Preferences::instance()->getRssMainSplitterState();
+    m_isSplitterMoved = !state.isEmpty() && m_ui->splitterMain->restoreState(state);
 }
 
 void RSSWidget::updateRefreshInterval(int val) const
@@ -675,41 +827,119 @@ void RSSWidget::updateRefreshInterval(int val) const
     RSS::Session::instance()->setRefreshInterval(val);
 }
 
-void RSSWidget::on_rssDownloaderBtn_clicked()
+QList<RSS::Feed *> RSSWidget::failedFeeds() const
 {
-    auto *downloader = new AutomatedRssDownloader(this);
-    downloader->setAttribute(Qt::WA_DeleteOnClose);
-    downloader->open();
+    RSS::Item *currentItem = m_feedListWidget->getRSSItem(m_feedListWidget->currentItem());
+    if (!currentItem)
+        return {};
+
+    QList<RSS::Feed *> feeds;
+    for (RSS::Feed *feed : asConst(RSS::Session::instance()->feeds()))
+    {
+        const bool isIncluded = (currentItem == RSS::Session::instance()->rootFolder()) || (currentItem == feed)
+                || feed->path().startsWith(currentItem->path() + RSS::Item::PathSeparator);
+        if (isIncluded && feed->hasError())
+            feeds.append(feed);
+    }
+    return feeds;
 }
 
-void RSSWidget::handleSessionProcessingStateChanged(bool enabled)
+void RSSWidget::updateBanners()
 {
-    m_ui->labelWarn->setVisible(!enabled);
+    const QList<RSS::Feed *> feeds = failedFeeds();
+    if (feeds.size() == 1)
+    {
+        const RSS::Feed *feed = feeds.first();
+        QString reason = feed->lastError();
+        if (!reason.isEmpty() && !reason.endsWith(u'.'))
+            reason += u'.';
+        m_errorBanner->setText(tr("The feed “%1” could not be loaded. %2", "%2 is the reason").arg(Utils::Gui::breakableName(feed->name()), reason).trimmed());
+    }
+    else if (!feeds.isEmpty())
+    {
+        m_errorBanner->setText(tr("%1 feeds could not be loaded.").arg(feeds.size()));
+    }
+
+    m_errorButton->setEnabled(std::ranges::none_of(feeds, &RSS::Feed::isLoading));
+    m_errorBanner->setVisible(!feeds.isEmpty());
+    const bool isDisabled = !RSS::Session::instance()->isProcessingEnabled();
+    m_disabledBanner->setVisible(isDisabled);
+    const int margin = (isDisabled || !feeds.isEmpty()) ? BANNER_MARGIN : 0;
+    m_ui->bannersLayout->setContentsMargins(BANNER_MARGIN, margin, BANNER_MARGIN, 0);
+}
+
+void RSSWidget::updateArticleListState()
+{
+    const bool isEmpty = (m_ui->articleListWidget->count() == 0);
+    if (isEmpty)
+    {
+        const QString filter = m_rssFilter->text();
+        const bool isUnreadList = (m_feedListWidget->currentItem() == m_feedListWidget->stickyItemUnreadArticles());
+        m_noArticlesState->setIcon(!filter.isEmpty() ? u"search"_s : (isUnreadList ? u"check-circle"_s : u"rss"_s));
+        m_noArticlesState->setTitle(!filter.isEmpty() ? tr("No articles match “%1”.").arg(filter)
+                : (isUnreadList ? tr("No unread articles") : tr("No articles")));
+    }
+    m_ui->listStack->setCurrentWidget(isEmpty ? static_cast<QWidget *>(m_noArticlesState) : m_ui->listPage);
+    handleArticleSelectionChanged();
+}
+
+void RSSWidget::updatePage()
+{
+    const bool hasFeeds = !RSS::Session::instance()->rootFolder()->items().isEmpty();
+    if (!m_downloader)
+        m_ui->stack->setCurrentWidget(hasFeeds ? m_ui->readerPage : static_cast<QWidget *>(m_noFeedsState));
+    if (hasFeeds && !m_feedListWidget->currentItem())
+        m_feedListWidget->setCurrentItem(m_feedListWidget->stickyItemUnreadArticles());
+
+    updateBanners();
+    updateArticleListState();
+    emit viewChanged();
+}
+
+void RSSWidget::updateArticleLayout()
+{
+    const int paneWidth = m_ui->articleStack->width();
+    const bool isWide = (paneWidth >= WIDE_ARTICLE_WIDTH);
+    const int margin = isWide ? 40 : 20;
+    m_ui->articleLayout->setContentsMargins(margin, (isWide ? 32 : 20), 0, 0);
+    const int textWidth = qBound(1, (paneWidth - (2 * margin)), TEXT_WIDTH_MAX);
+    for (QLabel *label : {m_ui->titleLabel, m_ui->infoLabel})
+        label->setContentsMargins(0, 0, qMax(0, (paneWidth - margin - textWidth)), 0);
+    m_ui->textBrowser->setLineWrapColumnOrWidth(textWidth);
+}
+
+void RSSWidget::resizeEvent(QResizeEvent *event)
+{
+    GUIApplicationComponent::resizeEvent(event);
+    if (!m_isSplitterMoved)
+    {
+        const int listWidth = qBound(200, (width() * 2 / 5), LIST_WIDTH);
+        m_ui->splitterMain->setSizes({listWidth, (width() - listWidth)});
+    }
+    updateArticleLayout();
 }
 
 void RSSWidget::handleUnreadCountChanged()
 {
     emit unreadCountUpdated(RSS::Session::instance()->rootFolder()->unreadCount());
+    emit viewChanged();
 }
 
 void RSSWidget::handleRSSFilterTextChanged(const QString &newFilter)
 {
-    QTreeWidgetItem *currentItem = m_ui->feedListWidget->currentItem();
-    m_ui->articleListWidget->setRSSItem(m_ui->feedListWidget->getRSSItem(currentItem)
-        , (currentItem == m_ui->feedListWidget->stickyItemUnreadArticles())
+    QTreeWidgetItem *currentItem = m_feedListWidget->currentItem();
+    m_ui->articleListWidget->setRSSItem(m_feedListWidget->getRSSItem(currentItem)
+        , (currentItem == m_feedListWidget->stickyItemUnreadArticles())
         , newFilter);
 }
 
 bool RSSWidget::eventFilter(QObject *obj, QEvent *event)
 {
-    if ((obj == m_ui->textBrowser) && (event->type() == QEvent::PaletteChange))
+    if ((obj == m_ui->textBrowser) && (event->type() == QEvent::PaletteChange)
+        && (m_ui->articleStack->currentWidget() == m_ui->articlePage))
     {
-        QListWidgetItem *currentItem = m_ui->articleListWidget->currentItem();
-        if (currentItem)
-        {
-            const RSS::Article *article = m_ui->articleListWidget->getRSSArticle(currentItem);
-            renderArticle(article);
-        }
+        // The text has the colors of the palette in it
+        handleArticleSelectionChanged();
     }
 
     return false;
@@ -720,22 +950,22 @@ void RSSWidget::renderArticle(const RSS::Article *article) const
     Q_ASSERT(article);
 
     const QString articleLink = article->link();
-    const QString highlightedBaseColor = m_ui->textBrowser->palette().color(QPalette::Active, QPalette::Highlight).name();
-    const QString highlightedBaseTextColor = m_ui->textBrowser->palette().color(QPalette::Active, QPalette::HighlightedText).name();
-    const QString alternateBaseColor = m_ui->textBrowser->palette().color(QPalette::Active, QPalette::AlternateBase).name();
+    m_ui->titleLabel->setText(Utils::Gui::breakableName(article->title().simplified()));
 
-    QString html = u"<div style='border: 2px solid red; margin-left: 5px; margin-right: 5px; margin-bottom: 5px;'>"
-        + u"<div style='background-color: \"%1\"; font-weight: bold; color: \"%2\";'>%3</div>"_s.arg(highlightedBaseColor, highlightedBaseTextColor, article->title());
+    const QString labelColor = Design::color(Design::Token::TextSecondary).name();
+    QStringList info;
+    const auto addInfo = [&info, &labelColor](const QString &label, const QString &value)
+    {
+        info.append(u"<span style='color: %1;'>%2</span>&nbsp;%3"_s.arg(labelColor, label.trimmed(), value.toHtmlEscaped()));
+    };
     if (const QDateTime articleDate = article->date(); articleDate.isValid())
-        html += u"<div style='background-color: \"%1\";'><b>%2</b>%3</div>"_s.arg(alternateBaseColor, tr("Date: "), QLocale::system().toString(articleDate.toLocalTime(), QLocale::ShortFormat));
-    if (m_ui->feedListWidget->isStickyItem(m_ui->feedListWidget->currentItem()))
-        html += u"<div style='background-color: \"%1\";'><b>%2</b>%3</div>"_s.arg(alternateBaseColor, tr("Feed: "), article->feed()->title());
+        addInfo(tr("Date: "), QLocale::system().toString(articleDate.toLocalTime(), QLocale::ShortFormat).replace(u' ', QChar::Nbsp));
+    addInfo(tr("Feed: "), article->feed()->name());
     if (const QString articleAuthor = article->author(); !articleAuthor.isEmpty())
-        html += u"<div style='background-color: \"%1\";'><b>%2</b>%3</div>"_s.arg(alternateBaseColor, tr("Author: "), articleAuthor);
-    if (!articleLink.isEmpty())
-        html += u"<div style='background-color: \"%1\";'><a href='%2' target='_blank'><b>%3</b></a></div>"_s.arg(alternateBaseColor, articleLink, tr("Open link"));
-    html += u"</div>"
-            u"<div style='margin-left: 5px; margin-right: 5px;'>";
+        addInfo(tr("Author: "), articleAuthor);
+    m_ui->infoLabel->setText(info.join(u"&nbsp;&nbsp;&nbsp; "_s));
+
+    QString html;
     if (QString description = article->description(); Qt::mightBeRichText(description))
     {
         html += description;
@@ -743,7 +973,7 @@ void RSSWidget::renderArticle(const RSS::Article *article) const
     else
     {
         QRegularExpression rx;
-        // If description is plain text, replace BBCode tags with HTML and wrap everything in <pre></pre> so it looks nice
+        // If description is plain text, replace BBCode tags with HTML and keep its line breaks
         rx.setPatternOptions(QRegularExpression::InvertedGreedinessOption
                              | QRegularExpression::CaseInsensitiveOption);
 
@@ -765,14 +995,21 @@ void RSSWidget::renderArticle(const RSS::Article *article) const
         description.replace(rx, u"<span style=\"font-size:\\2px\">"_s)
             .replace(u"[/size]"_s, u"</span>"_s, Qt::CaseInsensitive);
 
-        html += u"<pre>" + description + u"</pre>";
+        html += u"<p style='white-space: pre-wrap;'>" + description + u"</p>";
     }
-    html += u"</div>";
 
     // Supplement relative URLs to absolute ones
     const QUrl url {articleLink};
     const QString baseUrl = url.toString(QUrl::RemovePath | QUrl::RemoveQuery);
     convertRelativeUrlToAbsolute(html, baseUrl);
 
+    m_ui->textBrowser->document()->setDefaultStyleSheet(u"p { margin-top: 0; margin-bottom: 12px; } a { color: %1; }"_s
+            .arg(Design::color(Design::Token::TextLink).name()));
     m_ui->textBrowser->setHtml(html);
+
+    QTextBlockFormat blockFormat;
+    blockFormat.setLineHeight(LINE_HEIGHT_PERCENT, QTextBlockFormat::ProportionalHeight);
+    QTextCursor cursor {m_ui->textBrowser->document()};
+    cursor.select(QTextCursor::Document);
+    cursor.mergeBlockFormat(blockFormat);
 }

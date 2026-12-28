@@ -357,9 +357,7 @@ void PropertiesWidget::updateHeader()
         return;
     }
 
-    // Names often have no spaces, so a line can also break after other separators
-    static const QRegularExpression separators {u"([._\\-+\\]\\)])"_s};
-    const QString name = m_torrent->name().replace(separators, u"\\1\u200B"_s);
+    const QString name = Utils::Gui::breakableName(m_torrent->name());
     if (m_nameLabel->text() != name)
         m_nameLabel->setText(name);
 

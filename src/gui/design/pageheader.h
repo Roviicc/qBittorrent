@@ -84,6 +84,7 @@ public:
     void setPageActions(QWidget *actions);
     void setTransferActionsVisible(bool visible, bool isListEmpty);
     void setSidebarButtonVisible(bool visible);
+    void setBackButtonVisible(bool visible);
     void setNarrow(bool narrow);
     void setSelectionCount(int count);
     QPushButton *addSelectionButton(const QString &iconName, const QString &text);
@@ -93,6 +94,7 @@ public:
 
 signals:
     void sidebarRequested();
+    void backRequested();
     void selectionCleared();
 
 private:
@@ -108,6 +110,7 @@ private:
     QHBoxLayout *m_selectionLayout = nullptr;
     QPointer<QWidget> m_pageActions;
     QPushButton *m_sidebarButton = nullptr;
+    QPushButton *m_backButton = nullptr;
     QLabel *m_titleLabel = nullptr;
     QLabel *m_countLabel = nullptr;
     LineEdit *m_filterEdit = nullptr;

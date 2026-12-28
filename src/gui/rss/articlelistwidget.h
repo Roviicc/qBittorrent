@@ -50,6 +50,9 @@ public:
 
     void setRSSItem(RSS::Item *rssItem, bool unreadOnly, const QString &filter);
 
+signals:
+    void countChanged();
+
 private slots:
     void handleArticleAdded(RSS::Article *rssArticle);
     void handleArticleRead(RSS::Article *rssArticle);
@@ -57,10 +60,11 @@ private slots:
 
 private:
     void checkInvariant() const;
+    bool isMatching(const RSS::Article *article) const;
     QListWidgetItem *createItem(RSS::Article *article) const;
-    void applyUITheme(QListWidgetItem *item) const;
 
     RSS::Item *m_rssItem = nullptr;
     bool m_unreadOnly = false;
+    QString m_filter;
     QHash<RSS::Article *, QListWidgetItem *> m_rssArticleToListItemMapping;
 };

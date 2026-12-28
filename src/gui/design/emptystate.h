@@ -44,6 +44,7 @@ class EmptyState final : public QWidget
 public:
     explicit EmptyState(const QString &iconName, QWidget *parent = nullptr);
 
+    void setIcon(const QString &iconName);
     void setTitle(const QString &title);
     void setText(const QString &text);
     QPushButton *addButton(const QString &iconName, const QString &text, bool isPrimary = false);
@@ -51,7 +52,7 @@ public:
 private:
     void paintEvent(QPaintEvent *event) override;
 
-    const QString m_iconName;
+    QString m_iconName;
     QWidget *m_iconArea = nullptr;
     QLabel *m_titleLabel = nullptr;
     QLabel *m_textLabel = nullptr;

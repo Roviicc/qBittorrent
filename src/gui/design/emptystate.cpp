@@ -87,6 +87,12 @@ EmptyState::EmptyState(const QString &iconName, QWidget *parent)
     layout->addStretch();
 }
 
+void EmptyState::setIcon(const QString &iconName)
+{
+    m_iconName = iconName;
+    update();
+}
+
 void EmptyState::setTitle(const QString &title)
 {
     m_titleLabel->setText(title);
