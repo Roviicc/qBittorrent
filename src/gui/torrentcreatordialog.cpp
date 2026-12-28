@@ -37,6 +37,7 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QMimeData>
 #include <QThread>
 #include <QThreadPool>
@@ -49,6 +50,7 @@
 #include "base/global.h"
 #include "base/utils/fs.h"
 #include "base/utils/misc.h"
+#include "design/dialogframe.h"
 #include "ui_torrentcreatordialog.h"
 #include "utils.h"
 
@@ -101,7 +103,7 @@ TorrentCreatorDialog::TorrentCreatorDialog(QWidget *parent, const Path &defaultP
     : QDialog(parent)
     , m_ui(new Ui::TorrentCreatorDialog)
     , m_threadPool {new QThreadPool(this)}
-    , m_storeDialogSize(SETTINGS_KEY(u"Size"_s))
+    , m_storeDialogSize(SETTINGS_KEY(u"FrameSize"_s))
     , m_storePieceSize(SETTINGS_KEY(u"PieceSize"_s))
     , m_storeIgnoreDotfiles(SETTINGS_KEY(u"IgnoreDotfiles"_s))
     , m_storePrivateTorrent(SETTINGS_KEY(u"PrivateTorrent"_s))
@@ -121,7 +123,6 @@ TorrentCreatorDialog::TorrentCreatorDialog(QWidget *parent, const Path &defaultP
     , m_storeSource(SETTINGS_KEY(u"Source"_s))
 {
     m_ui->setupUi(this);
-    Utils::Gui::nameNestedGroupBoxes(this);
 
     m_ui->comboPieceSize->addItem(tr("Auto"), 0);
     for (int i = 4; i <= 17; ++i)
@@ -137,9 +138,14 @@ TorrentCreatorDialog::TorrentCreatorDialog(QWidget *parent, const Path &defaultP
     connect(m_ui->addFileButton, &QPushButton::clicked, this, &TorrentCreatorDialog::onAddFileButtonClicked);
     connect(m_ui->addFolderButton, &QPushButton::clicked, this, &TorrentCreatorDialog::onAddFolderButtonClicked);
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &TorrentCreatorDialog::onCreateButtonClicked);
-    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &TorrentCreatorDialog::reject);
+    m_ui->inputPathError->setField(m_ui->textInputPath);
+    m_ui->moreOptionsButton->setContent(m_ui->moreOptionsWidget);
+    m_ui->moreOptionsButton->setExpanded(false);
     connect(m_ui->buttonCalcTotalPieces, &QPushButton::clicked, this, &TorrentCreatorDialog::onCalculatePiecesButtonClicked);
     connect(m_ui->checkStartSeeding, &QCheckBox::clicked, m_ui->checkIgnoreShareLimits, &QWidget::setEnabled);
+
+    m_frame = new DialogFrame(this);
 
     loadSettings();
     updateInputPath(defaultPath);
@@ -166,6 +172,7 @@ void TorrentCreatorDialog::updateInputPath(const Path &path)
 {
     if (path.isEmpty()) return;
     m_ui->textInputPath->setSelectedPath(path);
+    m_ui->inputPathError->setText({});
     updateProgressBar(0);
 }
 
@@ -283,7 +290,8 @@ void TorrentCreatorDialog::onCreateButtonClicked()
     // test if readable
     if (!Utils::Fs::isReadable(inputPath))
     {
-        QMessageBox::critical(this, tr("Torrent creation failed"), tr("Reason: Path to file/folder is not readable."));
+        m_ui->inputPathError->setText(tr("Reason: Path to file/folder is not readable."));
+        m_ui->scrollArea->ensureWidgetVisible(m_ui->inputPathError);
         return;
     }
 
@@ -338,10 +346,9 @@ void TorrentCreatorDialog::onCreateButtonClicked()
 
 void TorrentCreatorDialog::handleCreationFailure(const QString &msg)
 {
-    // Remove busy cursor
     setCursor(QCursor(Qt::ArrowCursor));
-    QMessageBox::information(this, tr("Torrent creation failed"), msg);
     setInteractionEnabled(true);
+    QMessageBox::critical(this, tr("Torrent creation failed"), msg);
 }
 
 void TorrentCreatorDialog::handleCreationSuccess(const BitTorrent::TorrentCreatorResult &result)
@@ -390,8 +397,30 @@ void TorrentCreatorDialog::updateProgressBar(const int progress)
     m_ui->progressBar->setValue(progress);
 }
 
-void TorrentCreatorDialog::setInteractionEnabled(const bool enabled) const
+void TorrentCreatorDialog::reject()
 {
+    if (!m_isCreating)
+    {
+        QDialog::reject();
+        return;
+    }
+
+    auto *messageBox = new QMessageBox(QMessageBox::Question, tr("Torrent Creator"), tr("Stop creating this torrent?"), QMessageBox::NoButton, this);
+    messageBox->setAttribute(Qt::WA_DeleteOnClose);
+    messageBox->addButton(tr("Keep creating"), QMessageBox::RejectRole);
+    const QPushButton *stopButton = messageBox->addButton(tr("Stop"), QMessageBox::DestructiveRole);
+    connect(stopButton, &QAbstractButton::clicked, this, [this] { QDialog::reject(); });
+    // The question is pointless when the torrent is ready
+    connect(this, &TorrentCreatorDialog::creationFinished, messageBox, &QWidget::close);
+    messageBox->open();
+}
+
+void TorrentCreatorDialog::setInteractionEnabled(const bool enabled)
+{
+    m_isCreating = !enabled;
+    m_ui->progressBar->setVisible(!enabled);
+    if (enabled)
+        emit creationFinished();
     m_ui->textInputPath->setEnabled(enabled);
     m_ui->addFileButton->setEnabled(enabled);
     m_ui->addFolderButton->setEnabled(enabled);
@@ -435,7 +464,7 @@ void TorrentCreatorDialog::saveSettings()
     m_storeComments = m_ui->txtComment->toPlainText();
     m_storeSource = m_ui->lineEditSource->text();
 
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
 }
 
 void TorrentCreatorDialog::loadSettings()
@@ -461,7 +490,7 @@ void TorrentCreatorDialog::loadSettings()
     m_ui->lineEditSource->setText(m_storeSource);
 
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 #include "torrentcreatordialog.moc"

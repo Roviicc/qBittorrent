@@ -29,8 +29,7 @@
 #pragma once
 
 #include <QDialog>
-
-#include "base/settingvalue.h"
+#include <QStringList>
 
 namespace Ui
 {
@@ -47,14 +46,11 @@ public:
     ~SearchPluginSourceDialog() override;
 
 signals:
-    void askForUrl();
-    void askForLocalFile();
-
-private slots:
-    void on_localButton_clicked();
-    void on_urlButton_clicked();
+    // Web links or paths of local files
+    void installRequested(const QStringList &sources);
 
 private:
+    void accept() override;
+
     Ui::SearchPluginSourceDialog *m_ui = nullptr;
-    SettingValue<QSize> m_storeDialogSize;
 };

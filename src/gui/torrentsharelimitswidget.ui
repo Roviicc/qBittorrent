@@ -2,18 +2,40 @@
 <ui version="4.0">
  <class>TorrentShareLimitsWidget</class>
  <widget class="QWidget" name="TorrentShareLimitsWidget">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>445</width>
-    <height>132</height>
-   </rect>
-  </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="vLayout1">
+   <property name="spacing">
+    <number>12</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <layout class="QGridLayout" name="limitsLayout">
-     <item row="0" column="0">
+    <layout class="QVBoxLayout" name="vLayout2">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <item>
       <widget class="QLabel" name="labelRatio">
        <property name="text">
         <string>Ratio:</string>
@@ -21,28 +43,82 @@
        <property name="buddy">
         <cstring>comboBoxRatioMode</cstring>
        </property>
-      </widget>
-     </item>
-     <item row="0" column="1">
-      <widget class="QComboBox" name="comboBoxRatioMode"/>
-     </item>
-     <item row="0" column="2">
-      <widget class="QDoubleSpinBox" name="spinBoxRatioValue">
-       <property name="enabled">
-        <bool>false</bool>
-       </property>
-       <property name="singleStep">
-        <double>0.050000000000000</double>
-       </property>
-       <property name="value">
-        <double>1.000000000000000</double>
-       </property>
-       <property name="accessibleName">
-        <string>Ratio:</string>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
        </property>
       </widget>
      </item>
-     <item row="1" column="0">
+     <item>
+      <layout class="QHBoxLayout" name="hLayout3">
+       <property name="spacing">
+        <number>12</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QComboBox" name="comboBoxRatioMode">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+           <horstretch>1</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QDoubleSpinBox" name="spinBoxRatioValue">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+           <horstretch>1</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="accessibleName">
+          <string>Ratio</string>
+         </property>
+         <property name="maximum">
+          <double>9999.0</double>
+         </property>
+         <property name="singleStep">
+          <double>0.05</double>
+         </property>
+         <property name="value">
+          <double>1.0</double>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QVBoxLayout" name="vLayout4">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <item>
       <widget class="QLabel" name="labelSeedingTime">
        <property name="text">
         <string>Seeding time:</string>
@@ -50,31 +126,82 @@
        <property name="buddy">
         <cstring>comboBoxSeedingTimeMode</cstring>
        </property>
-      </widget>
-     </item>
-     <item row="1" column="1">
-      <widget class="QComboBox" name="comboBoxSeedingTimeMode"/>
-     </item>
-     <item row="1" column="2">
-      <widget class="QSpinBox" name="spinBoxSeedingTimeValue">
-       <property name="enabled">
-        <bool>false</bool>
-       </property>
-       <property name="suffix">
-        <string extracomment="minutes"> min</string>
-       </property>
-       <property name="maximum">
-        <number>9999999</number>
-       </property>
-       <property name="value">
-        <number>1440</number>
-       </property>
-       <property name="accessibleName">
-        <string>Seeding time:</string>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
        </property>
       </widget>
      </item>
-     <item row="2" column="0">
+     <item>
+      <layout class="QHBoxLayout" name="hLayout5">
+       <property name="spacing">
+        <number>12</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QComboBox" name="comboBoxSeedingTimeMode">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+           <horstretch>1</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QSpinBox" name="spinBoxSeedingTimeValue">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+           <horstretch>1</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="accessibleName">
+          <string>Seeding time</string>
+         </property>
+         <property name="suffix">
+          <string> min</string>
+         </property>
+         <property name="maximum">
+          <number>9999999</number>
+         </property>
+         <property name="value">
+          <number>1440</number>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QVBoxLayout" name="vLayout6">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <item>
       <widget class="QLabel" name="labelInactiveSeedingTime">
        <property name="text">
         <string>Inactive seeding time:</string>
@@ -82,34 +209,81 @@
        <property name="buddy">
         <cstring>comboBoxInactiveSeedingTimeMode</cstring>
        </property>
-      </widget>
-     </item>
-     <item row="2" column="1">
-      <widget class="QComboBox" name="comboBoxInactiveSeedingTimeMode"/>
-     </item>
-     <item row="2" column="2">
-      <widget class="QSpinBox" name="spinBoxInactiveSeedingTimeValue">
-       <property name="enabled">
-        <bool>false</bool>
-       </property>
-       <property name="suffix">
-        <string extracomment="minutes"> min</string>
-       </property>
-       <property name="maximum">
-        <number>9999999</number>
-       </property>
-       <property name="value">
-        <number>1440</number>
-       </property>
-       <property name="accessibleName">
-        <string>Inactive seeding time:</string>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
        </property>
       </widget>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="hLayout7">
+       <property name="spacing">
+        <number>12</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QComboBox" name="comboBoxInactiveSeedingTimeMode">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+           <horstretch>1</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QSpinBox" name="spinBoxInactiveSeedingTimeValue">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+           <horstretch>1</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="accessibleName">
+          <string>Inactive seeding time</string>
+         </property>
+         <property name="suffix">
+          <string> min</string>
+         </property>
+         <property name="maximum">
+          <number>9999999</number>
+         </property>
+         <property name="value">
+          <number>1440</number>
+         </property>
+        </widget>
+       </item>
+      </layout>
      </item>
     </layout>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="modeLayout">
+    <layout class="QVBoxLayout" name="vLayout8">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
      <item>
       <widget class="QLabel" name="labelMode">
        <property name="text">
@@ -118,28 +292,34 @@
        <property name="buddy">
         <cstring>comboBoxMode</cstring>
        </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
+       </property>
       </widget>
      </item>
      <item>
-      <widget class="QComboBox" name="comboBoxMode"/>
-     </item>
-     <item>
-      <spacer name="modeLayoutSpacer">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
+      <widget class="QComboBox" name="comboBoxMode">
+      </widget>
      </item>
     </layout>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="actionLayout">
+    <layout class="QVBoxLayout" name="vLayout9">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
      <item>
       <widget class="QLabel" name="labelAction">
        <property name="text">
@@ -148,23 +328,14 @@
        <property name="buddy">
         <cstring>comboBoxAction</cstring>
        </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
+       </property>
       </widget>
      </item>
      <item>
-      <widget class="QComboBox" name="comboBoxAction"/>
-     </item>
-     <item>
-      <spacer name="actionLayoutSpacer">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
+      <widget class="QComboBox" name="comboBoxAction">
+      </widget>
      </item>
     </layout>
    </item>

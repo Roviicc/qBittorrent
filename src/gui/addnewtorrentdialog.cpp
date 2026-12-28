@@ -176,7 +176,7 @@ AddNewTorrentDialog::AddNewTorrentDialog(const BitTorrent::TorrentDescriptor &to
     : QDialog(parent)
     , m_ui {new Ui::AddNewTorrentDialog}
     , m_filterLine {new LineEdit(this)}
-    , m_storeDialogSize {SETTINGS_KEY(u"DialogSize"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
     , m_storeDefaultCategory {SETTINGS_KEY(u"DefaultCategory"_s)}
     , m_storeRememberLastSavePath {SETTINGS_KEY(u"RememberLastSavePath"_s)}
     , m_storeMoreOptions {u"GUI/" SETTINGS_KEY(u"MoreOptions"_s)}

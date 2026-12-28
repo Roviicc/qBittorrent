@@ -29,12 +29,15 @@
 #include "banlistoptionsdialog.h"
 
 #include <QHostAddress>
-#include <QMessageBox>
+#include <QKeyEvent>
 #include <QSortFilterProxyModel>
 #include <QStringListModel>
 
 #include "base/bittorrent/session.h"
+#include "base/global.h"
 #include "base/utils/net.h"
+#include "design/dialogframe.h"
+#include "design/removablerowdelegate.h"
 #include "ui_banlistoptionsdialog.h"
 #include "utils.h"
 
@@ -43,11 +46,12 @@
 BanListOptionsDialog::BanListOptionsDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui(new Ui::BanListOptionsDialog)
-    , m_storeDialogSize(SETTINGS_KEY(u"Size"_s))
+    , m_storeDialogSize(SETTINGS_KEY(u"FrameSize"_s))
     , m_model(new QStringListModel(BitTorrent::Session::instance()->bannedIPs(), this))
 {
     m_ui->setupUi(this);
 
+    connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &BanListOptionsDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     m_sortFilter = new QSortFilterProxyModel(this);
@@ -56,20 +60,34 @@ BanListOptionsDialog::BanListOptionsDialog(QWidget *parent)
 
     m_ui->bannedIPList->setModel(m_sortFilter);
     m_ui->bannedIPList->sortByColumn(0, Qt::AscendingOrder);
-    m_ui->buttonBanIP->setEnabled(false);
+    m_ui->addressError->setField(m_ui->txtIP);
+
+    auto *delegate = new RemovableRowDelegate(m_ui->bannedIPList);
+    connect(delegate, &RemovableRowDelegate::removeRequested, this, &BanListOptionsDialog::removeAddresses);
+    m_ui->bannedIPList->setItemDelegate(delegate);
+
+    m_frame = new DialogFrame(this);
 
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 BanListOptionsDialog::~BanListOptionsDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 
-void BanListOptionsDialog::on_buttonBox_accepted()
+void BanListOptionsDialog::accept()
 {
+    // An address that is written but not added yet must not get lost
+    if (!m_ui->txtIP->text().trimmed().isEmpty())
+    {
+        on_buttonBanIP_clicked();
+        if (!m_ui->txtIP->text().isEmpty())
+            return;
+    }
+
     if (m_modified)
     {
         // save to session
@@ -91,10 +109,11 @@ void BanListOptionsDialog::on_buttonBox_accepted()
 
 void BanListOptionsDialog::on_buttonBanIP_clicked()
 {
-    QString ip = m_ui->txtIP->text();
+    QString ip = m_ui->txtIP->text().trimmed();
     if (!Utils::Net::parseIPRange(ip, true))
     {
-        QMessageBox::warning(this, tr("Warning"), tr("The entered IP address or range is invalid."));
+        m_ui->addressError->setText(tr("The entered IP address or range is invalid."));
+        m_ui->txtIP->setFocus();
         return;
     }
     // the same IPv6 addresses could be written in different forms;
@@ -107,7 +126,8 @@ void BanListOptionsDialog::on_buttonBanIP_clicked()
         QModelIndex index = m_sortFilter->index(i, 0);
         if (ip == index.data().toString())
         {
-            QMessageBox::warning(this, tr("Warning"), tr("The entered IP is already banned."));
+            m_ui->addressError->setText(tr("The entered IP is already banned."));
+            m_ui->txtIP->setFocus();
             return;
         }
     }
@@ -118,20 +138,34 @@ void BanListOptionsDialog::on_buttonBanIP_clicked()
     m_modified = true;
 }
 
-void BanListOptionsDialog::on_buttonDeleteIP_clicked()
+void BanListOptionsDialog::keyPressEvent(QKeyEvent *event)
 {
-    QModelIndexList selection = m_ui->bannedIPList->selectionModel()->selectedIndexes();
-    std::ranges::sort(selection, [](const QModelIndex &left, const QModelIndex &right)
+    // Enter adds the written address, so several can be added one after another
+    if (((event->key() == Qt::Key_Return) || (event->key() == Qt::Key_Enter))
+            && m_ui->txtIP->hasFocus() && !m_ui->txtIP->text().trimmed().isEmpty())
     {
-        return (left.row() > right.row());
-    });
-    for (const QModelIndex &i : selection)
-        m_sortFilter->removeRow(i.row());
+        on_buttonBanIP_clicked();
+        return;
+    }
+
+    QDialog::keyPressEvent(event);
+}
+
+void BanListOptionsDialog::removeAddresses(const QModelIndexList &rows)
+{
+    // Row numbers change with every row that is removed
+    QList<QPersistentModelIndex> persistentRows;
+    persistentRows.reserve(rows.size());
+    for (const QModelIndex &row : rows)
+        persistentRows.emplaceBack(row);
+    for (const QPersistentModelIndex &row : asConst(persistentRows))
+        m_sortFilter->removeRow(row.row());
 
     m_modified = true;
 }
 
-void BanListOptionsDialog::on_txtIP_textChanged(const QString &ip)
+void BanListOptionsDialog::on_txtIP_textChanged(const QString &text)
 {
-    m_ui->buttonBanIP->setEnabled(Utils::Net::parseIPRange(ip, true).has_value());
+    m_ui->addressError->setText({});
+    m_ui->buttonBanIP->setEnabled(!text.trimmed().isEmpty());
 }

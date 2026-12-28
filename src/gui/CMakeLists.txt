@@ -64,6 +64,7 @@ add_library(qbt_gui STATIC
     design/navigationsidebar.h
     design/pageheader.h
     design/panels.h
+    design/removablerowdelegate.h
     design/sidebaritemdelegate.h
     design/windowsupport.h
     desktopintegration.h
@@ -187,6 +188,7 @@ add_library(qbt_gui STATIC
     design/navigationsidebar.cpp
     design/pageheader.cpp
     design/panels.cpp
+    design/removablerowdelegate.cpp
     design/sidebaritemdelegate.cpp
     design/windowsupport.cpp
     desktopintegration.cpp

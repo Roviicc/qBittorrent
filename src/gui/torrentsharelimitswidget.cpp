@@ -147,23 +147,28 @@ TorrentShareLimitsWidget::TorrentShareLimitsWidget(QWidget *parent)
     m_ui->spinBoxInactiveSeedingTimeValue->setSuffix({});
     m_ui->spinBoxInactiveSeedingTimeValue->clear();
 
+    updateValueFields();
+
     int prevIndex = UninitializedComboModeIndex;
     connect(m_ui->comboBoxRatioMode, &QComboBox::currentIndexChanged, this
             , [this, prevIndex](const int currentIndex) mutable
     {
         onRatioLimitModeChanged(currentIndex, prevIndex);
+        updateValueFields();
         prevIndex = currentIndex;
     });
     connect(m_ui->comboBoxSeedingTimeMode, &QComboBox::currentIndexChanged, this
             , [this, prevIndex](const int currentIndex) mutable
     {
         onSeedingTimeLimitModeChanged(currentIndex, prevIndex);
+        updateValueFields();
         prevIndex = currentIndex;
     });
     connect(m_ui->comboBoxInactiveSeedingTimeMode, &QComboBox::currentIndexChanged, this
             , [this, prevIndex](const int currentIndex) mutable
     {
         onInactiveSeedingTimeLimitModeChanged(currentIndex, prevIndex);
+        updateValueFields();
         prevIndex = currentIndex;
     });
 }
@@ -313,6 +318,7 @@ void TorrentShareLimitsWidget::setDefaults(UsedDefaults usedDefaults, const BitT
     m_defaultShareLimitsMode = shareLimits.mode;
     m_usedDefaults = usedDefaults;
     resetDefaultItemsText();
+    updateValueFields();
 }
 
 std::optional<qreal> TorrentShareLimitsWidget::ratioLimit() const
@@ -461,6 +467,19 @@ void TorrentShareLimitsWidget::onInactiveSeedingTimeLimitModeChanged(const int c
         m_ui->spinBoxInactiveSeedingTimeValue->setSuffix({});
         m_ui->spinBoxInactiveSeedingTimeValue->clear();
     }
+}
+
+void TorrentShareLimitsWidget::updateValueFields()
+{
+    // The number is only shown when there is one
+    const auto hasValue = [](const QComboBox *comboBox, const qreal defaultValue)
+    {
+        return (comboBox->currentIndex() == AssignedComboModeIndex)
+                || ((comboBox->currentIndex() == DefaultComboModeIndex) && (defaultValue >= 0));
+    };
+    m_ui->spinBoxRatioValue->setVisible(hasValue(m_ui->comboBoxRatioMode, m_defaultRatioLimit));
+    m_ui->spinBoxSeedingTimeValue->setVisible(hasValue(m_ui->comboBoxSeedingTimeMode, m_defaultSeedingTimeLimit));
+    m_ui->spinBoxInactiveSeedingTimeValue->setVisible(hasValue(m_ui->comboBoxInactiveSeedingTimeMode, m_defaultInactiveSeedingTimeLimit));
 }
 
 void TorrentShareLimitsWidget::resetDefaultItemsText()

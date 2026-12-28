@@ -98,6 +98,8 @@ public:
     void setExpanded(bool value);
 
 private:
+    void revealContent();
+
     QPointer<QWidget> m_content;
 };
 

@@ -1610,7 +1610,7 @@ void MainWindow::on_actionAbout_triggered()
     {
         m_aboutDlg = new AboutDialog(this);
         m_aboutDlg->setAttribute(Qt::WA_DeleteOnClose);
-        m_aboutDlg->show();
+        m_aboutDlg->open();
     }
 }
 
@@ -1624,7 +1624,7 @@ void MainWindow::on_actionStatistics_triggered()
     {
         m_statsDlg = new StatsDialog(this);
         m_statsDlg->setAttribute(Qt::WA_DeleteOnClose);
-        m_statsDlg->show();
+        m_statsDlg->open();
     }
 }
 
@@ -1788,7 +1788,7 @@ void MainWindow::createTorrentTriggered(const Path &path)
     {
         m_createTorrentDlg = new TorrentCreatorDialog(this, path);
         m_createTorrentDlg->setAttribute(Qt::WA_DeleteOnClose);
-        m_createTorrentDlg->show();
+        m_createTorrentDlg->open();
     }
 }
 

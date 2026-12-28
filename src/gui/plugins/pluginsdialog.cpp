@@ -36,10 +36,12 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPushButton>
 #include <QSignalBlocker>
 
 #include "base/path.h"
-#include "gui/autoexpandabledialog.h"
+#include "gui/design/dialogframe.h"
+#include "gui/design/feedback.h"
 #include "gui/uithememanager.h"
 #include "gui/utils.h"
 #include "ui_pluginsdialog.h"
@@ -59,7 +61,7 @@ PluginsDialog::PluginsDialog(PluginsEngine *pluginsEngine, QWidget *parent)
     : QDialog(parent)
     , m_ui {new Ui::PluginsDialog}
     , m_pluginsEngine {pluginsEngine}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
     , m_storeHeaderState {SETTINGS_KEY(u"HeaderState"_s)}
     , m_storeLastPath {SETTINGS_KEY(u"LastUsedPath"_s)}
 {
@@ -75,11 +77,20 @@ PluginsDialog::PluginsDialog(PluginsEngine *pluginsEngine, QWidget *parent)
     connect(m_ui->pluginsTree, &QTreeWidget::customContextMenuRequested, this, &PluginsDialog::displayContextMenu);
     connect(m_ui->pluginsTree, &QTreeWidget::itemDoubleClicked, this, &PluginsDialog::togglePluginState);
 
-    connect(m_ui->closeButton, &QAbstractButton::clicked, this, &QDialog::close);
-    connect(m_ui->installButton, &QAbstractButton::clicked, this, &PluginsDialog::onActionInstallTriggered);
+    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    QPushButton *installButton = m_ui->buttonBox->addButton(tr("Install/Update plugins"), QDialogButtonBox::ActionRole);
+    installButton->setAutoDefault(false);
+    connect(installButton, &QAbstractButton::clicked, this, &PluginsDialog::onActionInstallTriggered);
+
+    m_ui->actionUninstall->setShortcut(QKeySequence::Delete);
+    m_ui->actionUninstall->setShortcutContext(Qt::WidgetShortcut);
+    m_ui->pluginsTree->addAction(m_ui->actionUninstall);
     connect(m_ui->actionUninstall, &QAction::triggered, this, &PluginsDialog::onActionUninstallTriggered);
 
     loadPlugins();
+    connect(m_ui->pluginsTree, &QTreeWidget::itemChanged, this, &PluginsDialog::handleItemChanged);
+    m_ui->pluginsTree->headerItem()->setToolTip(PLUGIN_INVOCABLE
+            , tr("Plugin provides 'invoke' function that is called when user triggers corresponding plugin action from 'Plugins' menu."));
 
     connect(m_pluginsEngine, &PluginsEngine::pluginInstalled, this, &PluginsDialog::pluginInstalled);
     connect(m_pluginsEngine, &PluginsEngine::pluginInstallationFailed, this, &PluginsDialog::pluginInstallationFailed);
@@ -89,8 +100,10 @@ PluginsDialog::PluginsDialog(PluginsEngine *pluginsEngine, QWidget *parent)
     connect(m_pluginsEngine, &PluginsEngine::pluginUninstallationFailed, this, &PluginsDialog::pluginUninstallationFailed);
     connect(m_pluginsEngine, &PluginsEngine::pluginEnabledChanged, this, &PluginsDialog::pluginEnabledChanged);
 
+    m_frame = new DialogFrame(this);
+
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 
     if (const QByteArray state = m_storeHeaderState; !state.isEmpty())
         m_ui->pluginsTree->header()->restoreState(state);
@@ -98,7 +111,7 @@ PluginsDialog::PluginsDialog(PluginsEngine *pluginsEngine, QWidget *parent)
 
 PluginsDialog::~PluginsDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     m_storeHeaderState = m_ui->pluginsTree->header()->saveState();
     delete m_ui;
 }
@@ -168,11 +181,25 @@ void PluginsDialog::onActionUninstallTriggered()
     }
 }
 
-void PluginsDialog::togglePluginState(QTreeWidgetItem *item)
+void PluginsDialog::togglePluginState(QTreeWidgetItem *item, const int column)
 {
-    const QString pluginID = item->text(PLUGIN_ID);
-    const bool isEnabled = item->data(PLUGIN_STATE, Qt::UserRole).toBool();
-    m_pluginsEngine->setPluginEnabled(pluginID, !isEnabled);
+    // The switch handles its clicks itself
+    if (column != PLUGIN_STATE)
+        item->setCheckState(PLUGIN_STATE, ((item->checkState(PLUGIN_STATE) == Qt::Checked) ? Qt::Unchecked : Qt::Checked));
+}
+
+void PluginsDialog::handleItemChanged(QTreeWidgetItem *item, const int column)
+{
+    if (column != PLUGIN_STATE)
+        return;
+
+    const bool isEnabled = (item->checkState(PLUGIN_STATE) == Qt::Checked);
+    if (isEnabled == item->data(PLUGIN_STATE, Qt::UserRole).toBool())
+        return;
+
+    // Stored first, because this function is called again for it
+    item->setData(PLUGIN_STATE, Qt::UserRole, isEnabled);
+    m_pluginsEngine->setPluginEnabled(item->text(PLUGIN_ID), isEnabled);
 }
 
 void PluginsDialog::displayContextMenu()
@@ -200,34 +227,7 @@ void PluginsDialog::displayContextMenu()
 void PluginsDialog::enableSelection(const bool enable)
 {
     for (QTreeWidgetItem *item : asConst(m_ui->pluginsTree->selectedItems()))
-    {
-        const int index = m_ui->pluginsTree->indexOfTopLevelItem(item);
-        Q_ASSERT(index != -1);
-        if (index == -1) [[unlikely]]
-            continue;
-
-        QString id = item->text(PLUGIN_ID);
-        m_pluginsEngine->setPluginEnabled(id, enable);
-        if (enable)
-        {
-            item->setText(PLUGIN_STATE, tr("Yes"));
-            setRowColor(index, u"green"_s);
-        }
-        else
-        {
-            item->setText(PLUGIN_STATE, tr("No"));
-            setRowColor(index, u"red"_s);
-        }
-    }
-}
-
-void PluginsDialog::setRowColor(const int row, const QString &color)
-{
-    QTreeWidgetItem *item = m_ui->pluginsTree->topLevelItem(row);
-    for (int i = 0; i < m_ui->pluginsTree->columnCount(); ++i)
-    {
-        item->setData(i, Qt::ForegroundRole, QColor(color));
-    }
+        item->setCheckState(PLUGIN_STATE, (enable ? Qt::Checked : Qt::Unchecked));
 }
 
 QTreeWidgetItem *PluginsDialog::findItem(const QString &pluginID)
@@ -257,16 +257,7 @@ void PluginsDialog::addNewPlugin(const PluginInfo &pluginInfo)
     item->setText(PLUGIN_NAME, pluginInfo.name);
     item->setText(PLUGIN_INVOCABLE, (pluginInfo.invocable ? tr("Yes") : tr("No")));
     item->setData(PLUGIN_STATE, Qt::UserRole, pluginInfo.enabled);
-    if (pluginInfo.enabled)
-    {
-        item->setText(PLUGIN_STATE, tr("Yes"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"green"_s);
-    }
-    else
-    {
-        item->setText(PLUGIN_STATE, tr("No"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"red"_s);
-    }
+    item->setCheckState(PLUGIN_STATE, (pluginInfo.enabled ? Qt::Checked : Qt::Unchecked));
 
     item->setText(PLUGIN_VERSION, pluginInfo.version.toString());
 }
@@ -291,6 +282,11 @@ void PluginsDialog::installPlugin(const Path &pluginPath)
     }
 }
 
+void PluginsDialog::showToast(const QString &text)
+{
+    Toast::show(this, Toast::Type::Success, text);
+}
+
 void PluginsDialog::startAsyncOp()
 {
     ++m_asyncOps;
@@ -311,7 +307,7 @@ void PluginsDialog::pluginInstalled(const Path &pluginPath, const PluginInfo &pl
     if (m_installingPlugins.remove(pluginPath))
     {
         finishAsyncOp();
-        QMessageBox::information(this, tr("Plugin install"), tr("Plugin '%1' installed.").arg(pluginInfo.id));
+        showToast(tr("Plugin '%1' installed.").arg(pluginInfo.id));
     }
 }
 
@@ -332,7 +328,7 @@ void PluginsDialog::pluginUpdated(const Path &pluginPath
     if (m_installingPlugins.remove(pluginPath))
     {
         finishAsyncOp();
-        QMessageBox::information(this, tr("Plugin update"), tr("Plugin '%1' updated to version %2.")
+        showToast(tr("Plugin '%1' updated to version %2.")
                 .arg(newPluginInfo.id, newPluginInfo.version.toString()));
     }
 }
@@ -359,7 +355,7 @@ void PluginsDialog::pluginUninstalled(const QString &pluginID)
     {
         delete item;
         finishAsyncOp();
-        QMessageBox::information(this, tr("Plugin uninstall"), tr("Plugin '%1' uninstalled.").arg(pluginID));
+        showToast(tr("Plugin '%1' uninstalled.").arg(pluginID));
     }
 }
 
@@ -386,14 +382,5 @@ void PluginsDialog::pluginEnabledChanged(const QString &pluginID, bool isEnabled
         return;
 
     item->setData(PLUGIN_STATE, Qt::UserRole, isEnabled);
-    if (isEnabled)
-    {
-        item->setText(PLUGIN_STATE, tr("Yes"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"green"_s);
-    }
-    else
-    {
-        item->setText(PLUGIN_STATE, tr("No"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"red"_s);
-    }
+    item->setCheckState(PLUGIN_STATE, (isEnabled ? Qt::Checked : Qt::Unchecked));
 }

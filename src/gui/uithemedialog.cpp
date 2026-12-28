@@ -37,6 +37,8 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPushButton>
 
 #include "base/3rdparty/expected.hpp"
 #include "base/logger.h"
@@ -47,6 +49,8 @@
 #include "uithemecommon.h"
 #include "utils.h"
 
+#include "design/designtokens.h"
+#include "design/dialogframe.h"
 #include "ui_uithemedialog.h"
 
 #define SETTINGS_KEY(name) u"GUI/UIThemeDialog/" name
@@ -61,21 +65,21 @@ namespace
     }
 }
 
-class ColorWidget final : public QLabel
+class ColorWidget final : public QPushButton
 {
     Q_DISABLE_COPY_MOVE(ColorWidget)
     Q_DECLARE_TR_FUNCTIONS(ColorWidget)
 
 public:
     explicit ColorWidget(const QColor &currentColor, const QColor &defaultColor, QWidget *parent = nullptr)
-        : QLabel(parent)
+        : QPushButton(parent)
         , m_defaultColor {defaultColor}
         , m_currentColor {currentColor}
     {
-        setObjectName("colorWidget");
-        setFrameShape(QFrame::Box);
-        setFrameShadow(QFrame::Plain);
-        setAlignment(Qt::AlignCenter);
+        setProperty("kind", u"quiet"_s);
+        setAutoDefault(false);
+        setToolTip(tr("Edit..."));
+        connect(this, &QAbstractButton::clicked, this, &ColorWidget::showColorDialog);
 
         applyColor(currentColor);
     }
@@ -86,11 +90,6 @@ public:
     }
 
 private:
-    void mouseDoubleClickEvent([[maybe_unused]] QMouseEvent *event) override
-    {
-        showColorDialog();
-    }
-
     void contextMenuEvent([[maybe_unused]] QContextMenuEvent *event) override
     {
         QMenu *menu = new QMenu(this);
@@ -120,12 +119,21 @@ private:
     {
         if (color.isValid())
         {
-            setStyleSheet(u"#colorWidget { background-color: %1; }"_s.arg(color.name()));
-            setText({});
+            QPixmap swatch {QSize(16, 16) * devicePixelRatio()};
+            swatch.setDevicePixelRatio(devicePixelRatio());
+            swatch.fill(Qt::transparent);
+            QPainter painter {&swatch};
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Design::color(Design::Token::BorderField));
+            painter.setBrush(color);
+            painter.drawRoundedRect(QRectF(0.5, 0.5, 15, 15), 4, 4);
+            painter.end();
+            setIcon(swatch);
+            setText(color.name());
         }
         else
         {
-            setStyleSheet({});
+            setIcon({});
             setText(tr("System"));
         }
     }
@@ -146,18 +154,20 @@ private:
     QColor m_currentColor;
 };
 
-class IconWidget final : public QLabel
+class IconWidget final : public QPushButton
 {
     Q_DISABLE_COPY_MOVE(IconWidget)
     Q_DECLARE_TR_FUNCTIONS(IconWidget)
 
 public:
     explicit IconWidget(const Path &currentPath, const Path &defaultPath, QWidget *parent = nullptr)
-        : QLabel(parent)
+        : QPushButton(parent)
         , m_defaultPath {defaultPath}
     {
-        setObjectName("iconWidget");
-        setAlignment(Qt::AlignCenter);
+        setProperty("kind", u"quiet"_s);
+        setAutoDefault(false);
+        setToolTip(tr("Browse..."));
+        connect(this, &QAbstractButton::clicked, this, &IconWidget::showFileDialog);
 
         setCurrentPath(currentPath);
     }
@@ -168,11 +178,6 @@ public:
     }
 
 private:
-    void mouseDoubleClickEvent([[maybe_unused]] QMouseEvent *event) override
-    {
-        showFileDialog();
-    }
-
     void contextMenuEvent([[maybe_unused]] QContextMenuEvent *event) override
     {
         QMenu *menu = new QMenu(this);
@@ -200,8 +205,7 @@ private:
 
     void showIcon(const Path &iconPath)
     {
-        const QIcon icon {iconPath.data()};
-        setPixmap(icon.pixmap(Utils::Gui::smallIconSize()));
+        setIcon(QIcon(iconPath.data()));
     }
 
     void showFileDialog()
@@ -226,7 +230,7 @@ private:
 UIThemeDialog::UIThemeDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui {new Ui::UIThemeDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
 {
     m_ui->setupUi(this);
 
@@ -240,13 +244,15 @@ UIThemeDialog::UIThemeDialog(QWidget *parent)
     loadColors();
     loadIcons();
 
+    m_frame = new DialogFrame(this);
+
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 UIThemeDialog::~UIThemeDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 
@@ -271,7 +277,7 @@ void UIThemeDialog::loadColors()
 {
     const QHash<QString, UIThemeColor> defaultColors = defaultUIThemeColors();
     const QList<QString> colorIDs = std::invoke([](auto &&list) { list.sort(); return list; }, defaultColors.keys());
-    int row = 2;
+    int row = 1;
     for (const QString &id : colorIDs)
     {
         m_ui->colorsLayout->addWidget(new QLabel(id), row, 0);
@@ -279,12 +285,14 @@ void UIThemeDialog::loadColors()
         const UIThemeColor &defaultColor = defaultColors.value(id);
 
         auto *lightColorWidget = new ColorWidget(m_defaultThemeSource.getColor(id, ColorMode::Light), defaultColor.light, this);
+        lightColorWidget->setAccessibleName(id + u", " + tr("Light Mode"));
         m_lightColorWidgets.insert(id, lightColorWidget);
-        m_ui->colorsLayout->addWidget(lightColorWidget, row, 2);
+        m_ui->colorsLayout->addWidget(lightColorWidget, row, 1, Qt::AlignLeft);
 
         auto *darkColorWidget = new ColorWidget(m_defaultThemeSource.getColor(id, ColorMode::Dark), defaultColor.dark, this);
+        darkColorWidget->setAccessibleName(id + u", " + tr("Dark Mode"));
         m_darkColorWidgets.insert(id, darkColorWidget);
-        m_ui->colorsLayout->addWidget(darkColorWidget, row, 4);
+        m_ui->colorsLayout->addWidget(darkColorWidget, row, 2, Qt::AlignLeft);
 
         ++row;
     }
@@ -295,7 +303,7 @@ void UIThemeDialog::loadIcons()
     const QSet<QString> defaultIcons = defaultUIThemeIcons();
     const QList<QString> iconIDs = std::invoke([](auto &&list) { list.sort(); return list; }
             , QList<QString>(defaultIcons.cbegin(), defaultIcons.cend()));
-    int row = 2;
+    int row = 1;
     for (const QString &id : iconIDs)
     {
         m_ui->iconsLayout->addWidget(new QLabel(id), row, 0);
@@ -305,13 +313,15 @@ void UIThemeDialog::loadIcons()
 
         auto *lightIconWidget = new IconWidget(m_defaultThemeSource.getIconPath(id, ColorMode::Light)
                 , m_defaultThemeSource.getDefaultIconPath(id, ColorMode::Light), this);
+        lightIconWidget->setAccessibleName(id + u", " + tr("Light Mode"));
         m_lightIconWidgets.insert(id, lightIconWidget);
-        m_ui->iconsLayout->addWidget(lightIconWidget, row, 2);
+        m_ui->iconsLayout->addWidget(lightIconWidget, row, 1, Qt::AlignLeft);
 
         auto *darkIconWidget = new IconWidget(m_defaultThemeSource.getIconPath(id, ColorMode::Dark)
                 , m_defaultThemeSource.getDefaultIconPath(id, ColorMode::Dark), this);
+        darkIconWidget->setAccessibleName(id + u", " + tr("Dark Mode"));
         m_darkIconWidgets.insert(id, darkIconWidget);
-        m_ui->iconsLayout->addWidget(darkIconWidget, row, 4);
+        m_ui->iconsLayout->addWidget(darkIconWidget, row, 2, Qt::AlignLeft);
 
         ++row;
     }

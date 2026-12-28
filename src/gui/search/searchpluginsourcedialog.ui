@@ -6,47 +6,119 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>207</width>
-    <height>76</height>
+    <width>480</width>
+    <height>100</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Plugin source</string>
+   <string>Install a new one</string>
   </property>
-  <layout class="QVBoxLayout" name="pluginSourceLayout">
+  <layout class="QVBoxLayout" name="vLayout1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <widget class="QLabel" name="source_lbl">
-     <property name="font">
-      <font>
-       <bold>true</bold>
-       <underline>true</underline>
-      </font>
-     </property>
+    <widget class="QRadioButton" name="urlButton">
      <property name="text">
-      <string>Search plugin source:</string>
+      <string>Web link</string>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
      </property>
     </widget>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="layout1">
+    <layout class="QVBoxLayout" name="vLayout2">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
      <item>
-      <widget class="QPushButton" name="localButton">
+      <widget class="QLabel" name="labelURL">
        <property name="text">
-        <string>Local file</string>
+        <string>URL:</string>
+       </property>
+       <property name="buddy">
+        <cstring>lineEditURL</cstring>
+       </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
        </property>
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="urlButton">
-       <property name="text">
-        <string>Web link</string>
+      <widget class="QLineEdit" name="lineEditURL">
+       <property name="inputMethodHints">
+        <set>Qt::InputMethodHint::ImhUrlCharactersOnly</set>
        </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="FieldError" name="urlError">
       </widget>
      </item>
     </layout>
    </item>
+   <item>
+    <widget class="QRadioButton" name="localButton">
+     <property name="text">
+      <string>Local file</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="trustLabel">
+     <property name="text">
+      <string>A plugin is a program that runs on your computer. Install only plugins that you trust.</string>
+     </property>
+     <property name="textStyle" stdset="0">
+      <string notr="true">caption</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="standardButtons">
+      <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Ok</set>
+     </property>
+    </widget>
+   </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>FieldError</class>
+   <extends>QWidget</extends>
+   <header>gui/design/feedback.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

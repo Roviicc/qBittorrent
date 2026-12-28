@@ -883,7 +883,7 @@ void SearchWidget::pluginsButtonClicked()
 {
     auto *dlg = new SearchPluginSelectDialog(SearchPluginManager::instance(), this);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
-    dlg->show();
+    dlg->open();
 }
 
 void SearchWidget::searchTextEdited(const QString &text)

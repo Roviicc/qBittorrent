@@ -29,20 +29,20 @@
 
 #include "searchpluginselectdialog.h"
 
-#include <QClipboard>
 #include <QDropEvent>
-#include <QFileDialog>
 #include <QHeaderView>
 #include <QImageReader>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPushButton>
 
 #include "base/global.h"
 #include "base/net/downloadmanager.h"
 #include "base/preferences.h"
 #include "base/utils/fs.h"
-#include "gui/autoexpandabledialog.h"
+#include "gui/design/dialogframe.h"
+#include "gui/design/feedback.h"
 #include "gui/uithememanager.h"
 #include "gui/utils.h"
 #include "searchpluginsourcedialog.h"
@@ -63,7 +63,7 @@ enum PluginColumns
 SearchPluginSelectDialog::SearchPluginSelectDialog(SearchPluginManager *pluginManager, QWidget *parent)
     : QDialog(parent)
     , m_ui {new Ui::SearchPluginSelectDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
     , m_pluginManager {pluginManager}
 {
     m_ui->setupUi(this);
@@ -82,7 +82,22 @@ SearchPluginSelectDialog::SearchPluginSelectDialog(SearchPluginManager *pluginMa
     connect(m_ui->pluginsTree, &QTreeWidget::customContextMenuRequested, this, &SearchPluginSelectDialog::displayContextMenu);
     connect(m_ui->pluginsTree, &QTreeWidget::itemDoubleClicked, this, &SearchPluginSelectDialog::togglePluginState);
 
+    m_ui->actionUninstall->setShortcut(QKeySequence::Delete);
+    m_ui->actionUninstall->setShortcutContext(Qt::WidgetShortcut);
+    m_ui->pluginsTree->addAction(m_ui->actionUninstall);
+
+    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    QPushButton *installButton = m_ui->buttonBox->addButton(tr("Install a new one"), QDialogButtonBox::ActionRole);
+    installButton->setAutoDefault(false);
+    connect(installButton, &QAbstractButton::clicked, this, &SearchPluginSelectDialog::showInstallDialog);
+
     loadSupportedSearchPlugins();
+    connect(m_ui->pluginsTree, &QTreeWidget::itemChanged, this, &SearchPluginSelectDialog::handleItemChanged);
+    m_ui->pluginsTree->header()->setStretchLastSection(false);
+    m_ui->pluginsTree->header()->setSectionResizeMode(PLUGIN_URL, QHeaderView::Stretch);
+    m_ui->pluginsTree->setColumnWidth(PLUGIN_NAME, 240);
+    m_ui->pluginsTree->setColumnWidth(PLUGIN_VERSION, 76);
+    m_ui->pluginsTree->setColumnWidth(PLUGIN_STATE, 76);
 
     connect(m_pluginManager, &SearchPluginManager::pluginInstalled, this, &SearchPluginSelectDialog::pluginInstalled);
     connect(m_pluginManager, &SearchPluginManager::pluginInstallationFailed, this, &SearchPluginSelectDialog::pluginInstallationFailed);
@@ -91,13 +106,16 @@ SearchPluginSelectDialog::SearchPluginSelectDialog(SearchPluginManager *pluginMa
     connect(m_pluginManager, &SearchPluginManager::checkForUpdatesFinished, this, &SearchPluginSelectDialog::checkForUpdatesFinished);
     connect(m_pluginManager, &SearchPluginManager::checkForUpdatesFailed, this, &SearchPluginSelectDialog::checkForUpdatesFailed);
 
+    m_frame = new DialogFrame(this);
+    m_frame->addFooterWidget(m_ui->updateButton);
+
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 SearchPluginSelectDialog::~SearchPluginSelectDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 
@@ -154,20 +172,22 @@ void SearchPluginSelectDialog::on_updateButton_clicked()
     m_pluginManager->checkForUpdates();
 }
 
-void SearchPluginSelectDialog::togglePluginState(QTreeWidgetItem *item, int)
+void SearchPluginSelectDialog::togglePluginState(QTreeWidgetItem *item, const int column)
 {
-    SearchPluginInfo *plugin = m_pluginManager->pluginInfo(item->text(PLUGIN_ID));
-    m_pluginManager->enablePlugin(plugin->name, !plugin->enabled);
-    if (plugin->enabled)
-    {
-        item->setText(PLUGIN_STATE, tr("Yes"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"green"_s);
-    }
-    else
-    {
-        item->setText(PLUGIN_STATE, tr("No"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"red"_s);
-    }
+    // The switch handles its clicks itself
+    if (column != PLUGIN_STATE)
+        item->setCheckState(PLUGIN_STATE, ((item->checkState(PLUGIN_STATE) == Qt::Checked) ? Qt::Unchecked : Qt::Checked));
+}
+
+void SearchPluginSelectDialog::handleItemChanged(QTreeWidgetItem *item, const int column)
+{
+    if (column != PLUGIN_STATE)
+        return;
+
+    const SearchPluginInfo *plugin = m_pluginManager->pluginInfo(item->text(PLUGIN_ID));
+    const bool isEnabled = (item->checkState(PLUGIN_STATE) == Qt::Checked);
+    if (plugin && (plugin->enabled != isEnabled))
+        m_pluginManager->enablePlugin(plugin->name, isEnabled);
 }
 
 void SearchPluginSelectDialog::displayContextMenu()
@@ -207,19 +227,12 @@ void SearchPluginSelectDialog::displayColumnHeaderMenu()
     menu->popup(QCursor::pos());
 }
 
-void SearchPluginSelectDialog::on_closeButton_clicked()
-{
-    close();
-}
-
 void SearchPluginSelectDialog::on_actionUninstall_triggered()
 {
     bool error = false;
     for (QTreeWidgetItem *item : asConst(m_ui->pluginsTree->selectedItems()))
     {
-        int index = m_ui->pluginsTree->indexOfTopLevelItem(item);
-        Q_ASSERT(index != -1);
-        QString id = item->text(PLUGIN_ID);
+        const QString id = item->text(PLUGIN_ID);
         if (m_pluginManager->uninstallPlugin(id))
         {
             delete item;
@@ -228,47 +241,20 @@ void SearchPluginSelectDialog::on_actionUninstall_triggered()
         {
             error = true;
             // Disable it instead
-            m_pluginManager->enablePlugin(id, false);
-            item->setText(PLUGIN_STATE, tr("No"));
-            setRowColor(index, u"red"_s);
+            item->setCheckState(PLUGIN_STATE, Qt::Unchecked);
         }
     }
 
     if (error)
         QMessageBox::warning(this, tr("Uninstall warning"), tr("Some plugins could not be uninstalled because they are included in qBittorrent. Only the ones you added yourself can be uninstalled.\nThose plugins were disabled."));
     else
-        QMessageBox::information(this, tr("Uninstall success"), tr("All selected plugins were uninstalled successfully"));
+        showToast(tr("All selected plugins were uninstalled successfully"));
 }
 
-void SearchPluginSelectDialog::enableSelection(bool enable)
+void SearchPluginSelectDialog::enableSelection(const bool enable)
 {
     for (QTreeWidgetItem *item : asConst(m_ui->pluginsTree->selectedItems()))
-    {
-        int index = m_ui->pluginsTree->indexOfTopLevelItem(item);
-        Q_ASSERT(index != -1);
-        QString id = item->text(PLUGIN_ID);
-        m_pluginManager->enablePlugin(id, enable);
-        if (enable)
-        {
-            item->setText(PLUGIN_STATE, tr("Yes"));
-            setRowColor(index, u"green"_s);
-        }
-        else
-        {
-            item->setText(PLUGIN_STATE, tr("No"));
-            setRowColor(index, u"red"_s);
-        }
-    }
-}
-
-// Set the color of a row in data model
-void SearchPluginSelectDialog::setRowColor(const int row, const QString &color)
-{
-    QTreeWidgetItem *item = m_ui->pluginsTree->topLevelItem(row);
-    for (int i = 0; i < m_ui->pluginsTree->columnCount(); ++i)
-    {
-        item->setData(i, Qt::ForegroundRole, QColor(color));
-    }
+        item->setCheckState(PLUGIN_STATE, (enable ? Qt::Checked : Qt::Unchecked));
 }
 
 QList<QTreeWidgetItem*> SearchPluginSelectDialog::findItemsWithUrl(const QString &url)
@@ -313,16 +299,7 @@ void SearchPluginSelectDialog::addNewPlugin(const QString &pluginName)
     item->setText(PLUGIN_NAME, plugin->fullName);
     item->setText(PLUGIN_URL, plugin->url);
     item->setText(PLUGIN_ID, plugin->name);
-    if (plugin->enabled)
-    {
-        item->setText(PLUGIN_STATE, tr("Yes"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"green"_s);
-    }
-    else
-    {
-        item->setText(PLUGIN_STATE, tr("No"));
-        setRowColor(m_ui->pluginsTree->indexOfTopLevelItem(item), u"red"_s);
-    }
+    item->setCheckState(PLUGIN_STATE, (plugin->enabled ? Qt::Checked : Qt::Unchecked));
     // Handle icon
     if (plugin->iconPath.exists())
     {
@@ -338,6 +315,11 @@ void SearchPluginSelectDialog::addNewPlugin(const QString &pluginName)
                 , Preferences::instance()->useProxyForGeneralPurposes(), this, &SearchPluginSelectDialog::iconDownloadFinished);
     }
     item->setText(PLUGIN_VERSION, plugin->version.toString());
+}
+
+void SearchPluginSelectDialog::showToast(const QString &text)
+{
+    Toast::show(this, Toast::Type::Success, text);
 }
 
 void SearchPluginSelectDialog::startAsyncOp()
@@ -360,51 +342,24 @@ void SearchPluginSelectDialog::finishPluginUpdate()
     if ((m_pendingUpdates == 0) && !m_updatedPlugins.isEmpty())
     {
         m_updatedPlugins.sort(Qt::CaseInsensitive);
-        QMessageBox::information(this, tr("Search plugin update"), tr("Plugins installed or updated: %1").arg(m_updatedPlugins.join(u", ")));
+        showToast(tr("Plugins installed or updated: %1").arg(m_updatedPlugins.join(u", ")));
         m_updatedPlugins.clear();
     }
 }
 
-void SearchPluginSelectDialog::on_installButton_clicked()
+void SearchPluginSelectDialog::showInstallDialog()
 {
-    auto *dlg = new SearchPluginSourceDialog(this);
-    dlg->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dlg, &SearchPluginSourceDialog::askForLocalFile, this, &SearchPluginSelectDialog::askForLocalPlugin);
-    connect(dlg, &SearchPluginSourceDialog::askForUrl, this, &SearchPluginSelectDialog::askForPluginUrl);
-    dlg->show();
-}
-
-void SearchPluginSelectDialog::askForPluginUrl()
-{
-    QString clipTxt = qApp->clipboard()->text();
-    auto defaultUrl = u"http://"_s;
-    if (Net::DownloadManager::hasSupportedScheme(clipTxt) && clipTxt.endsWith(u".py"))
-      defaultUrl = clipTxt;
-    const QString url = AutoExpandableDialog::getValidText(this, tr("New search engine plugin URL"), tr("URL:"), defaultUrl
-            , [](const QString &text) -> QString
+    auto *dialog = new SearchPluginSourceDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &SearchPluginSourceDialog::installRequested, this, [this](const QStringList &sources)
     {
-        if (!text.isEmpty() && !text.endsWith(u".py"))
-            return tr("The link doesn't seem to point to a search engine plugin.");
-        return {};
-    }, Qt::ImhUrlCharactersOnly).value_or(QString());
-
-    if (!url.isEmpty())
-    {
-        startAsyncOp();
-        m_pluginManager->installPlugin(url);
-    }
-}
-
-void SearchPluginSelectDialog::askForLocalPlugin()
-{
-    const QStringList pathsList = QFileDialog::getOpenFileNames(
-                nullptr, tr("Select search plugins"), QDir::homePath(),
-                (tr("qBittorrent search plugin") + u" (*.py)"));
-    for (const QString &path : pathsList)
-    {
-        startAsyncOp();
-        m_pluginManager->installPlugin(path);
-    }
+        for (const QString &source : sources)
+        {
+            startAsyncOp();
+            m_pluginManager->installPlugin(source);
+        }
+    });
+    dialog->open();
 }
 
 void SearchPluginSelectDialog::iconDownloadFinished(const Net::DownloadResult &result)
@@ -460,7 +415,7 @@ void SearchPluginSelectDialog::checkForUpdatesFinished(const QHash<QString, Sear
     finishAsyncOp();
     if (updateInfo.isEmpty())
     {
-        QMessageBox::information(this, tr("Search plugin update"), tr("All your plugins are already up to date."));
+        showToast(tr("All your plugins are already up to date."));
         return;
     }
 

@@ -42,7 +42,7 @@
 SpeedLimitDialog::SpeedLimitDialog(QWidget *parent)
     : QDialog {parent}
     , m_ui {new Ui::SpeedLimitDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
 {
     m_ui->setupUi(this);
 

@@ -29,10 +29,13 @@
 #pragma once
 
 #include <QDialog>
+#include <QModelIndexList>
 
 #include "base/settingvalue.h"
 
 class CookiesModel;
+
+class DialogFrame;
 
 namespace Ui
 {
@@ -53,10 +56,11 @@ public slots:
 
 private slots:
     void onButtonAddClicked();
-    void onButtonDeleteClicked();
+    void removeCookies(const QModelIndexList &rows);
 
 private:
     Ui::CookiesDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     CookiesModel *m_cookiesModel = nullptr;
 
     SettingValue<QSize> m_storeDialogSize;

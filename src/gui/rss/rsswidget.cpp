@@ -36,6 +36,7 @@
 #include <QHeaderView>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QShortcut>
 #include <QString>
@@ -362,18 +363,18 @@ void RSSWidget::on_newFeedButton_clicked()
     RSS::Feed *newFeed = nullptr;
     RSSFeedDialog dialog {this};
     dialog.setFeedURL(defaultURL);
-    while (!newFeed && (dialog.exec() == RSSFeedDialog::Accepted))
+    dialog.setWindowTitle(tr("New subscription"));
+    dialog.setValidator([&dialog, &newFeed, destFolder]
     {
-        const QString feedURL = dialog.feedURL().trimmed();
-        const std::chrono::seconds refreshInterval = dialog.refreshInterval();
-
+        const QString feedURL = dialog.feedURL();
         const QString feedPath = RSS::Item::joinPath(destFolder->path(), feedURL);
-        const nonstd::expected<RSS::Feed *, QString> result = RSS::Session::instance()->addFeed(feedURL, feedPath, refreshInterval);
-        if (result)
-            newFeed = result.value();
-        else
-            QMessageBox::warning(&dialog, u"qBittorrent"_s, result.error(), QMessageBox::Ok);
-    }
+        const nonstd::expected<RSS::Feed *, QString> result = RSS::Session::instance()->addFeed(feedURL, feedPath, dialog.refreshInterval());
+        if (!result)
+            return result.error();
+        newFeed = result.value();
+        return QString();
+    });
+    dialog.exec();
 
     if (!newFeed)
         return;
@@ -567,14 +568,15 @@ void RSSWidget::editSelectedRSSFeed()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setFeedURL(rssFeed->url());
     dialog->setRefreshInterval(rssFeed->refreshInterval());
-    connect(dialog, &RSSFeedDialog::accepted, this, [this, dialog, rssFeed]
+    dialog->setValidator([dialog, rssFeed = QPointer<RSS::Feed>(rssFeed)]() -> QString
     {
-        rssFeed->setRefreshInterval(dialog->refreshInterval());
-
-        const QString newURL = dialog->feedURL();
-        const nonstd::expected<void, QString> result = RSS::Session::instance()->setFeedURL(rssFeed, newURL);
+        if (!rssFeed)
+            return {};
+        const nonstd::expected<void, QString> result = RSS::Session::instance()->setFeedURL(rssFeed, dialog->feedURL());
         if (!result)
-            QMessageBox::warning(this, u"qBittorrent"_s, result.error(), QMessageBox::Ok);
+            return result.error();
+        rssFeed->setRefreshInterval(dialog->refreshInterval());
+        return {};
     });
     dialog->open();
 }

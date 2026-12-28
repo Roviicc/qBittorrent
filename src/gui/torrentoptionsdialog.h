@@ -47,6 +47,8 @@ namespace BitTorrent
     class TorrentID;
 }
 
+class DialogFrame;
+
 namespace Ui
 {
     class TorrentOptionsDialog;
@@ -77,6 +79,7 @@ private slots:
 private:
     QList<BitTorrent::TorrentID> m_torrentIDs;
     Ui::TorrentOptionsDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
     QStringList m_categories;
     QString m_currentCategoriesString;

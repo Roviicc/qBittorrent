@@ -29,7 +29,9 @@
 #include "rssfeeddialog.h"
 
 #include <QPushButton>
+#include <QUrl>
 
+#include "gui/design/dialogframe.h"
 #include "ui_rssfeeddialog.h"
 
 RSSFeedDialog::RSSFeedDialog(QWidget *parent)
@@ -45,10 +47,13 @@ RSSFeedDialog::RSSFeedDialog(QWidget *parent)
 
     // disable Ok button
     m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(false);
-    connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &RSSFeedDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
+    m_ui->urlError->setField(m_ui->textFeedURL);
     connect(m_ui->textFeedURL, &QLineEdit::textChanged, this, &RSSFeedDialog::feedURLChanged);
+
+    new DialogFrame(this);
 }
 
 RSSFeedDialog::~RSSFeedDialog()
@@ -58,7 +63,7 @@ RSSFeedDialog::~RSSFeedDialog()
 
 QString RSSFeedDialog::feedURL() const
 {
-    return m_ui->textFeedURL->text();
+    return m_ui->textFeedURL->text().trimmed();
 }
 
 void RSSFeedDialog::setFeedURL(const QString &feedURL)
@@ -76,7 +81,26 @@ void RSSFeedDialog::setRefreshInterval(const std::chrono::seconds refreshInterva
     m_ui->spinRefreshInterval->setValue(refreshInterval.count());
 }
 
+void RSSFeedDialog::setValidator(Validator validator)
+{
+    m_validator = std::move(validator);
+}
+
+void RSSFeedDialog::accept()
+{
+    const QUrl url {feedURL(), QUrl::StrictMode};
+    const QString error = (!url.isValid() || url.scheme().isEmpty() || (url.host().isEmpty() && !url.isLocalFile()))
+            ? tr("This is not a valid address.")
+            : (m_validator ? m_validator() : QString());
+    m_ui->urlError->setText(error);
+    if (error.isEmpty())
+        QDialog::accept();
+    else
+        m_ui->textFeedURL->setFocus();
+}
+
 void RSSFeedDialog::feedURLChanged(const QString &feedURL)
 {
-    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!feedURL.isEmpty());
+    m_ui->urlError->setText({});
+    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!feedURL.trimmed().isEmpty());
 }

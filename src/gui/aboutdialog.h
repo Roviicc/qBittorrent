@@ -32,6 +32,8 @@
 
 #include "base/settingvalue.h"
 
+class DialogFrame;
+
 namespace Ui
 {
     class AboutDialog;
@@ -50,5 +52,6 @@ private:
     void copyVersionsToClipboard() const;
 
     Ui::AboutDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
 };

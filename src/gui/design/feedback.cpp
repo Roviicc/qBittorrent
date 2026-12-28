@@ -29,6 +29,8 @@
 
 #include "feedback.h"
 
+#include <algorithm>
+
 #include <QAccessible>
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
@@ -37,7 +39,10 @@
 #include <QPainter>
 #include <QParallelAnimationGroup>
 #include <QPropertyAnimation>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStyle>
+#include <QTimer>
 
 #include "base/global.h"
 #include "designicons.h"
@@ -187,12 +192,33 @@ DisclosureButton::DisclosureButton(QWidget *parent)
         if (m_content)
             m_content->setVisible(checked);
     });
+    connect(this, &QAbstractButton::clicked, this, [this]
+    {
+        // The layout gets its new size later
+        QTimer::singleShot(0, this, &DisclosureButton::revealContent);
+    });
 }
 
 void DisclosureButton::setContent(QWidget *content)
 {
     m_content = content;
     content->setVisible(isChecked());
+}
+
+void DisclosureButton::revealContent()
+{
+    // The page scrolls just enough to show the beginning of the content below the button
+    for (QWidget *parent = parentWidget(); parent; parent = parent->parentWidget())
+    {
+        if (auto *scrollArea = qobject_cast<QScrollArea *>(parent); scrollArea && scrollArea->widget() && isChecked())
+        {
+            const int top = mapTo(scrollArea->widget(), QPoint()).y();
+            const int bottom = top + height() + (m_content ? m_content->height() : 0);
+            QScrollBar *scrollBar = scrollArea->verticalScrollBar();
+            scrollBar->setValue(std::max(scrollBar->value(), std::min(top, (bottom - scrollArea->viewport()->height()))));
+            return;
+        }
+    }
 }
 
 void DisclosureButton::setExpanded(const bool value)

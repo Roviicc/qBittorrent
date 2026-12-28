@@ -29,11 +29,14 @@
 #pragma once
 
 #include <QDialog>
+#include <QModelIndexList>
 
 #include "base/settingvalue.h"
 
 class QSortFilterProxyModel;
 class QStringListModel;
+
+class DialogFrame;
 
 namespace Ui
 {
@@ -50,13 +53,16 @@ public:
     ~IPSubnetWhitelistOptionsDialog() override;
 
 private slots:
-    void on_buttonBox_accepted();
     void on_buttonWhitelistIPSubnet_clicked();
-    void on_buttonDeleteIPSubnet_clicked();
-    void on_txtIPSubnet_textChanged(const QString &subnetStr);
+    void on_txtIPSubnet_textChanged(const QString &text);
 
 private:
+    void accept() override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void removeAddresses(const QModelIndexList &rows);
+
     Ui::IPSubnetWhitelistOptionsDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
 
     QStringListModel *m_model = nullptr;

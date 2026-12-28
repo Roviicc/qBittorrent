@@ -2090,6 +2090,7 @@ void OptionsDialog::on_addWatchedFolderButton_clicked()
         return;
 
     auto *dialog = new WatchedFolderOptionsDialog({}, this);
+    dialog->setFolder(dir);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, this, [this, dialog, dir, pref]()
     {
@@ -2145,6 +2146,7 @@ void OptionsDialog::editWatchedFolderOptions(const QModelIndex &index)
 
     auto *watchedFoldersModel = static_cast<WatchedFoldersModel *>(m_ui->scanFoldersView->model());
     auto *dialog = new WatchedFolderOptionsDialog(watchedFoldersModel->folderOptions(index.row()), this);
+    dialog->setFolder(Path(watchedFoldersModel->index(index.row(), 0).data().toString()));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, this, [this, dialog, index, watchedFoldersModel]()
     {

@@ -43,6 +43,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QVariantAnimation>
 #include <QWindow>
@@ -337,6 +339,8 @@ DialogFrame::DialogFrame(QDialog *dialog)
     Q_ASSERT(bodyLayout);
 
     const QSize initialSize = m_dialog->size();
+    // The field that was chosen for the first input loses the focus when it moves into the frame
+    QWidget *focusWidget = m_dialog->focusWidget();
     QDialogButtonBox *buttonBox = takeButtonBox(bodyLayout);
 
     m_surface = new DialogSurface(m_isFramed, m_dialog);
@@ -402,6 +406,8 @@ DialogFrame::DialogFrame(QDialog *dialog)
     auto *layout = new QVBoxLayout(m_dialog);
     layout->setContentsMargins(m_isFramed ? SHADOW_MARGINS : QMargins());
     layout->addWidget(m_surface);
+    if (focusWidget)
+        focusWidget->setFocus();
 
     if (m_isFramed && !m_dialog->testAttribute(Qt::WA_WState_Created))
     {
@@ -636,6 +642,16 @@ void DialogFrame::fitHeight()
 
 void DialogFrame::onShown()
 {
+    // Contents that only scroll up and down are never cut off at the side
+    for (QScrollArea *scrollArea : asConst(m_dialog->findChildren<QScrollArea *>()))
+    {
+        if (scrollArea->widget() && (scrollArea->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff))
+        {
+            scrollArea->setMinimumWidth(scrollArea->widget()->minimumSizeHint().width()
+                    + scrollArea->verticalScrollBar()->sizeHint().width());
+        }
+    }
+
     fitHeight();
     if (const QWidget *window = m_dialog->parentWidget() ? m_dialog->parentWidget()->window() : nullptr
             ; m_isFramed && window && window->isVisible() && !window->isMinimized())

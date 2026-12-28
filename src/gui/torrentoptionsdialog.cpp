@@ -42,25 +42,16 @@
 #include "base/bittorrent/torrent.h"
 #include "base/global.h"
 #include "base/unicodestrings.h"
+#include "design/dialogframe.h"
 #include "ui_torrentoptionsdialog.h"
 #include "utils.h"
 
 #define SETTINGS_KEY(name) u"TorrentOptionsDialog/" name
 
-namespace
-{
-    void updateSliderValue(QSlider *slider, const int value)
-    {
-        if (value > slider->maximum())
-            slider->setMaximum(value);
-        slider->setValue(value);
-    }
-}
-
 TorrentOptionsDialog::TorrentOptionsDialog(QWidget *parent, const QList<BitTorrent::Torrent *> &torrents)
     : QDialog {parent}
     , m_ui {new Ui::TorrentOptionsDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
     , m_currentCategoriesString {u"--%1--"_s.arg(tr("Currently used categories"))}
 {
     Q_ASSERT(!torrents.empty());
@@ -244,27 +235,9 @@ TorrentOptionsDialog::TorrentOptionsDialog(QWidget *parent, const QList<BitTorre
         m_ui->comboCategory->addItem(category);
     }
 
-    const bool isAltLimitEnabled = session->isAltGlobalSpeedLimitEnabled();
-    const int globalUploadLimit = isAltLimitEnabled
-            ? (session->altGlobalUploadSpeedLimit() / 1024)
-            : (session->globalUploadSpeedLimit() / 1024);
-    const int globalDownloadLimit = isAltLimitEnabled
-            ? (session->altGlobalDownloadSpeedLimit() / 1024)
-            : (session->globalDownloadSpeedLimit() / 1024);
-
     const int uploadVal = std::max(0, (firstTorrentUpLimit / 1024));
     const int downloadVal = std::max(0, (firstTorrentDownLimit / 1024));
-    int maxUpload = (globalUploadLimit <= 0) ? 10000 : globalUploadLimit;
-    int maxDownload = (globalDownloadLimit <= 0) ? 10000 : globalDownloadLimit;
 
-    // This can happen for example if global rate limit is lower than torrent rate limit.
-    if (uploadVal > maxUpload)
-        maxUpload = uploadVal;
-    if (downloadVal > maxDownload)
-        maxDownload = downloadVal;
-
-    m_ui->sliderUploadLimit->setMaximum(maxUpload);
-    m_ui->sliderUploadLimit->setValue(allSameUpLimit ? uploadVal : (maxUpload / 2));
     if (allSameUpLimit)
     {
         m_ui->spinUploadLimit->setValue(uploadVal);
@@ -277,8 +250,6 @@ TorrentOptionsDialog::TorrentOptionsDialog(QWidget *parent, const QList<BitTorre
         connect(m_ui->spinUploadLimit, &QSpinBox::valueChanged, this, &TorrentOptionsDialog::handleUpSpeedLimitChanged);
     }
 
-    m_ui->sliderDownloadLimit->setMaximum(maxDownload);
-    m_ui->sliderDownloadLimit->setValue(allSameDownLimit ? downloadVal : (maxDownload / 2));
     if (allSameDownLimit)
     {
         m_ui->spinDownloadLimit->setValue(downloadVal);
@@ -378,23 +349,18 @@ TorrentOptionsDialog::TorrentOptionsDialog(QWidget *parent, const QList<BitTorre
     connect(m_ui->checkUseDownloadPath, &QCheckBox::clicked, this, &TorrentOptionsDialog::handleUseDownloadPathChanged);
     connect(m_ui->comboCategory, &QComboBox::activated, this, &TorrentOptionsDialog::handleCategoryChanged);
 
-    // Sync up/down speed limit sliders with their corresponding spinboxes
-    connect(m_ui->sliderUploadLimit, &QSlider::valueChanged, m_ui->spinUploadLimit, &QSpinBox::setValue);
-    connect(m_ui->sliderDownloadLimit, &QSlider::valueChanged, m_ui->spinDownloadLimit, &QSpinBox::setValue);
-    connect(m_ui->spinUploadLimit, &QSpinBox::valueChanged, this, [this](const int value) { updateSliderValue(m_ui->sliderUploadLimit, value); });
-    connect(m_ui->spinDownloadLimit, &QSpinBox::valueChanged, this, [this](const int value) { updateSliderValue(m_ui->sliderDownloadLimit, value); });
-
-    m_ui->scrollArea->widget()->adjustSize();
+    m_frame = new DialogFrame(this);
+    m_frame->setSubtitle((torrents.size() == 1) ? torrents.first()->name() : tr("%1 torrents").arg(torrents.size()));
 
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
     else
-        adjustSize();
+        m_frame->resize({640, 616});
 }
 
 TorrentOptionsDialog::~TorrentOptionsDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 

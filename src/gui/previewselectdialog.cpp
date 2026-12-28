@@ -52,7 +52,7 @@ PreviewSelectDialog::PreviewSelectDialog(QWidget *parent, const BitTorrent::Torr
     : QDialog(parent)
     , m_ui {new Ui::PreviewSelectDialog}
     , m_files {new QButtonGroup(this)}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
 {
     m_ui->setupUi(this);
 

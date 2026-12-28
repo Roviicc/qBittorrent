@@ -36,6 +36,8 @@
 #include "base/utils/io.h"
 #include "base/utils/misc.h"
 #include "base/version.h"
+#include "design/designtokens.h"
+#include "design/dialogframe.h"
 #include "ui_aboutdialog.h"
 #include "uithememanager.h"
 #include "utils.h"
@@ -51,37 +53,26 @@ using namespace Qt::Literals::StringLiterals;
 AboutDialog::AboutDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui {new Ui::AboutDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
 {
     m_ui->setupUi(this);
 
-    // Title
-    m_ui->labelName->setText(QStringLiteral("<b><h2>qBittorrent " QBT_VERSION "</h2></b>"));
-
-    m_ui->logo->setPixmap(UIThemeManager::instance()->getScaledPixmap(u"qbittorrent-tray"_s, 32));
+    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     // About
-    const QString aboutText =
-        u"<p style=\"white-space: pre-wrap;\">"
-        u"%1\n\n"
-        u"%2\n\n"
-        u"<table>"
-        u"<tr><td>%3</td><td><a href=\"https://www.qbittorrent.org\">https://www.qbittorrent.org</a></td></tr>"
-        u"<tr><td>%4</td><td><a href=\"https://forum.qbittorrent.org\">https://forum.qbittorrent.org</a></td></tr>"
-        u"<tr><td>%5</td><td><a href=\"https://bugs.qbittorrent.org\">https://bugs.qbittorrent.org</a></td></tr>"
-        u"<tr><td>%6</td><td><a href=\"https://www.qbittorrent.org/donate\">https://www.qbittorrent.org/donate</a></td></tr>"
-        u"</table>"
-        u"</p>"_s
-        .arg(tr("An advanced BitTorrent client programmed in C++, based on Qt toolkit and libtorrent-rasterbar.")
-                .replace(u"C++"_s, u"C\u2060+\u2060+"_s) // make C++ non-breaking
-            , tr("Copyright %1 2006-2026 The qBittorrent project").arg(C_COPYRIGHT)
-            , tr("Home Page:")
-            , tr("Forum:")
-            , tr("Bug Tracker:")
-            , tr("Donate:"));
-    m_ui->labelAbout->setText(aboutText);
+    m_ui->labelName->setFont(Design::font(Design::TextStyle::DialogTitle));
+    m_ui->labelName->setText(u"qBittorrent " QBT_VERSION ""_s);
+    m_ui->logo->setPixmap(UIThemeManager::instance()->getScaledPixmap(u"qbittorrent-tray"_s, 48));
+    m_ui->labelDescription->setText(tr("An advanced BitTorrent client programmed in C++, based on Qt toolkit and libtorrent-rasterbar.")
+            .replace(u"C++"_s, u"C\u2060+\u2060+"_s)); // make C++ non-breaking
 
-    m_ui->labelMascot->setPixmap(Utils::Gui::scaledPixmap(Path(u":/icons/mascot.png"_s)));
+    const QString linkRow = u"<tr><td style=\"padding-right: 16px; padding-bottom: 8px;\">%1</td><td><a href=\"%2\">%2</a></td></tr>"_s;
+    m_ui->labelAbout->setText(u"<table cellspacing=\"0\" cellpadding=\"0\"><tr><td colspan=\"2\" style=\"padding-bottom: 12px;\">%1</td></tr>%2%3%4%5</table>"_s
+            .arg(tr("Copyright %1 2006-2026 The qBittorrent project").arg(C_COPYRIGHT)
+                , linkRow.arg(tr("Home Page:"), u"https://www.qbittorrent.org"_s)
+                , linkRow.arg(tr("Forum:"), u"https://forum.qbittorrent.org"_s)
+                , linkRow.arg(tr("Bug Tracker:"), u"https://bugs.qbittorrent.org"_s)
+                , linkRow.arg(tr("Donate:"), u"https://www.qbittorrent.org/donate"_s)));
 
     // Thanks
     if (const auto readResult = Utils::IO::readFile(Path(u":/thanks.html"_s), -1, QIODevice::Text))
@@ -109,13 +100,12 @@ AboutDialog::AboutDialog(QWidget *parent)
     m_ui->labelZlibVer->setText(Utils::Misc::zlibVersionString());
 
 #ifdef ENABLE_PLUGINS
-    const Qt::Alignment alignment = m_ui->labelZlib->alignment();
     const Qt::TextInteractionFlags interactionFlags = m_ui->labelZlibVer->textInteractionFlags();
 
     const int luaRow = m_ui->gridLayout->rowCount();
     auto *labelLua = new QLabel(m_ui->SoftwareUsedTab);
     labelLua->setObjectName("labelLua");
-    labelLua->setAlignment(alignment);
+    labelLua->setProperty("textStyle", u"secondary"_s);
     labelLua->setText(tr("Lua:"));
     m_ui->gridLayout->addWidget(labelLua, luaRow, 1);
     auto *labelLuaVer = new QLabel(m_ui->SoftwareUsedTab);
@@ -127,7 +117,7 @@ AboutDialog::AboutDialog(QWidget *parent)
     const int luaBridgeRow = m_ui->gridLayout->rowCount();
     auto *labelLuaBridge = new QLabel(m_ui->SoftwareUsedTab);
     labelLuaBridge->setObjectName("labelLuaBridge");
-    labelLuaBridge->setAlignment(alignment);
+    labelLuaBridge->setProperty("textStyle", u"secondary"_s);
     labelLuaBridge->setText(tr("LuaBridge:"));
     m_ui->gridLayout->addWidget(labelLuaBridge, luaBridgeRow, 1);
     auto *labelLuaBridgeVer = new QLabel(m_ui->SoftwareUsedTab);
@@ -146,15 +136,15 @@ AboutDialog::AboutDialog(QWidget *parent)
                                      "The database is licensed under the Creative Commons Attribution 4.0 International License"));
     m_ui->labelDBIP->setText(DBIPText);
 
+    m_frame = new DialogFrame(this);
+
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
-    else
-        adjustSize();
+        m_frame->resize(dialogSize);
 }
 
 AboutDialog::~AboutDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 

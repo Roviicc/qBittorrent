@@ -309,7 +309,8 @@ bool DesignStyle::eventFilter(QObject *object, QEvent *event)
     else if (event->type() == QEvent::Wheel)
     {
         // Scrolling a page must not change the numbers that pass under the pointer
-        if (auto *spinBox = qobject_cast<QAbstractSpinBox *>(object); spinBox && !spinBox->hasFocus())
+        const auto *spinBox = qobject_cast<QAbstractSpinBox *>(object);
+        if ((spinBox && !spinBox->hasFocus()) || qobject_cast<QComboBox *>(object))
         {
             event->ignore();
             return true;
@@ -366,6 +367,10 @@ void DesignStyle::polish(QWidget *widget)
     {
         widget->setAttribute(Qt::WA_Hover);
     }
+
+    // Scrolling a page must not move the focus either
+    if ((qobject_cast<QComboBox *>(widget) || qobject_cast<QAbstractSpinBox *>(widget)) && (widget->focusPolicy() == Qt::WheelFocus))
+        widget->setFocusPolicy(Qt::StrongFocus);
 
     if (const auto *view = qobject_cast<QAbstractItemView *>(widget))
         view->viewport()->setAttribute(Qt::WA_Hover);
@@ -519,17 +524,18 @@ void DesignStyle::drawPrimitive(const PrimitiveElement element, const QStyleOpti
         const Qt::CheckState state = option->state.testFlag(State_NoChange) ? Qt::PartiallyChecked
                 : option->state.testFlag(State_On) ? Qt::Checked : Qt::Unchecked;
 
-        if ((element == PE_IndicatorCheckBox) && widget && widget->property("switch").toBool())
+        if (widget && widget->property("switch").toBool())
         {
             const PainterGuard guard {painter};
             if (!enabled)
                 painter->setOpacity(0.45);
-            const QRectF rect = option->rect;
+            const QSize size {pixelMetric(PM_IndicatorWidth, option, widget), pixelMetric(PM_IndicatorHeight, option, widget)};
+            const QRectF rect = alignedRect(option->direction, Qt::AlignCenter, size, option->rect);
             const bool on = (state == Qt::Checked);
             drawBox(painter, rect, (rect.height() / 2), Design::color(on ? (hovered ? Token::BgFillHover : Token::BgFill) : Token::BorderField));
-            const qreal size = rect.height() - 4;
+            const qreal knobSize = rect.height() - 4;
             const bool atEnd = (on == (option->direction == Qt::LeftToRight));
-            drawBox(painter, {(atEnd ? (rect.right() - size - 2) : (rect.left() + 2)), (rect.top() + 2), size, size}, (size / 2), Qt::white);
+            drawBox(painter, {(atEnd ? (rect.right() - knobSize - 2) : (rect.left() + 2)), (rect.top() + 2), knobSize, knobSize}, (knobSize / 2), Qt::white);
             return;
         }
 
