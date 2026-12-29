@@ -29,16 +29,16 @@
 #include "downloadfromurldialog.h"
 
 #include <QClipboard>
+#include <QFileInfo>
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
-#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QStringView>
 
 #include "base/net/downloadmanager.h"
+#include "design/dialogframe.h"
 #include "ui_downloadfromurldialog.h"
 #include "utils.h"
 
@@ -61,15 +61,30 @@ namespace
 DownloadFromURLDialog::DownloadFromURLDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui(new Ui::DownloadFromURLDialog)
-    , m_storeDialogSize(SETTINGS_KEY(u"Size"_s))
+    , m_storeDialogSize(SETTINGS_KEY(u"FrameSize"_s))
 {
     m_ui->setupUi(this);
+
+    m_frame = new DialogFrame(this);
+    m_ui->linksError->setField(m_ui->textUrls);
 
     m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("Download"));
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &DownloadFromURLDialog::onSubmit);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-    m_ui->textUrls->setWordWrapMode(QTextOption::NoWrap);
+    connect(m_ui->dropArea, &DropArea::browseRequested, this, [this]
+    {
+        emit browseRequested();
+    });
+    connect(m_ui->dropArea, &DropArea::filesDropped, this, [this](const QStringList &paths)
+    {
+        emit urlsReadyToBeDownloaded(paths);
+        if (links().isEmpty())
+            accept();
+    });
+
+    // A long link has no spaces
+    m_ui->textUrls->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
 
     // Paste clipboard if there is an URL in it
     const QString clipboardText = qApp->clipboard()->text();
@@ -94,46 +109,68 @@ DownloadFromURLDialog::DownloadFromURLDialog(QWidget *parent)
     {
         m_ui->textUrls->setText(urls.join(u'\n') + u"\n");
         m_ui->textUrls->moveCursor(QTextCursor::End);
-        m_ui->buttonBox->setFocus();
+        m_ui->buttonBox->button(QDialogButtonBox::Ok)->setFocus();
     }
 
+    connect(m_ui->textUrls, &QTextEdit::textChanged, this, &DownloadFromURLDialog::updateState);
+    updateState();
+
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 DownloadFromURLDialog::~DownloadFromURLDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
+}
+
+bool DownloadFromURLDialog::hasLinks() const
+{
+    return !links().isEmpty();
+}
+
+QStringList DownloadFromURLDialog::links() const
+{
+    const QString plainText = m_ui->textUrls->toPlainText();
+
+    // process urls in the original order as from the widget
+    QStringList urlList;
+    for (QStringView url : asConst(QStringView(plainText).split(u'\n')))
+    {
+        url = url.trimmed();
+        if (!url.isEmpty() && !urlList.contains(url))
+            urlList.append(url.toString());
+    }
+
+    return urlList;
+}
+
+void DownloadFromURLDialog::updateState()
+{
+    // The message goes away while the user corrects the links
+    m_ui->linksError->setText({});
+    m_ui->labelHint->show();
+    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!links().isEmpty());
 }
 
 void DownloadFromURLDialog::onSubmit()
 {
-    const QString plainText = m_ui->textUrls->toPlainText();
-    const QList<QStringView> urls = QStringView(plainText).split(u'\n');
+    const QStringList urlList = links();
+    if (urlList.isEmpty())
+        return;
 
-    // process urls in the original order as from the widget
-    QSet<QStringView> uniqueURLs;
-    QStringList urlList;
-    urlList.reserve(urls.size());
-
-    for (QStringView url : urls)
+    const QStringList lines = m_ui->textUrls->toPlainText().split(u'\n');
+    for (qsizetype i = 0; i < lines.size(); ++i)
     {
-        url = url.trimmed();
-
-        if (url.isEmpty())
+        const QString line = lines[i].trimmed();
+        if (line.isEmpty() || isDownloadable(line) || QFileInfo::exists(line))
             continue;
 
-        if (!uniqueURLs.contains(url))
-        {
-            uniqueURLs.insert(url);
-            urlList << url.toString();
-        }
-    }
-
-    if (urlList.isEmpty())
-    {
-        QMessageBox::warning(this, tr("No URL entered"), tr("Please type at least one URL."));
+        // The dialog stays open, so that nothing has to be typed again
+        m_ui->linksError->setText(tr("Line %1 is not a torrent link.").arg(i + 1));
+        m_ui->labelHint->hide();
+        m_ui->textUrls->setFocus();
         return;
     }
 

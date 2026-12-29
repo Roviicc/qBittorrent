@@ -30,6 +30,7 @@
 
 #include "base/global.h"
 #include "addtorrentparamswidget.h"
+#include "design/dialogframe.h"
 #include "ui_watchedfolderoptionsdialog.h"
 
 #define SETTINGS_KEY(name) u"WatchedFolderOptionsDialog/" name
@@ -39,13 +40,15 @@ WatchedFolderOptionsDialog::WatchedFolderOptionsDialog(
     : QDialog {parent}
     , m_ui {new Ui::WatchedFolderOptionsDialog}
     , m_addTorrentParamsWidget {new AddTorrentParamsWidget(watchedFolderOptions.addTorrentParams)}
-    , m_storeDialogSize {SETTINGS_KEY(u"DialogSize"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
 {
     m_ui->setupUi(this);
-    m_ui->groupBoxParameters->layout()->addWidget(m_addTorrentParamsWidget);
+    m_ui->parametersLayout->addWidget(m_addTorrentParamsWidget);
 
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    m_frame = new DialogFrame(this);
 
     loadState();
 }
@@ -54,6 +57,11 @@ WatchedFolderOptionsDialog::~WatchedFolderOptionsDialog()
 {
     saveState();
     delete m_ui;
+}
+
+void WatchedFolderOptionsDialog::setFolder(const Path &folder)
+{
+    m_frame->setSubtitle(folder.toString());
 }
 
 TorrentFilesWatcher::WatchedFolderOptions WatchedFolderOptionsDialog::watchedFolderOptions() const
@@ -68,10 +76,10 @@ TorrentFilesWatcher::WatchedFolderOptions WatchedFolderOptionsDialog::watchedFol
 void WatchedFolderOptionsDialog::loadState()
 {
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 void WatchedFolderOptionsDialog::saveState()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
 }

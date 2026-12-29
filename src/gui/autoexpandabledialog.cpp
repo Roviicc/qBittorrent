@@ -29,14 +29,18 @@
 #include "autoexpandabledialog.h"
 
 #include "base/path.h"
+#include "design/dialogframe.h"
 #include "ui_autoexpandabledialog.h"
-#include "utils.h"
 
 AutoExpandableDialog::AutoExpandableDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui(new Ui::AutoExpandableDialog)
 {
     m_ui->setupUi(this);
+
+    m_ui->textError->setField(m_ui->textEdit);
+    connect(m_ui->textEdit, &QLineEdit::textChanged, this, [this] { m_ui->textError->setText({}); });
+    new DialogFrame(this);
 
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -75,35 +79,34 @@ QString AutoExpandableDialog::getText(QWidget *parent, const QString &title, con
     return d.m_ui->textEdit->text();
 }
 
-void AutoExpandableDialog::showEvent(QShowEvent *e)
+std::optional<QString> AutoExpandableDialog::getValidText(QWidget *parent, const QString &title, const QString &label
+        , const QString &text, const Validator &validator, const Qt::InputMethodHints inputMethodHints, const QLineEdit::EchoMode mode)
 {
-    // Overriding showEvent is required for consistent UI with fixed size under custom DPI
-    QDialog::showEvent(e);
+    AutoExpandableDialog dialog {parent};
+    dialog.setWindowTitle(title);
+    dialog.m_ui->textLabel->setText(label);
+    dialog.m_ui->textEdit->setEchoMode(mode);
+    dialog.m_ui->textEdit->setInputMethodHints(inputMethodHints);
+    dialog.m_ui->textEdit->setText(text);
+    dialog.m_ui->textEdit->selectAll();
+    dialog.m_validator = validator;
 
-    // Show dialog and resize textbox to fit the text
-    // NOTE: For unknown reason QFontMetrics gets more accurate when called from showEvent.
-    int wd = m_ui->textEdit->fontMetrics().horizontalAdvance(m_ui->textEdit->text()) + 4;
+    if (dialog.exec() != QDialog::Accepted)
+        return std::nullopt;
+    return dialog.m_ui->textEdit->text();
+}
 
-    if (!windowTitle().isEmpty())
+void AutoExpandableDialog::accept()
+{
+    if (m_validator)
     {
-        // not really the font metrics in window title, so we enlarge it a bit,
-        // including the small icon and close button width
-        int w = fontMetrics().horizontalAdvance(windowTitle()) * 1.8;
-        wd = std::max(wd, w);
+        if (const QString error = m_validator(m_ui->textEdit->text()); !error.isEmpty())
+        {
+            m_ui->textError->setText(error);
+            m_ui->textEdit->setFocus();
+            return;
+        }
     }
 
-    if (!m_ui->textLabel->text().isEmpty())
-    {
-        int w = m_ui->textLabel->fontMetrics().horizontalAdvance(m_ui->textLabel->text());
-        wd = std::max(wd, w);
-    }
-
-    // Now resize the dialog to fit the contents
-    // max width of text from either of: label, title, textedit
-    // If the value is less than dialog default size, default size is used
-    if (wd > width())
-    {
-        QSize size = {width() - m_ui->verticalLayout->sizeHint().width() + wd, height()};
-        resize(size);
-    }
+    QDialog::accept();
 }

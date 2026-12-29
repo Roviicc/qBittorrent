@@ -43,6 +43,12 @@ Code from other projects:
   license: MIT
   url: https://kunitoki.github.io/LuaBridge3
 
+Fonts Authors:
+* files: src/gui/design/fonts/*.otf
+  copyright: The Inter Project Authors
+  license: OFL-1.1
+  url: https://github.com/rsms/inter
+
 Images Authors:
 * files: src/icons/qbittorrent-tray.svg
   copyright: Provided by HVS <hvs linuxmail org> (raster first proposal) and Atif Afzal(@atfzl github) <atif5801@gmail.com> (vectorized and modified)
@@ -56,6 +62,10 @@ Images Authors:
   copyright: lipis/flag-icons
   license: MIT
   url: https://github.com/lipis/flag-icons/
+
+* files: src/icons/design/*.svg src/icons/design/sidebar/*.svg
+  copyright: Roviicc (Roveec Icons, drawn for this version of qBittorrent)
+  license: GPLv2+
 
 * file: src/webui/www/private/images/tabs.gif
   copyright: Greg Houston <gregory.houston@gmail.com>

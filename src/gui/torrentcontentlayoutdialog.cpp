@@ -38,6 +38,7 @@
 #include "torrentcontentlayoutmodel.h"
 #include "uithememanager.h"
 #include "utils.h"
+#include "design/dialogframe.h"
 #include "ui_torrentcontentlayoutdialog.h"
 
 #define SETTINGS_KEY(name) u"GUI/TorrentContentLayoutDialog/" name
@@ -71,7 +72,7 @@ TorrentContentLayoutDialog::TorrentContentLayoutDialog(BitTorrent::TorrentConten
 TorrentContentLayoutDialog::TorrentContentLayoutDialog(BitTorrent::TorrentContentHandler *contentHandler, const QSet<int> &selectedIndexes, QWidget *parent)
     : QDialog(parent)
     , m_ui {new Ui::TorrentContentLayoutDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
+    , m_storeDialogSize {SETTINGS_KEY(u"FrameSize"_s)}
     , m_storeViewState {SETTINGS_KEY(u"ViewState"_s)}
 {
     m_ui->setupUi(this);
@@ -134,15 +135,20 @@ TorrentContentLayoutDialog::TorrentContentLayoutDialog(BitTorrent::TorrentConten
     connect(m_ui->pathListView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &TorrentContentLayoutDialog::populateCommonPath);
     connect(m_ui->commonPathEdit, &QLineEdit::textEdited, this, &TorrentContentLayoutDialog::onCommonPathEdited);
 
-    if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+    m_frame = new DialogFrame(this);
 
-    m_ui->pathListView->header()->restoreState(m_storeViewState);
+    if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
+        m_frame->resize(dialogSize);
+
+    if (const QByteArray viewState = m_storeViewState; !viewState.isEmpty())
+        m_ui->pathListView->header()->restoreState(viewState);
+    else
+        m_ui->pathListView->header()->resizeSection(0, 64);
 }
 
 TorrentContentLayoutDialog::~TorrentContentLayoutDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     m_storeViewState = m_ui->pathListView->header()->saveState();
     delete m_ui;
 }

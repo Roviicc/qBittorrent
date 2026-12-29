@@ -43,6 +43,8 @@ namespace BitTorrent
     struct TorrentCreatorResult;
 }
 
+class DialogFrame;
+
 namespace Ui
 {
     class TorrentCreatorDialog;
@@ -57,6 +59,9 @@ public:
     TorrentCreatorDialog(QWidget *parent = nullptr, const Path &defaultPath = {});
     ~TorrentCreatorDialog() override;
     void updateInputPath(const Path &path);
+
+signals:
+    void creationFinished();
 
 private slots:
     void updateProgressBar(int progress);
@@ -73,7 +78,8 @@ private:
 
     void saveSettings();
     void loadSettings();
-    void setInteractionEnabled(bool enabled) const;
+    void setInteractionEnabled(bool enabled);
+    void reject() override;
 
     int getPieceSize() const;
 #ifdef QBT_USES_LIBTORRENT2
@@ -83,6 +89,8 @@ private:
 #endif
 
     Ui::TorrentCreatorDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
+    bool m_isCreating = false;
     QThreadPool *m_threadPool = nullptr;
 
     // settings

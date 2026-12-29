@@ -38,9 +38,11 @@
 #include "base/preferences.h"
 #include "base/torrentfileguard.h"
 #include "addnewtorrentdialog.h"
+#include "design/feedback.h"
 #include "interfaces/iguiapplication.h"
 #include "mainwindow.h"
-#include "raisedmessagebox.h"
+#include "reviewtorrentsdialog.h"
+#include "transferlistwidget.h"
 
 namespace
 {
@@ -81,6 +83,37 @@ GUIAddTorrentManager::GUIAddTorrentManager(IGUIApplication *app, BitTorrent::Ses
     : GUIApplicationComponent(app, session, parent)
 {
     connect(btSession(), &BitTorrent::Session::metadataDownloaded, this, &GUIAddTorrentManager::onMetadataDownloaded);
+    connect(this, &AddTorrentManager::duplicateTorrentDetected, this
+            , [this](const QString &source, BitTorrent::Torrent *torrent)
+    {
+        // A link is downloaded first, so its result comes later
+        const bool isAddedByUser = m_sourcesAddedByUser.remove(source) || m_isAddedByUser;
+        if (!isAddedByUser || !torrent)
+            return;
+
+        const Toast *toast = Toast::show(this->app()->mainWindow(), Toast::Type::Info
+                , tr("“%1” is already in the transfer list.").arg(torrent->name()), tr("Show in list"));
+        connect(toast, &Toast::actionTriggered, this, [this, torrent = QPointer<BitTorrent::Torrent>(torrent)]
+        {
+            if (torrent)
+                this->app()->mainWindow()->showTorrent(torrent);
+        });
+    });
+    connect(this, &AddTorrentManager::torrentAdded, this, [this](const QString &source, BitTorrent::Torrent *torrent)
+    {
+        // The transfer list shows it itself
+        MainWindow *mainWindow = this->app()->mainWindow();
+        if (!m_sourcesAddedByUser.remove(source) || mainWindow->isTransferListShown())
+            return;
+
+        const Toast *toast = Toast::show(mainWindow, Toast::Type::Success, tr("Added “%1”.").arg(torrent->name()), tr("Show in list"));
+        connect(toast, &Toast::actionTriggered, this, [this, torrent = QPointer<BitTorrent::Torrent>(torrent)]
+        {
+            if (torrent)
+                this->app()->mainWindow()->showTorrent(torrent);
+        });
+    });
+    connect(this, &AddTorrentManager::addTorrentFailed, this, [this](const QString &source) { m_sourcesAddedByUser.remove(source); });
 }
 
 GUIAddTorrentManager::~GUIAddTorrentManager()
@@ -93,6 +126,13 @@ GUIAddTorrentManager::~GUIAddTorrentManager()
         // already deleted core components when deleting later
         delete dialog;
     }
+
+    if (m_reviewDialog)
+    {
+        m_reviewDialog->disconnect(this);
+        m_reviewDialog->reject();
+        delete m_reviewDialog;
+    }
 }
 
 bool GUIAddTorrentManager::addTorrent(const QString &source, const BitTorrent::AddTorrentParams &params, const AddTorrentOption option)
@@ -102,12 +142,21 @@ bool GUIAddTorrentManager::addTorrent(const QString &source, const BitTorrent::A
     if (source.isEmpty())
         return false;
 
+    // A torrent that was removed a moment ago can be added again
+    app()->mainWindow()->transferListWidget()->finishRemoval();
+
     const auto *pref = Preferences::instance();
 
     if ((option == AddTorrentOption::SkipDialog)
             || ((option == AddTorrentOption::Default) && !pref->isAddNewTorrentDialogEnabled()))
     {
-        return AddTorrentManager::addTorrent(source, params);
+        // The dialog would tell it
+        m_isAddedByUser = (option == AddTorrentOption::Default);
+        const bool isAdded = AddTorrentManager::addTorrent(source, params);
+        m_isAddedByUser = false;
+        if (isAdded)
+            m_sourcesAddedByUser.insert(source);
+        return isAdded;
     }
 
     if (Net::DownloadManager::hasSupportedScheme(source))
@@ -154,6 +203,175 @@ bool GUIAddTorrentManager::addTorrent(const QString &source, const BitTorrent::A
     return false;
 }
 
+void GUIAddTorrentManager::addTorrents(const QStringList &sources, const BitTorrent::AddTorrentParams &params, const AddTorrentOption option)
+{
+    const bool isDialogSkipped = (option == AddTorrentOption::SkipDialog)
+            || ((option == AddTorrentOption::Default) && !Preferences::instance()->isAddNewTorrentDialogEnabled());
+    if ((sources.size() < 2) || isDialogSkipped)
+    {
+        for (const QString &source : sources)
+            addTorrent(source, params, option);
+        return;
+    }
+
+    app()->mainWindow()->transferListWidget()->finishRemoval();
+
+    struct ParsedTorrent
+    {
+        QString source;
+        std::optional<BitTorrent::TorrentDescriptor> torrentDescr;
+    };
+    // Sources and names
+    QList<std::pair<QString, QString>> existingTorrents;
+    QList<ParsedTorrent> parsedTorrents;
+    parsedTorrents.reserve(sources.size());
+    QSet<BitTorrent::InfoHash> infoHashes;
+
+    for (const QString &source : sources)
+    {
+        if (source.isEmpty())
+            continue;
+
+        if (Net::DownloadManager::hasSupportedScheme(source))
+        {
+            const bool isKnown = std::ranges::any_of(asConst(parsedTorrents), [&source](const ParsedTorrent &torrent) { return torrent.source == source; });
+            if (!isKnown)
+                parsedTorrents.append({source, std::nullopt});
+            continue;
+        }
+
+        std::shared_ptr<TorrentFileGuard> torrentFileGuard;
+        auto result = BitTorrent::TorrentDescriptor::parse(source);
+        if (!result && !source.startsWith(u"magnet:", Qt::CaseInsensitive))
+        {
+            const Path path {source.startsWith(u"file://", Qt::CaseInsensitive)
+                    ? QUrl::fromEncoded(source.toLocal8Bit()).toLocalFile() : source};
+            torrentFileGuard = std::make_shared<TorrentFileGuard>(path);
+            result = BitTorrent::TorrentDescriptor::loadFromFile(path);
+        }
+        if (!result)
+        {
+            handleAddTorrentFailed(source, result.error());
+            continue;
+        }
+
+        const BitTorrent::TorrentDescriptor &torrentDescr = result.value();
+        const BitTorrent::InfoHash infoHash = torrentDescr.infoHash();
+        if (BitTorrent::Torrent *torrent = btSession()->findTorrent(infoHash))
+        {
+            handleDuplicateTorrent(source, torrentDescr, torrent);
+            existingTorrents.append({source, torrent->name()});
+            continue;
+        }
+        if (infoHashes.contains(infoHash) || m_dialogs.contains(infoHash) || (m_reviewDialog && m_reviewDialog->contains(infoHash)))
+            continue;
+
+        infoHashes.insert(infoHash);
+        if (torrentFileGuard)
+            setTorrentFileGuard(source, torrentFileGuard);
+        parsedTorrents.append({source, torrentDescr});
+    }
+
+    if (parsedTorrents.isEmpty())
+        return;
+
+    if ((parsedTorrents.size() == 1) && existingTorrents.isEmpty() && !m_reviewDialog)
+    {
+        const ParsedTorrent &torrent = parsedTorrents.first();
+        if (torrent.torrentDescr)
+            processTorrent(torrent.source, *torrent.torrentDescr, params);
+        else
+            addTorrent(torrent.source, params, option);
+        return;
+    }
+
+    ReviewTorrentsDialog *dialog = reviewDialog(params);
+    for (const ParsedTorrent &torrent : asConst(parsedTorrents))
+    {
+        if (torrent.torrentDescr)
+            dialog->addTorrent(torrent.source, *torrent.torrentDescr);
+        else
+            dialog->addLink(torrent.source);
+    }
+    for (const auto &[source, name] : asConst(existingTorrents))
+        dialog->addExistingTorrent(source, name);
+    dialog->show();
+}
+
+ReviewTorrentsDialog *GUIAddTorrentManager::reviewDialog(const BitTorrent::AddTorrentParams &params)
+{
+    if (m_reviewDialog)
+        return m_reviewDialog;
+
+#ifdef Q_OS_MACOS
+    const bool attached = false;
+#else
+    const bool attached = Preferences::instance()->isAddNewTorrentDialogAttached();
+#endif
+
+    m_reviewDialog = new ReviewTorrentsDialog(params, (attached ? app()->mainWindow() : nullptr));
+    m_reviewDialog->setAttribute(Qt::WA_DeleteOnClose);
+    if (attached)
+        m_reviewDialog->setWindowModality(Qt::WindowModal);
+    else
+        m_reviewDialog->setWindowFlags(Qt::Window);
+
+    connect(m_reviewDialog, &ReviewTorrentsDialog::torrentAccepted, this
+            , [this](const QString &source, const BitTorrent::TorrentDescriptor &torrentDescr, const BitTorrent::AddTorrentParams &torrentParams)
+    {
+        addTorrentToSession(source, torrentDescr, torrentParams);
+    });
+    connect(m_reviewDialog, &ReviewTorrentsDialog::linkAccepted, this
+            , [this](const QString &url, const BitTorrent::AddTorrentParams &torrentParams)
+    {
+        AddTorrentManager::addTorrent(url, torrentParams);
+    });
+    connect(m_reviewDialog, &ReviewTorrentsDialog::torrentRejected, this, [this](const QString &source)
+    {
+        releaseTorrentFileGuard(source);
+    });
+    connect(m_reviewDialog, &QDialog::finished, this, [this] { m_reviewDialog.clear(); });
+
+    return m_reviewDialog;
+}
+
+void GUIAddTorrentManager::showExistingTorrentDialog(const BitTorrent::TorrentDescriptor &torrentDescr, BitTorrent::Torrent *torrent)
+{
+    BitTorrent::TorrentDescriptor shownDescr = torrentDescr;
+    if (!shownDescr.info() && torrent->hasMetadata())
+        shownDescr.setTorrentInfo(torrent->info());
+
+    // We cannot merge trackers for private torrent but we still notify user
+    // about duplicate torrent if confirmation dialog is enabled.
+    const bool isPrivate = torrent->isPrivate() || (shownDescr.info() && shownDescr.info()->isPrivate());
+
+    BitTorrent::AddTorrentParams params;
+    params.category = torrent->category();
+    params.tags = torrent->tags();
+    params.savePath = torrent->savePath();
+    params.useAutoTMM = torrent->isAutoTMMEnabled();
+
+    auto *dialog = new AddNewTorrentDialog(shownDescr, params, app()->mainWindow());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setExistingTorrent(torrent, !isPrivate);
+    connect(dialog, &AddNewTorrentDialog::mergeAccepted, this, [torrentDescr, torrent = QPointer<BitTorrent::Torrent>(torrent)]
+    {
+        // The torrent may have been removed while the dialog was open
+        if (torrent)
+        {
+            torrent->addTrackers(torrentDescr.trackers());
+            torrent->addUrlSeeds(torrentDescr.urlSeeds());
+        }
+    });
+    connect(dialog, &AddNewTorrentDialog::showInListRequested, this, [this, torrent = QPointer<BitTorrent::Torrent>(torrent)]
+    {
+        if (torrent)
+            app()->mainWindow()->showTorrent(torrent);
+    });
+    dialog->show();
+}
+
 void GUIAddTorrentManager::onDownloadFinished(const Net::DownloadResult &result)
 {
     const QString &source = result.url;
@@ -189,6 +407,9 @@ void GUIAddTorrentManager::onMetadataDownloaded(const BitTorrent::TorrentInfo &m
         if (metadata.matchesInfoHash(infoHash))
             dialog->updateMetadata(metadata);
     }
+
+    if (m_reviewDialog)
+        m_reviewDialog->updateMetadata(metadata);
 }
 
 bool GUIAddTorrentManager::processTorrent(const QString &source
@@ -220,28 +441,7 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
                 torrent->setMetadata(*torrentDescr.info());
             }
 
-            const bool isPrivate = torrent->isPrivate() || (hasMetadata && torrentDescr.info()->isPrivate());
-            const QString dialogCaption = tr("Torrent is already present");
-            if (isPrivate)
-            {
-                // We cannot merge trackers for private torrent but we still notify user
-                // about duplicate torrent if confirmation dialog is enabled.
-                RaisedMessageBox::warning(app()->mainWindow(), dialogCaption
-                        , tr("Torrent '%1' is already in the transfer list. Trackers cannot be merged because it is a private torrent.").arg(torrent->name()));
-            }
-            else
-            {
-                const bool mergeTrackers = btSession()->isMergeTrackersEnabled();
-                const QMessageBox::StandardButton btn = RaisedMessageBox::question(app()->mainWindow(), dialogCaption
-                        , tr("Torrent '%1' is already in the transfer list. Do you want to merge trackers from new source?").arg(torrent->name())
-                        , (QMessageBox::Yes | QMessageBox::No), (mergeTrackers ? QMessageBox::Yes : QMessageBox::No));
-                // The torrent may have been removed while the dialog was open
-                if ((btn == QMessageBox::Yes) && torrent)
-                {
-                    torrent->addTrackers(torrentDescr.trackers());
-                    torrent->addUrlSeeds(torrentDescr.urlSeeds());
-                }
-            }
+            showExistingTorrentDialog(torrentDescr, torrent);
         }
         else
         {
@@ -267,6 +467,8 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
     // Also improves the general convenience of adding multiple torrents.
     if (!attached)
         dlg->setWindowFlags(Qt::Window);
+    else
+        dlg->setWindowModality(Qt::WindowModal);
 
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     m_dialogs[infoHash] = dlg;
@@ -279,7 +481,8 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
                 torrentFileGuard->setAutoRemove(false);
         }
 
-        addTorrentToSession(source, torrentDescr, addTorrentParams);
+        if (addTorrentToSession(source, torrentDescr, addTorrentParams))
+            m_sourcesAddedByUser.insert(source);
     });
     connect(dlg, &AddNewTorrentDialog::torrentRejected, this, [this, source]
     {

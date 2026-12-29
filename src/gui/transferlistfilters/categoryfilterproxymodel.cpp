@@ -45,10 +45,21 @@ QString CategoryFilterProxyModel::categoryName(const QModelIndex &index) const
     return static_cast<CategoryFilterModel *>(sourceModel())->categoryName(mapToSource(index));
 }
 
+bool CategoryFilterProxyModel::isSpecialItem(const QModelIndex &index) const
+{
+    return CategoryFilterModel::isSpecialItem(mapToSource(index));
+}
+
 bool CategoryFilterProxyModel::lessThan(const QModelIndex &left, const QModelIndex &right) const
 {
-    // "All" and "Uncategorized" must be left in place
+    // "All" is always the first item and "Uncategorized" is always the last one
     if (CategoryFilterModel::isSpecialItem(left) || CategoryFilterModel::isSpecialItem(right))
-        return (left < right);
+    {
+        const auto position = [](const QModelIndex &index)
+        {
+            return !CategoryFilterModel::isSpecialItem(index) ? 1 : ((index.row() == 0) ? 0 : 2);
+        };
+        return position(left) < position(right);
+    }
     return m_naturalLessThan(left.data().toString(), right.data().toString());
 }

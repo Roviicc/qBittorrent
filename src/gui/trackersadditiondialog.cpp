@@ -30,7 +30,6 @@
 #include "trackersadditiondialog.h"
 
 #include <QList>
-#include <QMessageBox>
 #include <QSize>
 #include <QStringView>
 
@@ -41,6 +40,7 @@
 #include "base/net/downloadmanager.h"
 #include "base/preferences.h"
 #include "base/utils/number.h"
+#include "design/dialogframe.h"
 #include "gui/uithememanager.h"
 #include "ui_trackersadditiondialog.h"
 
@@ -50,7 +50,7 @@ TrackersAdditionDialog::TrackersAdditionDialog(QWidget *parent, BitTorrent::Torr
     : QDialog(parent)
     , m_ui(new Ui::TrackersAdditionDialog)
     , m_torrent(torrent)
-    , m_storeDialogSize(SETTINGS_KEY(u"Size"_s))
+    , m_storeDialogSize(SETTINGS_KEY(u"FrameSize"_s))
     , m_storeTrackersListURL(SETTINGS_KEY(u"TrackersListURL"_s))
 {
     m_ui->setupUi(this);
@@ -59,11 +59,15 @@ TrackersAdditionDialog::TrackersAdditionDialog(QWidget *parent, BitTorrent::Torr
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-    m_ui->downloadButton->setIcon(UIThemeManager::instance()->getIcon(u"downloading"_s, u"download"_s));
+    m_ui->downloadButton->setIcon(UIThemeManager::instance()->getIcon(u"torrent-download"_s, u"downloading"_s));
     connect(m_ui->downloadButton, &QAbstractButton::clicked, this, &TrackersAdditionDialog::onDownloadButtonClicked);
 
     connect(this, &QDialog::accepted, this, &TrackersAdditionDialog::onAccepted);
 
+    m_ui->listUrlError->setField(m_ui->lineEditListURL);
+    connect(m_ui->lineEditListURL, &QLineEdit::textChanged, this, [this] { m_ui->listUrlError->setText({}); });
+
+    m_frame = new DialogFrame(this);
     loadSettings();
 }
 
@@ -91,7 +95,8 @@ void TrackersAdditionDialog::onDownloadButtonClicked()
     const QString url = m_ui->lineEditListURL->text();
     if (url.isEmpty())
     {
-        QMessageBox::warning(this, tr("Trackers list URL error"), tr("The trackers list URL cannot be empty"));
+        m_ui->listUrlError->setText(tr("The trackers list URL cannot be empty"));
+        m_ui->lineEditListURL->setFocus();
         return;
     }
 
@@ -111,8 +116,7 @@ void TrackersAdditionDialog::onTorrentListDownloadFinished(const Net::DownloadRe
 
     if (result.status != Net::DownloadStatus::Success)
     {
-        QMessageBox::warning(this, tr("Download trackers list error")
-            , tr("Error occurred when downloading the trackers list. Reason: \"%1\"").arg(result.errorString));
+        m_ui->listUrlError->setText(tr("Error occurred when downloading the trackers list. Reason: \"%1\"").arg(result.errorString));
         return;
     }
 
@@ -128,13 +132,13 @@ void TrackersAdditionDialog::onTorrentListDownloadFinished(const Net::DownloadRe
 
 void TrackersAdditionDialog::saveSettings()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     m_storeTrackersListURL = m_ui->lineEditListURL->text();
 }
 
 void TrackersAdditionDialog::loadSettings()
 {
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
     m_ui->lineEditListURL->setText(m_storeTrackersListURL);
 }

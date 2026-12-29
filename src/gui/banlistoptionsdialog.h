@@ -29,11 +29,14 @@
 #pragma once
 
 #include <QDialog>
+#include <QModelIndexList>
 
 #include "base/settingvalue.h"
 
 class QSortFilterProxyModel;
 class QStringListModel;
+
+class DialogFrame;
 
 namespace Ui
 {
@@ -50,13 +53,16 @@ public:
     ~BanListOptionsDialog() override;
 
 private slots:
-    void on_buttonBox_accepted();
     void on_buttonBanIP_clicked();
-    void on_buttonDeleteIP_clicked();
-    void on_txtIP_textChanged(const QString &ip);
+    void on_txtIP_textChanged(const QString &text);
 
 private:
+    void accept() override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void removeAddresses(const QModelIndexList &rows);
+
     Ui::BanListOptionsDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
     QStringListModel *m_model = nullptr;
     QSortFilterProxyModel *m_sortFilter = nullptr;

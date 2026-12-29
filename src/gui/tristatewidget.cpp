@@ -59,6 +59,9 @@ QSize TriStateWidget::minimumSizeHint() const
     QStyleOptionMenuItem opt;
     opt.initFrom(this);
     opt.menuHasCheckableItems = true;
+    opt.checkType = QStyleOptionMenuItem::NonExclusive;
+    opt.text = m_text;
+    opt.maxIconWidth = style()->pixelMetric(QStyle::PM_SmallIconSize, &opt, this);
     const QSize contentSize = fontMetrics().size(Qt::TextSingleLine, m_text);
     return style()->sizeFromContents(QStyle::CT_MenuItem, &opt, contentSize, this);
 }
@@ -71,6 +74,8 @@ void TriStateWidget::paintEvent(QPaintEvent *)
     opt.checkType = QStyleOptionMenuItem::NonExclusive;
     opt.menuHasCheckableItems = true;
     opt.text = m_text;
+    // The text is in line with the entries that have an icon
+    opt.maxIconWidth = style()->pixelMetric(QStyle::PM_SmallIconSize, &opt, this);
 
     switch (m_checkState)
     {

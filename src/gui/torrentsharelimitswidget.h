@@ -72,6 +72,7 @@ private:
     void onRatioLimitModeChanged(int currentIndex, int previousIndex);
     void onSeedingTimeLimitModeChanged(int currentIndex, int previousIndex);
     void onInactiveSeedingTimeLimitModeChanged(int currentIndex, int previousIndex);
+    void updateValueFields();
     void resetDefaultItemsText();
 
     Ui::TorrentShareLimitsWidget *m_ui = nullptr;

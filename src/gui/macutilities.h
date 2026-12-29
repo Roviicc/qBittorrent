@@ -57,4 +57,6 @@ namespace MacUtils
     void closeNativeWindow(const QWidget *widget);
     void setupFileMenu(QMenu *fileMenu);
     void setupWindowMenu(QMenu *windowMenu);
+
+    bool isMotionReduced();
 }

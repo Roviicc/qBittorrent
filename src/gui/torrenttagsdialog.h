@@ -28,10 +28,17 @@
 
 #pragma once
 
+#include <utility>
+
 #include <QDialog>
+#include <QList>
 
 #include "base/settingvalue.h"
 #include "base/tagset.h"
+
+class QCheckBox;
+
+class DialogFrame;
 
 namespace Ui
 {
@@ -50,8 +57,13 @@ public:
     TagSet tags() const;
 
 private:
-    void addNewTag();
+    void accept() override;
+
+    void addTagWidget(const Tag &tag, bool isChecked);
+    bool addNewTag();
 
     Ui::TorrentTagsDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
+    QList<std::pair<Tag, QCheckBox *>> m_tagWidgets;
     SettingValue<QSize> m_storeDialogSize;
 };

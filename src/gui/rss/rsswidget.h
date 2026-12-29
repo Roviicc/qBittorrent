@@ -30,23 +30,34 @@
 
 #pragma once
 
+#include <QPointer>
+#include <QSet>
 #include <QWidget>
 
 #include "gui/guiapplicationcomponent.h"
 
-class LineEdit;
-class QListWidgetItem;
+class QPushButton;
 class QTreeWidgetItem;
+
+class AutomatedRssDownloader;
+class Banner;
+class EmptyState;
+class FeedListWidget;
+class LineEdit;
+class PageActions;
 
 namespace RSS
 {
     class Article;
+    class Feed;
 }
 
 namespace Ui
 {
     class RSSWidget;
 }
+
+struct PageView;
 
 class RSSWidget final : public GUIApplicationComponent<QWidget>
 {
@@ -57,18 +68,22 @@ public:
     explicit RSSWidget(IGUIApplication *app, QWidget *parent = nullptr);
     ~RSSWidget() override;
 
+    PageView currentView() const;
+    void showDownloader();
+    void goBack();
+
 public slots:
     void deleteSelectedItems();
     void updateRefreshInterval(int val) const;
 
 signals:
-    void openRSSSettingsLinkActivated();
+    void viewChanged();
     void unreadCountUpdated(int count);
 
 private slots:
-    void on_newFeedButton_clicked();
+    void addSubscription();
     void refreshAllFeeds();
-    void on_markReadButton_clicked();
+    void markSelectedItemsRead();
     void displayRSSListMenu(const QPoint &pos);
     void displayItemsListMenu();
     void renameSelectedRSSItem();
@@ -76,24 +91,45 @@ private slots:
     void refreshSelectedItems();
     void copySelectedFeedsURL();
     void handleCurrentFeedItemChanged(QTreeWidgetItem *currentItem);
-    void handleCurrentArticleItemChanged(QListWidgetItem *currentItem, QListWidgetItem *previousItem);
+    void handleArticleSelectionChanged();
     void openSelectedArticlesUrls();
     void downloadSelectedTorrents();
     void saveSlidersPosition();
     void restoreSlidersPosition();
-    void saveFeedListState();
     void askNewFolder();
     void saveFoldersOpenState();
     void loadFoldersOpenState();
-    void on_rssDownloaderBtn_clicked();
-    void handleSessionProcessingStateChanged(bool enabled);
     void handleUnreadCountChanged();
     void handleRSSFilterTextChanged(const QString &newFilter);
 
 private:
     bool eventFilter(QObject *obj, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void createHeaderActions();
+    void createSidebarContent();
+    void createEmptyStates();
     void renderArticle(const RSS::Article *article) const;
+    void requestTorrent(const QString &url);
+    void handleAddTorrentFailed(const QString &source, const QString &reason);
+    void updateArticleLayout();
+    void updateArticleListState();
+    void updateBanners();
+    void updatePage();
+    QList<RSS::Feed *> failedFeeds() const;
 
     Ui::RSSWidget *m_ui = nullptr;
     LineEdit *m_rssFilter = nullptr;
+    FeedListWidget *m_feedListWidget = nullptr;
+    // These are shown in other parts of the main window, which can delete them first
+    QPointer<PageActions> m_headerActions;
+    QPointer<QWidget> m_sidebarContent;
+    QPointer<AutomatedRssDownloader> m_downloader;
+    Banner *m_disabledBanner = nullptr;
+    Banner *m_errorBanner = nullptr;
+    QPushButton *m_errorButton = nullptr;
+    EmptyState *m_noFeedsState = nullptr;
+    EmptyState *m_noArticlesState = nullptr;
+    EmptyState *m_noSelectionState = nullptr;
+    QSet<QString> m_requestedTorrents;
+    bool m_isSplitterMoved = false;
 };

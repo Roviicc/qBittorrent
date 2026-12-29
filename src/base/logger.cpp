@@ -36,6 +36,8 @@
 
 namespace
 {
+    const int MAX_PROBLEMS = 200;
+
     template <typename T>
     QList<T> loadFromBuffer(const boost::circular_buffer_space_optimized<T> &src, const int offset = 0)
     {
@@ -121,6 +123,51 @@ QList<Log::Peer> Logger::getPeers(const int lastKnownId) const
         return {};
 
     return loadFromBuffer(m_peers, (size - diff));
+}
+
+void Logger::addProblem(Log::Problem problem)
+{
+    QWriteLocker locker(&m_lock);
+    m_problems.removeIf([&problem](const Log::Problem &other)
+    {
+        return (other.type == problem.type) && (other.subject == problem.subject)
+                && (other.torrentID == problem.torrentID) && (other.reason == problem.reason);
+    });
+    if (m_problems.size() >= MAX_PROBLEMS)
+        m_problems.removeFirst();
+
+    problem.id = m_problemCounter++;
+    problem.timestamp = QDateTime::currentSecsSinceEpoch();
+    m_problems.append(problem);
+    locker.unlock();
+
+    emit problemsChanged();
+    emit newProblem(problem);
+}
+
+void Logger::removeProblem(const int id)
+{
+    QWriteLocker locker(&m_lock);
+    const auto count = m_problems.removeIf([id](const Log::Problem &problem) { return problem.id == id; });
+    locker.unlock();
+
+    if (count > 0)
+        emit problemsChanged();
+}
+
+void Logger::clearProblems()
+{
+    QWriteLocker locker(&m_lock);
+    m_problems.clear();
+    locker.unlock();
+
+    emit problemsChanged();
+}
+
+QList<Log::Problem> Logger::problems() const
+{
+    const QReadLocker locker(&m_lock);
+    return m_problems;
 }
 
 void LogMsg(const QString &message, const Log::MsgType &type)

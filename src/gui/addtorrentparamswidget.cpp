@@ -34,7 +34,7 @@
 #include "base/bittorrent/torrent.h"
 #include "base/utils/compare.h"
 #include "base/utils/string.h"
-#include "flowlayout.h"
+#include "design/designicons.h"
 #include "fspathedit.h"
 #include "torrenttagsdialog.h"
 #include "ui_addtorrentparamswidget.h"
@@ -118,14 +118,9 @@ AddTorrentParamsWidget::AddTorrentParamsWidget(BitTorrent::AddTorrentParams addT
         dlg->open();
     });
 
-    auto *miscParamsLayout = new FlowLayout(m_ui->miscParamsWidget);
-    miscParamsLayout->setContentsMargins(0, 0, 0, 0);
-    miscParamsLayout->addWidget(m_ui->contentLayoutWidget);
-    miscParamsLayout->addWidget(m_ui->seedModeCheckBox);
-    miscParamsLayout->setAlignment(m_ui->seedModeCheckBox, Qt::AlignVCenter);
-    miscParamsLayout->addWidget(m_ui->startTorrentWidget);
-    miscParamsLayout->addWidget(m_ui->stopConditionWidget);
-    miscParamsLayout->addWidget(m_ui->addToQueueTopWidget);
+    m_ui->tagsEditButton->setIcon(Design::icon(u"more"_s, Design::Token::TextPrimary));
+    m_ui->moreOptionsButton->setContent(m_ui->moreOptionsWidget);
+    m_ui->moreOptionsButton->setExpanded(false);
 
     setAddTorrentParams(std::move(addTorrentParams));
 }
@@ -372,6 +367,7 @@ void AddTorrentParamsWidget::populateSavePathOptions()
         // Default TMM settings
 
         m_ui->groupBoxSavePath->setEnabled(false);
+        m_ui->downloadPathWidget->setEnabled(false);
         m_ui->defaultsNoteLabel->setVisible(true);
         m_ui->savePathEdit->blockSignals(true);
         m_ui->savePathEdit->setSelectedPath(Path());
@@ -400,6 +396,7 @@ void AddTorrentParamsWidget::populateSavePathOptions()
         if (useAutoTMM)
         {
             m_ui->groupBoxSavePath->setEnabled(false);
+            m_ui->downloadPathWidget->setEnabled(false);
             m_ui->defaultsNoteLabel->setVisible(true);
             m_ui->savePathEdit->blockSignals(true);
             m_ui->savePathEdit->setSelectedPath(Path());
@@ -414,6 +411,7 @@ void AddTorrentParamsWidget::populateSavePathOptions()
             loadCustomSavePathOptions();
 
             m_ui->groupBoxSavePath->setEnabled(true);
+            m_ui->downloadPathWidget->setEnabled(true);
             m_ui->defaultsNoteLabel->setVisible(false);
             m_ui->savePathEdit->blockSignals(false);
             m_ui->useDownloadPathComboBox->blockSignals(false);

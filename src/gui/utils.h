@@ -51,6 +51,9 @@ namespace Utils::Gui
 
     QPoint screenCenter(const QWidget *w);
 
+    // Names often have no spaces. In the returned text a line can also break after other separators.
+    QString breakableName(const QString &name);
+
     void openPath(const Path &path);
     void openFolderSelect(const Path &path);
 

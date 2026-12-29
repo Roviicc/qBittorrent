@@ -43,6 +43,8 @@ namespace Ui
     class TrackerEntriesDialog;
 }
 
+class DialogFrame;
+
 class TrackerEntriesDialog : public QDialog
 {
     Q_OBJECT
@@ -60,5 +62,6 @@ private:
     void loadSettings();
 
     Ui::TrackerEntriesDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
 };

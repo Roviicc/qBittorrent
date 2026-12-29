@@ -85,6 +85,7 @@ namespace RSS
         QString title() const;
         QString lastBuildDate() const;
         bool hasError() const;
+        QString lastError() const;
         bool isLoading() const;
         Article *articleByGUID(const QString &guid) const;
         Path iconPath() const;
@@ -133,6 +134,7 @@ namespace RSS
         QString m_title;
         QString m_lastBuildDate;
         bool m_hasError = false;
+        QString m_lastError;
         bool m_isLoading = false;
         bool m_isInitialized = false;
         bool m_pendingRefresh = false;

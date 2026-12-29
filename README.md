@@ -49,7 +49,7 @@ Use the forum for troubleshooting before reporting bugs:
 <https://forum.qbittorrent.org>
 
 Please report any bug (or feature request) to:
-<https://bugs.qbittorrent.org>
+<https://github.com/Roviicc/qBittorrent/issues>
 
 Official IRC channel:
 [#qbittorrent on irc.libera.chat](ircs://irc.libera.chat:6697/qbittorrent)

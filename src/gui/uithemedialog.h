@@ -35,6 +35,8 @@
 #include "base/settingvalue.h"
 #include "uithemesource.h"
 
+class DialogFrame;
+
 namespace Ui
 {
     class UIThemeDialog;
@@ -61,6 +63,7 @@ private:
     bool storeIcons();
 
     Ui::UIThemeDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
 
     DefaultThemeSource m_defaultThemeSource;

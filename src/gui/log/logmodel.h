@@ -58,6 +58,8 @@ public:
     int columnCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     void reset();
+    // There is a limit for the number of messages
+    bool hasDroppedMessages() const;
 
 protected:
     class Message
@@ -76,6 +78,7 @@ protected:
     };
 
     void addNewMessage(const Message &message);
+    void setHasDroppedMessages();
     virtual QColor messageForeground(const Message &message) const = 0;
     virtual void onUIThemeChanged();
 
@@ -84,6 +87,7 @@ private:
 
     boost::circular_buffer_space_optimized<Message> m_messages;
     QColor m_timeForeground;
+    bool m_hasDroppedMessages = false;
 };
 
 class LogMessageModel : public BaseLogModel

@@ -66,6 +66,7 @@ private slots:
     void useDownloadPathChanged(int index);
 
 private:
+    void accept() override;
     void resetShareLimitsWidgetDefaults();
 
     Ui::TorrentCategoryDialog *m_ui = nullptr;

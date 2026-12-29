@@ -29,16 +29,34 @@
 
 #pragma once
 
-#include <QDialog>
+#include <QHash>
+#include <QList>
+#include <QMap>
+#include <QPointer>
+#include <QSet>
+#include <QTimer>
+#include <QVariant>
+#include <QWidget>
 
 #include "base/net/proxytype.h"
 #include "base/pathfwd.h"
 #include "base/settingvalue.h"
+#include "design/pageview.h"
 #include "guiapplicationcomponent.h"
 
-class QListWidgetItem;
+class QAbstractButton;
+class QComboBox;
+class QListWidget;
+class QModelIndex;
 
 class AdvancedSettings;
+class ApplyBar;
+class Banner;
+class EmptyState;
+class LineEdit;
+class SettingsPage;
+class Toast;
+class WatchedFoldersModel;
 
 // actions on double-click on torrents
 enum DoubleClickAction
@@ -47,7 +65,8 @@ enum DoubleClickAction
     OPEN_DEST = 1,
     PREVIEW_FILE = 2,
     NO_ACTION = 3,
-    SHOW_OPTIONS = 4
+    SHOW_OPTIONS = 4,
+    SHOW_DETAILS = 5
 };
 
 namespace Ui
@@ -55,7 +74,8 @@ namespace Ui
     class OptionsDialog;
 }
 
-class OptionsDialog final : public GUIApplicationComponent<QDialog>
+// The options are a page of the main window. Most of them are saved at once.
+class OptionsDialog final : public GUIApplicationComponent<QWidget>
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(OptionsDialog)
@@ -66,43 +86,62 @@ class OptionsDialog final : public GUIApplicationComponent<QDialog>
     {
         TAB_UI,
         TAB_DOWNLOADS,
+        TAB_NOTIFICATIONS,
         TAB_CONNECTION,
         TAB_SPEED,
         TAB_BITTORRENT,
         TAB_SEARCH,
         TAB_RSS,
         TAB_WEBUI,
-        TAB_ADVANCED
+        TAB_ADVANCED,
+
+        PAGE_COUNT,
+
+        // These settings can cut a connection, so they have their own button "Apply"
+        GROUP_LISTENING_PORT,
+        GROUP_PROXY,
+        GROUP_WEBUI_SERVER,
+        GROUP_WEBUI_AUTHENTICATION
     };
 
 public:
     explicit OptionsDialog(IGUIApplication *app, QWidget *parent = nullptr);
     ~OptionsDialog() override;
 
+    PageView currentView() const;
+    void focusNavigation();
+    // There is no room for the sidebar in a narrow window
+    void setNarrow(bool value);
+
+    bool hasPendingChanges() const;
+    // Returns false if something has to be corrected first
+    bool applyPendingChanges();
+    // Saves the last change and deletes the page
+    void leave();
+
 public slots:
     void showConnectionTab();
     void showSpeedWidgetSetting();
     void showRSSTab();
 
+signals:
+    void closeRequested();
+    void searchFieldRequested();
+    void rssDownloaderRequested();
+    void searchPluginsRequested();
+
 private slots:
     void adjustProxyOptions();
     void changeSMTPEncryptionPortInfoLabel();
-    void on_buttonBox_accepted();
-    void on_buttonBox_rejected();
-    void enableApplyButton();
     void toggleComboRatioLimitAct();
-    void changePage(QListWidgetItem *, QListWidgetItem *);
-    void loadSplitterState();
-    void handleWatchedFolderViewSelectionChanged();
-    void editWatchedFolderOptions(const QModelIndex &index);
+    void updateStopConditionInfo();
+    void sendTestEmail();
     void on_IpFilterRefreshBtn_clicked();
     void handleIPFilterParsed(bool error, int ruleCount);
     void on_banListButton_clicked();
     void on_IPSubnetWhitelistButton_clicked();
     void on_randomButton_clicked();
     void on_addWatchedFolderButton_clicked();
-    void on_editWatchedFolderButton_clicked();
-    void on_removeWatchedFolderButton_clicked();
     void setLocale(const QString &localeStr);
 
 #ifndef DISABLE_WEBUI
@@ -113,14 +152,59 @@ private slots:
     void onBtnWebUIAPIKeyRotateClicked();
     void onBtnWebUIAPIKeyDeleteClicked();
     void setupWebUIAPIKey();
+    void updateWebUIError();
 #endif
 
 private:
-    void showEvent(QShowEvent *e) override;
+    struct Input
+    {
+        QWidget *widget = nullptr;
+        int group = 0;
+        QVariant savedValue;
+    };
 
-    // Methods
-    bool applySettings();
-    void saveOptions() const;
+    struct InputChange
+    {
+        QWidget *widget = nullptr;
+        int group = 0;
+        QVariant oldValue;
+    };
+
+    // The rows can be used only while the button is checked
+    struct Dependency
+    {
+        QAbstractButton *button = nullptr;
+        QList<QWidget *> rows;
+    };
+
+    // Navigation
+    void createNavigation();
+    SettingsPage *settingsPage(int page) const;
+    void setCurrentPage(int page);
+    void filterSettings(const QString &text);
+    void showInput(QWidget *widget);
+
+    // Inputs
+    void addDependency(QAbstractButton *button, const QList<QWidget *> &rows);
+    void updateDependencies();
+    void watchInputs();
+    void handleInputChanged(QWidget *widget, int group, int delay);
+    void validateInputs();
+    // The last saved value if the current one cannot be used
+    QVariant validValue(const QWidget *widget) const;
+
+    // Saving
+    void updateApplyBars();
+    bool applyGroup(int group);
+    void restoreGroup(int group);
+    void saveChanges();
+    QList<InputChange> saveGroups(const QSet<int> &groups);
+    void saveGroup(int group) const;
+
+    // Watched folders
+    void updateWatchedFolderRows();
+    void editWatchedFolderOptions(const QModelIndex &index);
+    void removeWatchedFolder(const QModelIndex &index);
 
     void loadBehaviorTabOptions();
     void saveBehaviorTabOptions() const;
@@ -128,8 +212,13 @@ private:
     void loadDownloadsTabOptions();
     void saveDownloadsTabOptions() const;
 
+    void loadNotificationsTabOptions();
+    void saveNotificationsTabOptions() const;
+
     void loadConnectionTabOptions();
     void saveConnectionTabOptions() const;
+    void saveListeningPortOptions() const;
+    void saveProxyOptions() const;
 
     void loadSpeedTabOptions();
     void saveSpeedTabOptions() const;
@@ -146,6 +235,8 @@ private:
 #ifndef DISABLE_WEBUI
     void loadWebUITabOptions();
     void saveWebUITabOptions() const;
+    void saveWebUIServerOptions() const;
+    void saveWebUIAuthenticationOptions() const;
 #endif // DISABLE_WEBUI
 
     // General options
@@ -196,23 +287,39 @@ private:
     QString webUIUsername() const;
     QString webUIPassword() const;
     bool webUIAuthenticationOk();
-    bool isAlternativeWebUIPathValid();
 #endif
 
-    bool schedTimesOk();
-
     Ui::OptionsDialog *m_ui = nullptr;
-    SettingValue<QSize> m_storeDialogSize;
-    SettingValue<QStringList> m_storeHSplitterSize;
-    SettingValue<int> m_storeLastViewedPage;
+    SettingValue<int> m_storeCurrentPage;
 
-    QPushButton *m_applyButton = nullptr;
+    QPointer<QWidget> m_navigation;
+    LineEdit *m_searchEdit = nullptr;
+    QListWidget *m_pageList = nullptr;
+    QPointer<QComboBox> m_pageCombo;
+    EmptyState *m_noResultsState = nullptr;
+    bool m_isNarrow = false;
 
     AdvancedSettings *m_advancedSettings = nullptr;
+    WatchedFoldersModel *m_watchedFoldersModel = nullptr;
+    QList<QWidget *> m_watchedFolderRows;
+    Banner *m_mailErrorBanner = nullptr;
+
+    QList<Input> m_inputs;
+    QList<Dependency> m_dependencies;
+    QSet<const QWidget *> m_invalidInputs;
+    QSet<int> m_changedGroups;
+    QMap<int, ApplyBar *> m_applyBars;
+    QTimer m_saveTimer;
+    QPointer<const Toast> m_toast;
+    bool m_isRestoring = false;
+    bool m_hasPendingChanges = false;
 
     bool m_refreshingIpFilter = false;
 
 #ifndef DISABLE_WEBUI
     QString m_currentAPIKey;
+    Banner *m_webUIErrorBanner = nullptr;
+    // The WebUI starts as soon as the name and the password are right
+    bool m_isWebUIServerWaiting = false;
 #endif
 };

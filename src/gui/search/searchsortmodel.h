@@ -50,12 +50,17 @@ public:
         PUB_DATE,
         DL_LINK,
         DESC_LINK,
+        ACTION, // the button of the row
         NB_SEARCH_COLUMNS
     };
 
     enum SearchDataRole
     {
-        UnderlyingDataRole = Qt::UserRole
+        UnderlyingDataRole = Qt::UserRole,
+        // Data of the name column
+        VisitedRole,
+        ErrorRole,
+        DownloadingRole
     };
 
     explicit SearchSortModel(QObject *parent = nullptr);

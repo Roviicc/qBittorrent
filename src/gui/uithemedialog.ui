@@ -6,38 +6,47 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>451</width>
-    <height>348</height>
+    <width>640</width>
+    <height>480</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>UI Theme Configuration</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="vLayout1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
     <widget class="QTabWidget" name="tabWidget">
-     <property name="sizePolicy">
-      <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-       <horstretch>0</horstretch>
-       <verstretch>0</verstretch>
-      </sizepolicy>
-     </property>
      <property name="currentIndex">
       <number>0</number>
-     </property>
-     <property name="tabBarAutoHide">
-      <bool>true</bool>
      </property>
      <widget class="QWidget" name="colorsTab">
       <attribute name="title">
        <string>Colors</string>
       </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout_2">
+      <layout class="QVBoxLayout" name="vLayout2">
+       <property name="spacing">
+        <number>16</number>
+       </property>
        <property name="leftMargin">
         <number>0</number>
        </property>
        <property name="topMargin">
-        <number>0</number>
+        <number>16</number>
        </property>
        <property name="rightMargin">
         <number>0</number>
@@ -46,96 +55,100 @@
         <number>0</number>
        </property>
        <item>
-        <widget class="QScrollArea" name="colorsScrollArea">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
+        <widget class="QScrollArea" name="colorScrollArea">
+         <property name="widgetResizable">
+          <bool>true</bool>
          </property>
          <property name="frameShape">
           <enum>QFrame::Shape::NoFrame</enum>
          </property>
-         <property name="sizeAdjustPolicy">
-          <enum>QAbstractScrollArea::SizeAdjustPolicy::AdjustToContentsOnFirstShow</enum>
+         <property name="horizontalScrollBarPolicy">
+          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
          </property>
-         <property name="widgetResizable">
-          <bool>true</bool>
-         </property>
-         <widget class="QWidget" name="scrollAreaWidgetContents">
-          <property name="geometry">
-           <rect>
-            <x>0</x>
-            <y>0</y>
-            <width>427</width>
-            <height>271</height>
-           </rect>
-          </property>
-          <layout class="QVBoxLayout" name="verticalLayout_3">
+         <widget class="QWidget" name="colorContents">
+          <layout class="QVBoxLayout" name="vLayout3">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
            <item>
-            <widget class="QLabel" name="colorsWarningLabel">
-             <property name="text">
-              <string>Note that some custom colors may not be applied in some desktop environments.</string>
+            <layout class="QGridLayout" name="colorsLayout">
+             <property name="leftMargin">
+              <number>0</number>
              </property>
-             <property name="wordWrap">
-              <bool>true</bool>
+             <property name="topMargin">
+              <number>0</number>
              </property>
-             <property name="font">
-              <font>
-               <italic>true</italic>
-              </font>
+             <property name="rightMargin">
+              <number>0</number>
              </property>
-            </widget>
-           </item>
-           <item>
-            <layout class="QGridLayout" name="colorsLayout" columnstretch="1,0,0,0,0" columnminimumwidth="0,15,0,15,0">
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <property name="horizontalSpacing">
+              <number>24</number>
+             </property>
+             <property name="verticalSpacing">
+              <number>4</number>
+             </property>
              <item row="0" column="0">
-              <widget class="QLabel" name="colorIDLabel">
-               <property name="font">
-                <font>
-                 <bold>true</bold>
-                </font>
-               </property>
+              <widget class="QLabel" name="colorID">
                <property name="text">
                 <string>Color ID</string>
+               </property>
+               <property name="textStyle" stdset="0">
+                <string notr="true">caption</string>
+               </property>
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+                 <horstretch>1</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+              </widget>
+             </item>
+             <item row="0" column="1">
+              <widget class="QLabel" name="colorLight">
+               <property name="text">
+                <string>Light Mode</string>
+               </property>
+               <property name="textStyle" stdset="0">
+                <string notr="true">caption</string>
                </property>
               </widget>
              </item>
              <item row="0" column="2">
-              <widget class="QLabel" name="lightModeColorLabel">
-               <property name="font">
-                <font>
-                 <bold>true</bold>
-                </font>
-               </property>
-               <property name="text">
-                <string>Light Mode</string>
-               </property>
-              </widget>
-             </item>
-             <item row="0" column="4">
-              <widget class="QLabel" name="darkModeColorLabel">
-               <property name="font">
-                <font>
-                 <bold>true</bold>
-                </font>
-               </property>
+              <widget class="QLabel" name="colorDark">
                <property name="text">
                 <string>Dark Mode</string>
+               </property>
+               <property name="textStyle" stdset="0">
+                <string notr="true">caption</string>
                </property>
               </widget>
              </item>
             </layout>
            </item>
            <item>
-            <spacer name="colorsSpacer">
+            <spacer name="spacer5">
              <property name="orientation">
               <enum>Qt::Orientation::Vertical</enum>
              </property>
              <property name="sizeHint" stdset="0">
               <size>
-               <width>20</width>
-               <height>203</height>
+               <width>0</width>
+               <height>0</height>
               </size>
              </property>
             </spacer>
@@ -144,18 +157,34 @@
          </widget>
         </widget>
        </item>
+       <item>
+        <widget class="QLabel" name="colorsWarningLabel">
+         <property name="text">
+          <string>Note that some custom colors may not be applied in some desktop environments.</string>
+         </property>
+         <property name="textStyle" stdset="0">
+          <string notr="true">caption</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
       </layout>
      </widget>
      <widget class="QWidget" name="iconsTab">
       <attribute name="title">
        <string>Icons</string>
       </attribute>
-      <layout class="QVBoxLayout" name="verticalLayout_5">
+      <layout class="QVBoxLayout" name="vLayout6">
+       <property name="spacing">
+        <number>8</number>
+       </property>
        <property name="leftMargin">
         <number>0</number>
        </property>
        <property name="topMargin">
-        <number>0</number>
+        <number>16</number>
        </property>
        <property name="rightMargin">
         <number>0</number>
@@ -164,81 +193,100 @@
         <number>0</number>
        </property>
        <item>
-        <widget class="QScrollArea" name="iconsScrollArea">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
+        <widget class="QScrollArea" name="iconScrollArea">
+         <property name="widgetResizable">
+          <bool>true</bool>
          </property>
          <property name="frameShape">
           <enum>QFrame::Shape::NoFrame</enum>
          </property>
-         <property name="sizeAdjustPolicy">
-          <enum>QAbstractScrollArea::SizeAdjustPolicy::AdjustToContentsOnFirstShow</enum>
+         <property name="horizontalScrollBarPolicy">
+          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
          </property>
-         <property name="widgetResizable">
-          <bool>true</bool>
-         </property>
-         <widget class="QWidget" name="scrollAreaWidgetContents_2">
-          <property name="geometry">
-           <rect>
-            <x>0</x>
-            <y>0</y>
-            <width>427</width>
-            <height>271</height>
-           </rect>
-          </property>
-          <layout class="QVBoxLayout" name="verticalLayout_4">
+         <widget class="QWidget" name="iconContents">
+          <layout class="QVBoxLayout" name="vLayout7">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
            <item>
-            <layout class="QGridLayout" name="iconsLayout" columnstretch="1,0,0,0,0" columnminimumwidth="0,15,0,15,0">
+            <layout class="QGridLayout" name="iconsLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <property name="horizontalSpacing">
+              <number>24</number>
+             </property>
+             <property name="verticalSpacing">
+              <number>4</number>
+             </property>
              <item row="0" column="0">
-              <widget class="QLabel" name="iconIDLabel">
-               <property name="font">
-                <font>
-                 <bold>true</bold>
-                </font>
-               </property>
+              <widget class="QLabel" name="iconID">
                <property name="text">
                 <string>Icon ID</string>
+               </property>
+               <property name="textStyle" stdset="0">
+                <string notr="true">caption</string>
+               </property>
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+                 <horstretch>1</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+              </widget>
+             </item>
+             <item row="0" column="1">
+              <widget class="QLabel" name="iconLight">
+               <property name="text">
+                <string>Light Mode</string>
+               </property>
+               <property name="textStyle" stdset="0">
+                <string notr="true">caption</string>
                </property>
               </widget>
              </item>
              <item row="0" column="2">
-              <widget class="QLabel" name="lightModeIconLabel">
-               <property name="font">
-                <font>
-                 <bold>true</bold>
-                </font>
-               </property>
-               <property name="text">
-                <string>Light Mode</string>
-               </property>
-              </widget>
-             </item>
-             <item row="0" column="4">
-              <widget class="QLabel" name="darkModeIconLabel">
-               <property name="font">
-                <font>
-                 <bold>true</bold>
-                </font>
-               </property>
+              <widget class="QLabel" name="iconDark">
                <property name="text">
                 <string>Dark Mode</string>
+               </property>
+               <property name="textStyle" stdset="0">
+                <string notr="true">caption</string>
                </property>
               </widget>
              </item>
             </layout>
            </item>
            <item>
-            <spacer name="iconsSpacer">
+            <spacer name="spacer9">
              <property name="orientation">
               <enum>Qt::Orientation::Vertical</enum>
              </property>
              <property name="sizeHint" stdset="0">
               <size>
-               <width>20</width>
-               <height>203</height>
+               <width>0</width>
+               <height>0</height>
               </size>
              </property>
             </spacer>
@@ -253,9 +301,6 @@
    </item>
    <item>
     <widget class="QDialogButtonBox" name="buttonBox">
-     <property name="orientation">
-      <enum>Qt::Orientation::Horizontal</enum>
-     </property>
      <property name="standardButtons">
       <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Ok</set>
      </property>

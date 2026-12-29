@@ -42,6 +42,8 @@ namespace Net
     struct DownloadResult;
 }
 
+class DialogFrame;
+
 namespace Ui
 {
     class PluginsDialog;
@@ -66,8 +68,8 @@ protected:
 private slots:
     void onActionInstallTriggered();
     void onActionUninstallTriggered();
-    void togglePluginState(QTreeWidgetItem*);
-    void setRowColor(int row, const QString &color);
+    void togglePluginState(QTreeWidgetItem *item, int column);
+    void handleItemChanged(QTreeWidgetItem *item, int column);
     void displayContextMenu();
     void enableSelection(bool enable);
 
@@ -86,10 +88,12 @@ private:
     void addNewPlugin(const PluginInfo &pluginInfo);
     void updatePlugin(const PluginInfo &pluginInfo);
     void installPlugin(const Path &pluginPath);
+    void showToast(const QString &text);
     void startAsyncOp();
     void finishAsyncOp();
 
     Ui::PluginsDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     PluginsEngine *m_pluginsEngine = nullptr;
 
     SettingValue<QSize> m_storeDialogSize;

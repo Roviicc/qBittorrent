@@ -30,12 +30,10 @@
 
 #include <limits>
 
-#include <QHeaderView>
+#include <QAbstractItemView>
 #include <QHostAddress>
-#include <QLabel>
 #include <QNetworkInterface>
-#include <QRegularExpression>
-#include <QTextDocumentFragment>
+#include <QVBoxLayout>
 
 #include <libtorrent/version.hpp>
 
@@ -44,103 +42,61 @@
 #include "base/net/portforwarder.h"
 #include "base/preferences.h"
 #include "base/unicodestrings.h"
+#include "design/settings.h"
 #include "gui/desktopintegration.h"
 #include "gui/mainwindow.h"
 #include "interfaces/iguiapplication.h"
 
 namespace
 {
+    const int FIELD_WIDTH = 220;
+
     QString makeLink(const QStringView url, const QStringView linkLabel)
     {
          return u"<a href=\"%1\">%2</a>"_s.arg(url, linkLabel);
     }
 
-    // the "(?)" documentation links are visual decoration, not something to spell out
-    QString toSpokenText(const QString &richText)
-    {
-        static const QRegularExpression linkPattern {uR"(<a\s[^>]*>[^<]*</a>)"_s};
-
-        QString text = richText;
-        text.remove(linkPattern);
-        return QTextDocumentFragment::fromHtml(text).toPlainText().simplified();
-    }
-
-    // the cells only hold widgets, so the model itself has to supply the text to announce
-    QTableWidgetItem *createAccessibleItem(const QString &name, const QString &description)
-    {
-        auto *item = new QTableWidgetItem;
-        item->setData(Qt::AccessibleTextRole, name);
-        item->setData(Qt::AccessibleDescriptionRole, description);
-        return item;
-    }
-
-    enum AdvSettingsCols
-    {
-        PROPERTY,
-        VALUE,
-        COL_COUNT
-    };
-
+    // The rows stand in this order. The rows after a section belong to it.
     enum AdvSettingsRows
     {
-        // qBittorrent section
-        QBITTORRENT_HEADER,
-        RESUME_DATA_STORAGE,
-        TORRENT_CONTENT_REMOVE_OPTION,
-#if defined(QBT_USES_LIBTORRENT2) && !defined(Q_OS_LINUX) && !defined(Q_OS_MACOS)
-        MEMORY_WORKING_SET_LIMIT,
-#endif
-#if defined(Q_OS_WIN)
-        OS_MEMORY_PRIORITY,
-#endif
-        // network interface
-        NETWORK_IFACE,
-        //Optional network address
-        NETWORK_IFACE_ADDRESS,
-        // behavior
-        SAVE_RESUME_DATA_INTERVAL,
-        SAVE_STATISTICS_INTERVAL,
-        TORRENT_FILE_SIZE_LIMIT,
-        CONFIRM_RECHECK_TORRENT,
-        RECHECK_COMPLETED,
-        // UI related
+        APPLICATION_SECTION,
         APP_INSTANCE_NAME,
         LIST_REFRESH,
-        RESOLVE_HOSTS,
-        RESOLVE_COUNTRIES,
-        PROGRAM_NOTIFICATIONS,
-        TORRENT_ADDED_NOTIFICATIONS,
-#ifdef QBT_USES_DBUS
-        NOTIFICATION_TIMEOUT,
-#endif
-        CONFIRM_REMOVE_ALL_TAGS,
-        CONFIRM_REMOVE_TRACKER_FROM_ALL_TORRENTS,
-        REANNOUNCE_WHEN_ADDRESS_CHANGED,
-        DOWNLOAD_TRACKER_FAVICON,
-        SAVE_PATH_HISTORY_LENGTH,
         ENABLE_SPEED_WIDGET,
 #ifndef Q_OS_MACOS
         ENABLE_ICONS_IN_MENUS,
         USE_ATTACHED_ADD_NEW_TORRENT_DIALOG,
 #endif
-        // embedded tracker
-        TRACKER_STATUS,
-        TRACKER_PORT,
-        TRACKER_PORT_FORWARDING,
+        SAVE_PATH_HISTORY_LENGTH,
+        START_SESSION_PAUSED,
+        SESSION_SHUTDOWN_TIMEOUT,
+        PYTHON_EXECUTABLE_PATH,
+
+        TRANSFER_LIST_SECTION,
+        CONFIRM_RECHECK_TORRENT,
+        CONFIRM_REMOVE_ALL_TAGS,
+        CONFIRM_REMOVE_TRACKER_FROM_ALL_TORRENTS,
+        RECHECK_COMPLETED,
+        TORRENT_CONTENT_REMOVE_OPTION,
+        RESUME_DATA_STORAGE,
+        SAVE_RESUME_DATA_INTERVAL,
+        SAVE_STATISTICS_INTERVAL,
+        TORRENT_FILE_SIZE_LIMIT,
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
         ENABLE_MARK_OF_THE_WEB,
 #endif // Q_OS_MACOS || Q_OS_WIN
-        IGNORE_SSL_ERRORS,
-        PYTHON_EXECUTABLE_PATH,
-        START_SESSION_PAUSED,
-        SESSION_SHUTDOWN_TIMEOUT,
-
-        // libtorrent section
-        LIBTORRENT_HEADER,
         BDECODE_DEPTH_LIMIT,
         BDECODE_TOKEN_LIMIT,
 #if LIBTORRENT_VERSION_NUM >= 20100
         LOAD_TORRENT_MAX_DIRECTORY_DEPTH,
+#endif
+
+        MEMORY_SECTION,
+#if defined(QBT_USES_LIBTORRENT2) && !defined(Q_OS_LINUX) && !defined(Q_OS_MACOS)
+        MEMORY_WORKING_SET_LIMIT,
+#endif
+#if defined(Q_OS_WIN)
+        OS_MEMORY_PRIORITY,
 #endif
         ASYNC_IO_THREADS,
 #ifdef QBT_USES_LIBTORRENT2
@@ -149,7 +105,6 @@ namespace
         FILE_POOL_SIZE,
         CHECKING_MEM_USAGE,
 #ifndef QBT_USES_LIBTORRENT2
-        // cache
         DISK_CACHE,
         DISK_CACHE_TTL,
 #endif
@@ -163,18 +118,17 @@ namespace
         COALESCE_RW,
 #endif
         PIECE_EXTENT_AFFINITY,
-        SUGGEST_MODE,
-        SEND_BUF_WATERMARK,
-        SEND_BUF_LOW_WATERMARK,
-        SEND_BUF_WATERMARK_FACTOR,
-        // networking & ports
+
+        NETWORK_SECTION,
+        NETWORK_IFACE,
+        NETWORK_IFACE_ADDRESS,
+        OUTGOING_PORT_MIN,
+        OUTGOING_PORT_MAX,
         CONNECTION_SPEED,
         SEEDING_OUTGOING_CONNECTIONS,
         SOCKET_SEND_BUFFER_SIZE,
         SOCKET_RECEIVE_BUFFER_SIZE,
         SOCKET_BACKLOG_SIZE,
-        OUTGOING_PORT_MIN,
-        OUTGOING_PORT_MAX,
 #if LIBTORRENT_VERSION_NUM >= 20012
         NATPMP_GATEWAY,
 #endif
@@ -183,32 +137,46 @@ namespace
         UTP_MIX_MODE,
         HOSTNAME_CACHE_TTL,
         IDN_SUPPORT,
-        MULTI_CONNECTIONS_PER_IP,
-#if LIBTORRENT_VERSION_NUM >= 20013
-        MULTI_CONNECTIONS_PER_PEER_ID,
-#endif
         VALIDATE_HTTPS_TRACKER_CERTIFICATE,
+        IGNORE_SSL_ERRORS,
         SSRF_MITIGATION,
-        BLOCK_PEERS_ON_PRIVILEGED_PORTS,
-        // seeding
-        CHOKING_ALGORITHM,
-        SEED_CHOKING_ALGORITHM,
-        // tracker
+        DHT_BOOTSTRAP_NODES,
+#if LIBTORRENT_VERSION_NUM >= 20100
+        WEBTORRENT_STUN_SERVER,
+#endif
+
+        TRACKERS_SECTION,
         ANNOUNCE_ALL_TRACKERS,
         ANNOUNCE_ALL_TIERS,
         ANNOUNCE_IP,
         ANNOUNCE_PORT,
         MAX_CONCURRENT_HTTP_ANNOUNCES,
         STOP_TRACKER_TIMEOUT,
+        REANNOUNCE_WHEN_ADDRESS_CHANGED,
+        DOWNLOAD_TRACKER_FAVICON,
+        TRACKER_STATUS,
+        TRACKER_PORT,
+        TRACKER_PORT_FORWARDING,
+        RESOLVE_COUNTRIES,
+        RESOLVE_HOSTS,
+        MULTI_CONNECTIONS_PER_IP,
+        MULTI_CONNECTIONS_PER_PEER_ID,
+        BLOCK_PEERS_ON_PRIVILEGED_PORTS,
         PEER_TURNOVER,
         PEER_TURNOVER_CUTOFF,
         PEER_TURNOVER_INTERVAL,
         REQUEST_QUEUE_SIZE,
         MAX_OUTSTANDING_BLOCK_REQUESTS,
-        DHT_BOOTSTRAP_NODES,
-#if LIBTORRENT_VERSION_NUM >= 20100
-        WEBTORRENT_STUN_SERVER,
-#endif
+
+        UPLOAD_SECTION,
+        CHOKING_ALGORITHM,
+        SEED_CHOKING_ALGORITHM,
+        SUGGEST_MODE,
+        SEND_BUF_WATERMARK,
+        SEND_BUF_LOW_WATERMARK,
+        SEND_BUF_WATERMARK_FACTOR,
+
+        I2P_SECTION,
 #if defined(QBT_USES_LIBTORRENT2) && TORRENT_USE_I2P
         I2P_INBOUND_QUANTITY,
         I2P_OUTBOUND_QUANTITY,
@@ -220,6 +188,13 @@ namespace
 #endif // LIBTORRENT_VERSION_NUM >= 20012
 #endif
 
+        NOTIFICATIONS_SECTION,
+        PROGRAM_NOTIFICATIONS,
+        TORRENT_ADDED_NOTIFICATIONS,
+#ifdef QBT_USES_DBUS
+        NOTIFICATION_TIMEOUT,
+#endif
+
         ROW_COUNT
     };
 }
@@ -227,29 +202,19 @@ namespace
 AdvancedSettings::AdvancedSettings(IGUIApplication *app, QWidget *parent)
     : GUIApplicationComponent(app, parent)
 {
-    // column
-    setColumnCount(COL_COUNT);
-    const QStringList header = {tr("Setting"), tr("Value", "Value set for this setting")};
-    setHorizontalHeaderLabels(header);
-    // row
-    setRowCount(ROW_COUNT);
-    verticalHeader()->setVisible(false);
-    // etc.
-    setAlternatingRowColors(true);
-    setSelectionMode(QAbstractItemView::NoSelection);
-    setEditTriggers(QAbstractItemView::NoEditTriggers);
     // Load settings
     loadAdvancedSettings();
-    resizeColumnToContents(0);
-    horizontalHeader()->setStretchLastSection(true);
+    createSections();
 }
 
-void AdvancedSettings::showSpeedWidgetSetting()
+SettingsSection *AdvancedSettings::notificationsSection() const
 {
-    scrollTo(model()->index(ENABLE_SPEED_WIDGET, PROPERTY), QAbstractItemView::PositionAtCenter);
+    return m_notificationsSection;
+}
 
-    if (QWidget *widget = cellWidget(ENABLE_SPEED_WIDGET, VALUE))
-        widget->setFocus();
+QWidget *AdvancedSettings::speedWidgetSetting()
+{
+    return &m_checkBoxSpeedWidgetEnabled;
 }
 
 void AdvancedSettings::saveAdvancedSettings() const
@@ -382,12 +347,6 @@ void AdvancedSettings::saveAdvancedSettings() const
     session->setMaxConcurrentHTTPAnnounces(m_spinBoxMaxConcurrentHTTPAnnounces.value());
     // Stop tracker timeout
     session->setStopTrackerTimeout(m_spinBoxStopTrackerTimeout.value());
-    // Program notification
-    app()->desktopIntegration()->setNotificationsEnabled(m_checkBoxProgramNotifications.isChecked());
-#ifdef QBT_USES_DBUS
-    app()->desktopIntegration()->setNotificationTimeout(m_spinBoxNotificationTimeout.value());
-#endif
-    app()->setTorrentAddedNotificationsEnabled(m_checkBoxTorrentAddedNotifications.isChecked());
     // Reannounce to all trackers when ip/port changed
     session->setReannounceWhenAddressChangedEnabled(m_checkBoxReannounceWhenAddressChanged.isChecked());
     // Misc GUI properties
@@ -454,6 +413,15 @@ void AdvancedSettings::saveAdvancedSettings() const
 #endif
 
     session->setTorrentContentRemoveOption(m_comboBoxTorrentContentRemoveOption.currentData().value<BitTorrent::TorrentContentRemoveOption>());
+}
+
+void AdvancedSettings::saveNotificationSettings() const
+{
+    app()->desktopIntegration()->setNotificationsEnabled(m_checkBoxProgramNotifications.isChecked());
+#ifdef QBT_USES_DBUS
+    app()->desktopIntegration()->setNotificationTimeout(m_spinBoxNotificationTimeout.value());
+#endif
+    app()->setTorrentAddedNotificationsEnabled(m_checkBoxTorrentAddedNotifications.isChecked());
 }
 
 #ifndef QBT_USES_LIBTORRENT2
@@ -541,22 +509,6 @@ void AdvancedSettings::loadAdvancedSettings()
     const BitTorrent::Session *const session = BitTorrent::Session::instance();
 
     // add section headers
-    auto *labelQbtLink = new QLabel(
-        makeLink(u"https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent#Advanced"
-                 , tr("Open documentation"))
-        , this);
-    labelQbtLink->setOpenExternalLinks(true);
-    addRow(QBITTORRENT_HEADER, u"<b>%1</b>"_s.arg(tr("qBittorrent Section")), labelQbtLink);
-    static_cast<QLabel *>(cellWidget(QBITTORRENT_HEADER, PROPERTY))->setAlignment(Qt::AlignCenter | Qt::AlignVCenter);
-
-    auto *labelLibtorrentLink = new QLabel(
-        makeLink(u"https://www.libtorrent.org/reference-Settings.html"
-                 , tr("Open documentation"))
-        , this);
-    labelLibtorrentLink->setOpenExternalLinks(true);
-    addRow(LIBTORRENT_HEADER, u"<b>%1</b>"_s.arg(tr("libtorrent Section")), labelLibtorrentLink);
-    static_cast<QLabel *>(cellWidget(LIBTORRENT_HEADER, PROPERTY))->setAlignment(Qt::AlignCenter | Qt::AlignVCenter);
-
     m_comboBoxResumeDataStorage.addItem(tr("Fastresume files"), QVariant::fromValue(BitTorrent::ResumeDataStorageType::Legacy));
     m_comboBoxResumeDataStorage.addItem(tr("SQLite database (experimental)"), QVariant::fromValue(BitTorrent::ResumeDataStorageType::SQLite));
     m_comboBoxResumeDataStorage.setCurrentIndex(m_comboBoxResumeDataStorage.findData(QVariant::fromValue(session->resumeDataStorageType())));
@@ -1131,32 +1083,58 @@ void AdvancedSettings::loadAdvancedSettings()
 template <typename T>
 void AdvancedSettings::addRow(const int row, const QString &text, T *widget)
 {
-    auto *label = new QLabel(text);
-    label->setOpenExternalLinks(true);
-    label->setToolTip(widget->toolTip());
+    if constexpr (std::is_same_v<T, QCheckBox>)
+        widget->setProperty("switch", true);
+    else
+        widget->setFixedWidth(FIELD_WIDTH);
+    if constexpr (std::is_same_v<T, QComboBox>)
+        widget->view()->setTextElideMode(Qt::ElideNone);
 
-    setCellWidget(row, PROPERTY, label);
-    setCellWidget(row, VALUE, widget);
+    m_rows[row] = new SettingRow(text, widget);
+}
 
-    if constexpr (std::is_same_v<T, FileSystemPathLineEdit>)
-        connect(widget, &FileSystemPathEdit::selectedPathChanged, this, &AdvancedSettings::settingsChanged);
-    else if constexpr (std::is_same_v<T, QCheckBox>)
-        connect(widget, &QCheckBox::checkStateChanged, this, &AdvancedSettings::settingsChanged);
-    else if constexpr (std::is_same_v<T, QComboBox>)
-        connect(widget, &QComboBox::currentIndexChanged, this, &AdvancedSettings::settingsChanged);
-    else if constexpr (std::is_same_v<T, QLineEdit>)
-        connect(widget, &QLineEdit::textChanged, this, &AdvancedSettings::settingsChanged);
-    else if constexpr (std::is_same_v<T, QSpinBox>)
-        connect(widget, &QSpinBox::valueChanged, this, &AdvancedSettings::settingsChanged);
+void AdvancedSettings::createSections()
+{
+    const auto createLink = [](const QString &url)
+    {
+        return makeLink(url, tr("Open documentation"));
+    };
 
-    // accessibility: screen readers announce the value widget by its own name, and they walk
-    // the table through its model, which would otherwise be empty since the cells only hold widgets
+    struct Section
+    {
+        int key = 0;
+        QString title;
+        QString caption;
+    };
+    const QList<Section> sections =
+    {
+        {APPLICATION_SECTION, tr("Application"), createLink(u"https://github.com/qbittorrent/qBittorrent/wiki/Explanation-of-Options-in-qBittorrent#Advanced"_s)},
+        {TRANSFER_LIST_SECTION, tr("Transfer list and files"), {}},
+        {MEMORY_SECTION, tr("Memory and disk"), createLink(u"https://www.libtorrent.org/reference-Settings.html"_s)},
+        {NETWORK_SECTION, tr("Network"), {}},
+        {TRACKERS_SECTION, tr("Trackers and peers"), {}},
+        {UPLOAD_SECTION, tr("Upload"), {}},
+        {I2P_SECTION, tr("I2P"), {}},
+        {NOTIFICATIONS_SECTION, tr("Desktop"), {}}
+    };
 
-    const QString spokenName = toSpokenText(text);
-    // section headers are labels that already name themselves
-    if constexpr (!std::is_same_v<T, QLabel>)
-        widget->setAccessibleName(spokenName);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(24);
+    for (qsizetype i = 0; i < sections.size(); ++i)
+    {
+        const Section &section = sections[i];
+        const int end = ((i + 1) < sections.size()) ? sections[i + 1].key : ROW_COUNT;
 
-    setItem(row, PROPERTY, createAccessibleItem(spokenName, widget->toolTip()));
-    setItem(row, VALUE, createAccessibleItem(spokenName, widget->toolTip()));
+        auto *widget = new SettingsSection(section.title, section.caption);
+        for (auto iter = m_rows.lowerBound(section.key); (iter != m_rows.end()) && (iter.key() < end); ++iter)
+            widget->card()->addRow(iter.value());
+
+        if (section.key == NOTIFICATIONS_SECTION)
+            m_notificationsSection = widget;
+        else if (widget->card()->layout())
+            layout->addWidget(widget);
+        else
+            delete widget;
+    }
 }

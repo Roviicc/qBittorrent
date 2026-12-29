@@ -37,10 +37,13 @@
 #include "base/settingvalue.h"
 #include "filterpatternformat.h"
 
+class Banner;
+class DialogFrame;
 class LineEdit;
 
 namespace BitTorrent
 {
+    class Torrent;
     class TorrentDescriptor;
     class TorrentInfo;
     struct AddTorrentParams;
@@ -64,9 +67,21 @@ public:
     bool isDoNotDeleteTorrentChecked() const;
     void updateMetadata(const BitTorrent::TorrentInfo &metadata);
 
+    // The dialog only edits the options of one of several torrents
+    void setReviewMode();
+    // The torrent cannot be added again, but its trackers can be merged
+    void setExistingTorrent(const BitTorrent::Torrent *torrent, bool canMerge);
+
+    static PathList savePathHistory();
+    static void addToSavePathHistory(const Path &path);
+    static Path defaultSavePath();
+    static QString defaultCategory();
+
 signals:
     void torrentAccepted(const BitTorrent::TorrentDescriptor &torrentDescriptor, const BitTorrent::AddTorrentParams &addTorrentParams);
     void torrentRejected(const BitTorrent::TorrentDescriptor &torrentDescriptor);
+    void mergeAccepted();
+    void showInListRequested();
 
 public slots:
     void accept() override;
@@ -91,6 +106,8 @@ private:
     void setCurrentContext(std::shared_ptr<Context> context);
     void updateCurrentContext();
     void populateSavePaths();
+    void setSavePathEnabled(bool value);
+    void updateAddButton();
     void loadState();
     void saveState();
     void setMetadataProgressIndicator(bool visibleIndicator, const QString &labelText = {});
@@ -105,13 +122,16 @@ private:
     int m_downloadPathIndex = -1;
     bool m_useDownloadPath = false;
     LineEdit *m_filterLine = nullptr;
+    DialogFrame *m_frame = nullptr;
+    Banner *m_spaceBanner = nullptr;
+    bool m_isReviewMode = false;
+    bool m_isExistingTorrent = false;
 
     std::shared_ptr<Context> m_currentContext;
 
     SettingValue<QSize> m_storeDialogSize;
     SettingValue<QString> m_storeDefaultCategory;
     SettingValue<bool> m_storeRememberLastSavePath;
-    SettingValue<QByteArray> m_storeTreeHeaderState;
-    SettingValue<QByteArray> m_storeSplitterState;
+    SettingValue<bool> m_storeMoreOptions;
     SettingValue<FilterPatternFormat> m_storeFilterPatternFormat;
 };

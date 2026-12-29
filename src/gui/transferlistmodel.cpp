@@ -29,6 +29,7 @@
 
 #include "transferlistmodel.h"
 
+#include <algorithm>
 #include <optional>
 
 #include <QApplication>
@@ -50,6 +51,19 @@ using namespace Qt::Literals::StringLiterals;
 
 namespace
 {
+    bool hasOnlyFailedTrackers(const BitTorrent::Torrent *torrent)
+    {
+        // The status is cached, so most of the torrents need no look at their trackers
+        const BitTorrent::TorrentAnnounceStatus status = torrent->announceStatus();
+        if (!status.testFlag(BitTorrent::TorrentAnnounceStatusFlag::HasTrackerError) && !status.testFlag(BitTorrent::TorrentAnnounceStatusFlag::HasOtherError))
+            return false;
+
+        return std::ranges::none_of(torrent->trackers(), [](const BitTorrent::TrackerEntryStatus &tracker)
+        {
+            return (tracker.state == BitTorrent::TrackerEndpointState::Working) || (tracker.state == BitTorrent::TrackerEndpointState::NotContacted);
+        });
+    }
+
     QHash<BitTorrent::TorrentState, QColor> torrentStateColorsFromUITheme()
     {
         struct TorrentStateColorDescriptor
@@ -345,13 +359,6 @@ QString TransferListModel::displayValue(const BitTorrent::Torrent *torrent, cons
                 : (Utils::String::fromDouble((progress * 100), 1) + u'%');
     };
 
-    const auto statusString = [this](const BitTorrent::TorrentState state, const QString &errorMessage) -> QString
-    {
-        return (state == BitTorrent::TorrentState::Error)
-                   ? m_statusStrings[state] + u": " + errorMessage
-                   : m_statusStrings[state];
-    };
-
     const auto hashString = [hideValues](const auto &hash) -> QString
     {
         if (hideValues && !hash.isValid())
@@ -386,7 +393,8 @@ QString TransferListModel::displayValue(const BitTorrent::Torrent *torrent, cons
     case TR_PROGRESS:
         return progressString(torrent->progress());
     case TR_STATUS:
-        return statusString(torrent->state(), torrent->error());
+        // The reason of an error has its own role
+        return m_statusStrings[torrent->state()];
     case TR_SEEDS:
         return amountString(torrent->seedsCount(), torrent->totalSeedsCount());
     case TR_PEERS:
@@ -574,6 +582,8 @@ QVariant TransferListModel::data(const QModelIndex &index, const int role) const
         return internalValue(torrent, index.column(), false);
     case AdditionalUnderlyingDataRole:
         return internalValue(torrent, index.column(), true);
+    case StatusReasonRole:
+        return statusReason(torrent);
     case Qt::DecorationRole:
         if (index.column() == TR_NAME)
             return getIconByState(torrent->state());
@@ -581,8 +591,11 @@ QVariant TransferListModel::data(const QModelIndex &index, const int role) const
     case Qt::ToolTipRole:
         switch (index.column())
         {
-        case TR_NAME:
         case TR_STATUS:
+            if (const QString reason = statusReason(torrent); !reason.isEmpty())
+                return u"%1\n%2"_s.arg(displayValue(torrent, TR_STATUS), reason);
+            return displayValue(torrent, TR_STATUS);
+        case TR_NAME:
         case TR_CATEGORY:
         case TR_TAGS:
         case TR_TRACKER:
@@ -784,7 +797,30 @@ void TransferListModel::loadUIThemeResources()
     m_queuedIcon = themeManager->getIcon(u"queued"_s);
     m_stalledDLIcon = themeManager->getIcon(u"stalledDL"_s);
     m_stalledUPIcon = themeManager->getIcon(u"stalledUP"_s);
-    m_uploadingIcon = themeManager->getIcon(u"upload"_s, u"uploading"_s);
+    m_uploadingIcon = themeManager->getIcon(u"uploading"_s, u"upload"_s);
+    m_downloadingMetadataIcon = themeManager->getIcon(u"downloadingMetadata"_s, u"downloading"_s);
+    m_missingFilesIcon = themeManager->getIcon(u"missingFiles"_s, u"error"_s);
+}
+
+QString TransferListModel::statusReason(const BitTorrent::Torrent *torrent) const
+{
+    switch (torrent->state())
+    {
+    case BitTorrent::TorrentState::StalledDownloading:
+        if (hasOnlyFailedTrackers(torrent))
+            return tr("trackers not working", "Reason why the torrent is stalled");
+        // Nothing is known about the reason when there are peers
+        return ((torrent->seedsCount() + torrent->peersCount()) == 0) ? tr("no peers", "Reason why the torrent is stalled") : QString();
+    case BitTorrent::TorrentState::QueuedDownloading:
+    case BitTorrent::TorrentState::QueuedUploading:
+        return tr("waiting for a free slot", "Reason why the torrent is queued");
+    case BitTorrent::TorrentState::MissingFiles:
+        return tr("files not found", "Reason why the torrent has missing files");
+    case BitTorrent::TorrentState::Error:
+        return torrent->error().section(u'\n', 0, 0).trimmed();
+    default:
+        return {};
+    }
 }
 
 QIcon TransferListModel::getIconByState(const BitTorrent::TorrentState state) const
@@ -793,9 +829,10 @@ QIcon TransferListModel::getIconByState(const BitTorrent::TorrentState state) co
     {
     case BitTorrent::TorrentState::Downloading:
     case BitTorrent::TorrentState::ForcedDownloading:
+        return m_downloadingIcon;
     case BitTorrent::TorrentState::DownloadingMetadata:
     case BitTorrent::TorrentState::ForcedDownloadingMetadata:
-        return m_downloadingIcon;
+        return m_downloadingMetadataIcon;
     case BitTorrent::TorrentState::StalledDownloading:
         return m_stalledDLIcon;
     case BitTorrent::TorrentState::StalledUploading:
@@ -817,9 +854,10 @@ QIcon TransferListModel::getIconByState(const BitTorrent::TorrentState state) co
     case BitTorrent::TorrentState::Moving:
         return m_movingIcon;
     case BitTorrent::TorrentState::Unknown:
-    case BitTorrent::TorrentState::MissingFiles:
     case BitTorrent::TorrentState::Error:
         return m_errorIcon;
+    case BitTorrent::TorrentState::MissingFiles:
+        return m_missingFilesIcon;
     default:
         Q_UNREACHABLE();
         break;

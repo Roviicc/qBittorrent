@@ -123,6 +123,13 @@ void TransferListSortModel::sort(const int column, const Qt::SortOrder order)
     QSortFilterProxyModel::sort(column, order);
 }
 
+void TransferListSortModel::setHiddenTorrents(const QSet<BitTorrent::TorrentID> &torrentIDs)
+{
+    beginFilterChange();
+    m_hiddenTorrents = torrentIDs;
+    endFilterChange(Direction::Rows);
+}
+
 void TransferListSortModel::setStatusFilter(const TorrentFilter::Status status)
 {
     beginFilterChange();
@@ -280,8 +287,21 @@ bool TransferListSortModel::lessThan(const QModelIndex &left, const QModelIndex 
 
 bool TransferListSortModel::filterAcceptsRow(const int sourceRow, const QModelIndex &sourceParent) const
 {
-    return matchFilter(sourceRow, sourceParent)
-           && QSortFilterProxyModel::filterAcceptsRow(sourceRow, sourceParent);
+    if (!matchFilter(sourceRow, sourceParent))
+        return false;
+
+    // The user filters by "info hash", so both versions are searched
+    if (filterKeyColumn() == TransferListModel::TR_INFOHASH_V1)
+    {
+        const auto matches = [this, sourceRow, &sourceParent](const int column)
+        {
+            const QModelIndex index = sourceModel()->index(sourceRow, column, sourceParent);
+            return index.data(filterRole()).toString().contains(filterRegularExpression());
+        };
+        return matches(TransferListModel::TR_INFOHASH_V1) || matches(TransferListModel::TR_INFOHASH_V2);
+    }
+
+    return QSortFilterProxyModel::filterAcceptsRow(sourceRow, sourceParent);
 }
 
 bool TransferListSortModel::matchFilter(const int sourceRow, const QModelIndex &sourceParent) const
@@ -292,5 +312,5 @@ bool TransferListSortModel::matchFilter(const int sourceRow, const QModelIndex &
     const BitTorrent::Torrent *torrent = model->torrentHandle(model->index(sourceRow, 0, sourceParent));
     if (!torrent) return false;
 
-    return m_filter.match(torrent);
+    return !m_hiddenTorrents.contains(torrent->id()) && m_filter.match(torrent);
 }

@@ -96,8 +96,12 @@ TorrentContentWidget::TorrentContentWidget(QWidget *parent)
     m_filterModel->setSourceModel(m_model);
     QTreeView::setModel(m_filterModel);
 
+    const int defaultNameWidth = 360;
+    setColumnWidth(TorrentContentModelItem::COL_NAME, defaultNameWidth);
+
     auto *itemDelegate = new TorrentContentItemDelegate(this);
     setItemDelegate(itemDelegate);
+    connect(itemDelegate, &TorrentContentItemDelegate::priorityMenuRequested, this, &TorrentContentWidget::showPriorityMenu);
 
     connect(this, &QAbstractItemView::clicked, this, qOverload<const QModelIndex &>(&QAbstractItemView::edit));
     connect(this, &QAbstractItemView::doubleClicked, this, &TorrentContentWidget::onItemDoubleClicked);
@@ -176,6 +180,32 @@ TorrentContentWidget::ColumnsVisibilityMode TorrentContentWidget::columnsVisibil
 void TorrentContentWidget::setColumnsVisibilityMode(ColumnsVisibilityMode mode)
 {
     m_columnsVisibilityMode = mode;
+}
+
+bool TorrentContentWidget::isCompact() const
+{
+    return m_compactMode.isEnabled();
+}
+
+void TorrentContentWidget::setCompact(const bool value)
+{
+    if (value == isCompact())
+        return;
+
+    const int tableIndentation = 20;
+    const int compactIndentation = 16;
+    setIndentation(value ? compactIndentation : tableIndentation);
+    m_compactMode.setEnabled(value, TorrentContentModelItem::COL_NAME);
+}
+
+QByteArray TorrentContentWidget::tableState() const
+{
+    return m_compactMode.tableState();
+}
+
+void TorrentContentWidget::restoreTableState(const QByteArray &state)
+{
+    m_compactMode.restoreTableState(state);
 }
 
 int TorrentContentWidget::getFileIndex(const QModelIndex &index) const
@@ -480,6 +510,34 @@ void TorrentContentWidget::displayContextMenu()
     });
 
     menu->popup(QCursor::pos());
+}
+
+void TorrentContentWidget::showPriorityMenu(const QModelIndex &index, const QPoint &globalPos)
+{
+    using BitTorrent::DownloadPriority;
+
+    const QPersistentModelIndex priorityIndex {index.siblingAtColumn(TorrentContentModelItem::COL_PRIO)};
+    const auto current = static_cast<DownloadPriority>(priorityIndex.data(TorrentContentModel::UnderlyingDataRole).toInt());
+
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    const auto addPriority = [&](const QString &text, const DownloadPriority priority)
+    {
+        QAction *action = menu->addAction(text, this, [this, priorityIndex, priority]
+        {
+            if (priorityIndex.isValid())
+                model()->setData(priorityIndex, static_cast<int>(priority));
+        });
+        action->setCheckable(true);
+        action->setChecked(priority == current);
+    };
+    addPriority(tr("Do not download"), DownloadPriority::Ignored);
+    addPriority(tr("Normal"), DownloadPriority::Normal);
+    addPriority(tr("High"), DownloadPriority::High);
+    addPriority(tr("Maximum"), DownloadPriority::Maximum);
+
+    connect(model(), &QAbstractItemModel::modelAboutToBeReset, menu, &QMenu::close);
+    menu->popup(globalPos);
 }
 
 void TorrentContentWidget::openItem(const QModelIndex &index) const

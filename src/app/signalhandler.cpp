@@ -130,7 +130,7 @@ void registerSignalHandlers()
     // initialize resources beforehand
     const QString crashMessage = QCoreApplication::translate("signalHandler", "qBittorrent has crashed");
     const QString fileReportMessage = QCoreApplication::translate("signalHandler", "Please file a bug report at %1 and provide the following information:")
-        .arg(u"https://bug.qbittorrent.org"_s);
+        .arg(QStringLiteral(QBT_BUG_REPORT_URL));
     abnormalExitMessage = QStringLiteral(
         "\n\n*************************************************************\n"
         "%1\n"

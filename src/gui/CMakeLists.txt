@@ -10,7 +10,6 @@ qt_wrap_ui(UI_HEADERS
     cookiesdialog.ui
     deletionconfirmationdialog.ui
     downloadfromurldialog.ui
-    executionlogwidget.ui
     ipsubnetwhitelistoptionsdialog.ui
     mainwindow.ui
     optionsdialog.ui
@@ -23,7 +22,8 @@ qt_wrap_ui(UI_HEADERS
     search/searchjobwidget.ui
     search/searchpluginselectdialog.ui
     search/searchpluginsourcedialog.ui
-    search/searchwidget.ui
+    reviewtorrentsdialog.ui
+    setlocationdialog.ui
     shutdownconfirmdialog.ui
     speedlimitdialog.ui
     statsdialog.ui
@@ -47,33 +47,52 @@ add_library(qbt_gui STATIC
     advancedsettings.h
     autoexpandabledialog.h
     banlistoptionsdialog.h
-    color.h
     colorscheme.h
+    connectionpopover.h
     cookiesdialog.h
     cookiesmodel.h
     deletionconfirmationdialog.h
+    design/compactrow.h
+    design/designicons.h
+    design/designstyle.h
+    design/designtokens.h
+    design/dialogframe.h
+    design/droparea.h
+    design/droptarget.h
+    design/emptystate.h
+    design/feedback.h
+    design/filterlistbehavior.h
+    design/logowindows.h
+    design/navigationsidebar.h
+    design/pageactions.h
+    design/pageheader.h
+    design/pageview.h
+    design/panels.h
+    design/popover.h
+    design/removablerowdelegate.h
+    design/settings.h
+    design/sidebaritemdelegate.h
+    design/windowsupport.h
     desktopintegration.h
     downloadfromurldialog.h
     executionlogwidget.h
     filterpatternformat.h
     filterpatternformatmenu.h
-    flowlayout.h
     fspathedit.h
     fspathedit_p.h
     guiaddtorrentmanager.h
     guiapplicationcomponent.h
-    hidabletabwidget.h
     interfaces/iguiapplication.h
     ipsubnetwhitelistoptionsdialog.h
     lineedit.h
     log/logfiltermodel.h
     log/loglistview.h
     log/logmodel.h
+    log/problemswidget.h
     mainwindow.h
     optionsdialog.h
     powermanagement/inhibitor.h
     powermanagement/powermanagement.h
-    previewlistdelegate.h
     previewselectdialog.h
     progressbarpainter.h
     properties/downloadedpiecesbar.h
@@ -96,8 +115,11 @@ add_library(qbt_gui STATIC
     search/searchjobwidget.h
     search/searchpluginselectdialog.h
     search/searchpluginsourcedialog.h
+    search/searchresultdelegate.h
     search/searchsortmodel.h
     search/searchwidget.h
+    reviewtorrentsdialog.h
+    setlocationdialog.h
     shutdownconfirmdialog.h
     speedlimitdialog.h
     statsdialog.h
@@ -123,6 +145,7 @@ add_library(qbt_gui STATIC
     trackerlist/trackerlistwidget.h
     trackersadditiondialog.h
     transferlistdelegate.h
+    transferlistheader.h
     transferlistfilters/basefilterwidget.h
     transferlistfilters/categoryfiltermodel.h
     transferlistfilters/categoryfilterproxymodel.h
@@ -158,28 +181,47 @@ add_library(qbt_gui STATIC
     advancedsettings.cpp
     autoexpandabledialog.cpp
     banlistoptionsdialog.cpp
+    connectionpopover.cpp
     cookiesdialog.cpp
     cookiesmodel.cpp
     deletionconfirmationdialog.cpp
+    design/compactrow.cpp
+    design/designicons.cpp
+    design/designstyle.cpp
+    design/designtokens.cpp
+    design/dialogframe.cpp
+    design/droparea.cpp
+    design/droptarget.cpp
+    design/emptystate.cpp
+    design/feedback.cpp
+    design/filterlistbehavior.cpp
+    design/logowindows.cpp
+    design/navigationsidebar.cpp
+    design/pageactions.cpp
+    design/pageheader.cpp
+    design/panels.cpp
+    design/popover.cpp
+    design/removablerowdelegate.cpp
+    design/settings.cpp
+    design/sidebaritemdelegate.cpp
+    design/windowsupport.cpp
     desktopintegration.cpp
     downloadfromurldialog.cpp
     executionlogwidget.cpp
     filterpatternformatmenu.cpp
-    flowlayout.cpp
     fspathedit.cpp
     fspathedit_p.cpp
     guiaddtorrentmanager.cpp
-    hidabletabwidget.cpp
     ipsubnetwhitelistoptionsdialog.cpp
     lineedit.cpp
     log/logfiltermodel.cpp
     log/loglistview.cpp
     log/logmodel.cpp
+    log/problemswidget.cpp
     mainwindow.cpp
     optionsdialog.cpp
     powermanagement/inhibitor.cpp
     powermanagement/powermanagement.cpp
-    previewlistdelegate.cpp
     previewselectdialog.cpp
     progressbarpainter.cpp
     properties/downloadedpiecesbar.cpp
@@ -202,8 +244,11 @@ add_library(qbt_gui STATIC
     search/searchjobwidget.cpp
     search/searchpluginselectdialog.cpp
     search/searchpluginsourcedialog.cpp
+    search/searchresultdelegate.cpp
     search/searchsortmodel.cpp
     search/searchwidget.cpp
+    reviewtorrentsdialog.cpp
+    setlocationdialog.cpp
     shutdownconfirmdialog.cpp
     speedlimitdialog.cpp
     statsdialog.cpp
@@ -229,6 +274,7 @@ add_library(qbt_gui STATIC
     trackerlist/trackerlistwidget.cpp
     trackersadditiondialog.cpp
     transferlistdelegate.cpp
+    transferlistheader.cpp
     transferlistfilters/basefilterwidget.cpp
     transferlistfilters/categoryfiltermodel.cpp
     transferlistfilters/categoryfilterproxymodel.cpp
@@ -258,7 +304,11 @@ add_library(qbt_gui STATIC
     ${UI_HEADERS}
 )
 
-target_sources(qbt_gui INTERFACE about.qrc)
+target_sources(qbt_gui INTERFACE
+    about.qrc
+    design/fonts/fonts.qrc
+    ../icons/design/design.qrc
+)
 
 # UI headers will be generated in ${CMAKE_CURRENT_BINARY_DIR}
 target_include_directories(qbt_gui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
@@ -266,6 +316,7 @@ target_include_directories(qbt_gui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(qbt_gui
     PRIVATE
         qbt_base
+        Qt::Svg
     PUBLIC
         Qt::Gui
         Qt::Widgets

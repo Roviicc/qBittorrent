@@ -50,6 +50,8 @@
 
 namespace
 {
+    const int REQUEST_COUNT = 2;
+
     bool isVersionMoreRecent(const ProgramUpdater::Version &remoteVersion)
     {
         if (!remoteVersion.isValid())
@@ -78,7 +80,8 @@ void ProgramUpdater::checkForUpdates()
     Net::DownloadManager *netManager = Net::DownloadManager::instance();
     const bool useProxy = Preferences::instance()->useProxyForGeneralPurposes();
 
-    m_pendingRequestCount = 2;
+    m_pendingRequestCount = REQUEST_COUNT;
+    m_failedRequestCount = 0;
     // don't use the custom user agent for the following requests, disguise as a normal browser instead
     netManager->download(Net::DownloadRequest(QBT_MAIN_URL), useProxy, this, [this](const Net::DownloadResult &result)
     {
@@ -88,6 +91,11 @@ void ProgramUpdater::checkForUpdates()
     {
         fallbackDownloadFinished(result, m_qbtBackupVersion);
     });
+}
+
+bool ProgramUpdater::hasFailed() const
+{
+    return (m_failedRequestCount == REQUEST_COUNT);
 }
 
 ProgramUpdater::Version ProgramUpdater::getNewVersion() const
@@ -108,6 +116,7 @@ void ProgramUpdater::fallbackDownloadFinished(const Net::DownloadResult &result,
 
     if (result.status != Net::DownloadStatus::Success)
     {
+        ++m_failedRequestCount;
         LogMsg(tr("Failed to download the program update info. URL: \"%1\". Error: \"%2\"").arg(result.url, result.errorString) , Log::WARNING);
         handleFinishedRequest();
         return;

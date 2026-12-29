@@ -29,6 +29,7 @@
 
 #include "transferlistfilterswidget.h"
 
+#include <QAbstractItemView>
 #include <QIcon>
 #include <QListWidgetItem>
 #include <QMenu>
@@ -40,6 +41,7 @@
 #include "base/global.h"
 #include "base/preferences.h"
 #include "base/utils/compare.h"
+#include "design/navigationsidebar.h"
 #include "transferlistfilters/categoryfilterwidget.h"
 #include "transferlistfilters/statusfilterwidget.h"
 #include "transferlistfilters/tagfilterwidget.h"
@@ -53,20 +55,35 @@ TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferLi
     : QWidget(parent)
     , m_transferList {transferList}
 {
-    setBackgroundRole(QPalette::Base);
-
     Preferences *const pref = Preferences::instance();
 
     // Construct lists
     auto *mainWidget = new QWidget;
     auto *mainWidgetLayout = new QVBoxLayout(mainWidget);
-    mainWidgetLayout->setContentsMargins(0, 2, 0, 0);
-    mainWidgetLayout->setSpacing(2);
-    mainWidgetLayout->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    mainWidgetLayout->setContentsMargins(0, 0, 0, 0);
+    mainWidgetLayout->setSpacing(11);
+    mainWidgetLayout->setAlignment(Qt::AlignTop);
 
     {
         auto *statusFilterWidget = new StatusFilterWidget(this, transferList);
-        auto *item = new TransferListFiltersWidgetItem(tr("Status"), statusFilterWidget, this);
+        auto *moreButton = new SidebarButton(u"more"_s, tr("More"), this);
+        m_moreButton = moreButton;
+        moreButton->setCheckable(true);
+        moreButton->setHighlightedWhenChecked(false);
+        connect(moreButton, &QAbstractButton::toggled, this, [statusFilterWidget, moreButton](const bool checked)
+        {
+            statusFilterWidget->setAllStatusesShown(checked);
+            moreButton->setText(checked ? tr("Less") : tr("More"));
+        });
+
+        auto *statusWidget = new QWidget;
+        auto *statusLayout = new QVBoxLayout(statusWidget);
+        statusLayout->setContentsMargins(0, 0, 0, 0);
+        statusLayout->setSpacing(1);
+        statusLayout->addWidget(statusFilterWidget);
+        statusLayout->addWidget(moreButton);
+
+        auto *item = new TransferListFiltersWidgetItem(tr("Status"), statusWidget, this);
         item->setChecked(pref->getStatusFilterState());
         connect(item, &TransferListFiltersWidgetItem::toggled, statusFilterWidget, &StatusFilterWidget::toggleFilter);
         connect(item, &TransferListFiltersWidgetItem::toggled, pref, &Preferences::setStatusFilterState);
@@ -95,6 +112,7 @@ TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferLi
         });
         connect(item, &TransferListFiltersWidgetItem::toggled, pref, &Preferences::setCategoryFilterState);
         mainWidgetLayout->addWidget(item);
+        m_groupItems.append(item);
     }
 
     {
@@ -118,6 +136,7 @@ TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferLi
         });
         connect(item, &TransferListFiltersWidgetItem::toggled, pref, &Preferences::setTagFilterState);
         mainWidgetLayout->addWidget(item);
+        m_groupItems.append(item);
     }
 
     const int trackerStatusItemPos = mainWidgetLayout->count();
@@ -131,13 +150,17 @@ TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferLi
         connect(item, &TransferListFiltersWidgetItem::toggled, pref, &Preferences::setTrackerFilterState);
         m_trackersFilterWidget->toggleFilter(item->isChecked());
         mainWidgetLayout->addWidget(item);
+        m_groupItems.append(item);
     }
 
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setFocusPolicy(Qt::NoFocus);
     scroll->setWidget(mainWidget);
+    mainWidget->setAutoFillBackground(false);
+    scroll->viewport()->setAutoFillBackground(false);
 
     auto *vLayout = new QVBoxLayout(this);
     vLayout->setContentsMargins(0, 0, 0, 0);
@@ -181,4 +204,22 @@ TransferListFiltersWidget::TransferListFiltersWidget(QWidget *parent, TransferLi
 void TransferListFiltersWidget::setDownloadTrackerFavicon(bool value)
 {
     m_trackersFilterWidget->setDownloadTrackerFavicon(value);
+}
+
+void TransferListFiltersWidget::setSimplified(const bool value)
+{
+    if (value == m_isSimplified)
+        return;
+
+    m_isSimplified = value;
+    m_moreButton->setVisible(!value);
+    for (QWidget *item : asConst(m_groupItems))
+        item->setVisible(!value);
+}
+
+void TransferListFiltersWidget::showAll()
+{
+    // The first row of every list stands for all torrents
+    for (QAbstractItemView *view : asConst(findChildren<QAbstractItemView *>()))
+        view->setCurrentIndex(view->model()->index(0, 0));
 }

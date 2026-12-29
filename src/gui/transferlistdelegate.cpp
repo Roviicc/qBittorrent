@@ -29,70 +29,257 @@
 
 #include "transferlistdelegate.h"
 
+#include <QHeaderView>
 #include <QModelIndex>
+#include <QPainter>
+#include <QTextLayout>
+#include <QTreeView>
 
+#include "base/bittorrent/torrent.h"
 #include "base/preferences.h"
+#include "design/designstyle.h"
+#include "design/designtokens.h"
 #include "transferlistmodel.h"
+
+using Design::TextStyle;
+using Design::Token;
+
+namespace
+{
+    const int CELL_PADDING = 6;
+    const int PROGRESS_WIDTH = 40;
+    const int PROGRESS_HEIGHT = 4;
+    const int PERCENT_WIDTH = 44;
+    const int STATUS_SPACING = 8;
+
+    int textFlags(const Qt::LayoutDirection direction, const Qt::Alignment alignment)
+    {
+        return static_cast<int>(QStyle::visualAlignment(direction, alignment) | Qt::AlignVCenter) | Qt::TextSingleLine;
+    }
+}
 
 TransferListDelegate::TransferListDelegate(QObject *parent)
     : QStyledItemDelegate(parent)
 {
 }
 
+int TransferListDelegate::firstVisibleColumn(const QHeaderView *header)
+{
+    for (int visualIndex = 0; visualIndex < header->count(); ++visualIndex)
+    {
+        const int logicalIndex = header->logicalIndex(visualIndex);
+        if (!header->isSectionHidden(logicalIndex))
+            return logicalIndex;
+    }
+    return -1;
+}
+
+QRect TransferListDelegate::checkBoxRect(const QRect &cellRect, const Qt::LayoutDirection direction)
+{
+    const int size = Design::Size::ICON;
+    const QRect rect {(cellRect.left() + CHECKBOX_MARGIN), (cellRect.top() + ((cellRect.height() - size) / 2)), size, size};
+    return QStyle::visualRect(direction, cellRect, rect);
+}
+
+bool TransferListDelegate::isCompact() const
+{
+    return m_isCompact;
+}
+
+void TransferListDelegate::setCompact(const bool value)
+{
+    m_isCompact = value;
+}
+
 QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
-    // Reimplementing sizeHint() because the 'name' column contains text+icon.
-    // When that WHOLE column goes out of view(eg user scrolls horizontally)
-    // the rows shrink if the text's height is smaller than the icon's height.
-    // This happens because icon from the 'name' column is no longer drawn.
+    QSize size = QStyledItemDelegate::sizeHint(option, index);
 
-    if (m_nameColHeight == -1)
+    switch (index.column())
     {
-        const QModelIndex nameColumn = index.sibling(index.row(), TransferListModel::TR_NAME);
-        m_nameColHeight = QStyledItemDelegate::sizeHint(option, nameColumn).height();
+    case TransferListModel::TR_PROGRESS:
+        size.setWidth(PROGRESS_WIDTH + PERCENT_WIDTH + (2 * CELL_PADDING));
+        break;
+    case TransferListModel::TR_STATUS:
+    {
+        const QFontMetrics titleMetrics {Design::font(TextStyle::Body)};
+        const QFontMetrics reasonMetrics {Design::font(TextStyle::Caption)};
+        const QString reason = index.data(TransferListModel::StatusReasonRole).toString();
+        const int textWidth = qMax(titleMetrics.horizontalAdvance(index.data().toString())
+                , (m_isCompact ? 0 : reasonMetrics.horizontalAdvance(reason)));
+        size.setWidth(Design::Size::ICON + STATUS_SPACING + textWidth + (2 * CELL_PADDING) + 2);
+        break;
+    }
+    default:
+        size.rwidth() += 2 * CELL_PADDING;
+        break;
     }
 
-    QSize size = QStyledItemDelegate::sizeHint(option, index);
-    size.setHeight(std::max(m_nameColHeight, size.height()));
+    if (const auto *view = qobject_cast<const QTreeView *>(option.widget); view && (firstVisibleColumn(view->header()) == index.column()))
+        size.rwidth() += CHECKBOX_COLUMN_WIDTH;
+
+    // Two lines of text must fit, also with a large system font
+    const int lineHeight = QFontMetrics(Design::font(TextStyle::Body)).height();
+    size.setHeight(m_isCompact ? qMax(Design::Size::ROW_COMPACT, (lineHeight + 8)) : qMax(Design::Size::ROW, ((2 * lineHeight) + 4)));
     return size;
 }
 
 void TransferListDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
+    // Background of the cell: hover and selection
+    QStyleOptionViewItem cellOption {option};
+    initStyleOption(&cellOption, index);
+    const QWidget *widget = option.widget;
+    widget->style()->drawPrimitive(QStyle::PE_PanelItemViewItem, &cellOption, painter, widget);
+
+    const auto position = cellOption.viewItemPosition;
+    const bool isFirst = (position == QStyleOptionViewItem::Beginning) || (position == QStyleOptionViewItem::OnlyOne);
+    const bool isLast = (position == QStyleOptionViewItem::End) || (position == QStyleOptionViewItem::OnlyOne);
+    if (isFirst)
+    {
+        DesignStyle::drawCheckIndicator(painter, checkBoxRect(option.rect, option.direction)
+                , (option.state.testFlag(QStyle::State_Selected) ? Qt::Checked : Qt::Unchecked), true);
+    }
+
+    const QRect rect = QStyle::visualRect(option.direction, option.rect
+            , option.rect.adjusted((CELL_PADDING + (isFirst ? CHECKBOX_COLUMN_WIDTH : 0)), 0, -(CELL_PADDING + (isLast ? CELL_PADDING : 0)), 0));
+    if (rect.width() <= 0)
+        return;
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setClipRect(option.rect, Qt::IntersectClip);
+
     switch (index.column())
     {
+    case TransferListModel::TR_NAME:
+        paintName(painter, option, index, rect);
+        break;
     case TransferListModel::TR_PROGRESS:
-        {
-            using namespace BitTorrent;
-
-            const auto isEnableState = [](const TorrentState state) -> bool
-            {
-                switch (state)
-                {
-                case TorrentState::Error:
-                case TorrentState::StoppedDownloading:
-                case TorrentState::Unknown:
-                    return false;
-                default:
-                    return true;
-                }
-            };
-
-            const int progress = static_cast<int>(index.data(TransferListModel::UnderlyingDataRole).toReal());
-
-            const QModelIndex statusIndex = index.siblingAtColumn(TransferListModel::TR_STATUS);
-            const auto torrentState = statusIndex.data(TransferListModel::UnderlyingDataRole).value<TorrentState>();
-
-            QStyleOptionViewItem customOption {option};
-            customOption.state.setFlag(QStyle::State_Enabled, isEnableState(torrentState));
-
-            const QColor color = Preferences::instance()->getProgressBarFollowsTextColor() ? index.data(Qt::ForegroundRole).value<QColor>() : QColor();
-
-            m_progressBarPainter.paint(painter, customOption, index.data().toString(), progress, color);
-        }
+        paintProgress(painter, option, index, rect);
+        break;
+    case TransferListModel::TR_STATUS:
+        paintStatus(painter, option, index, rect);
         break;
     default:
-        QStyledItemDelegate::paint(painter, option, index);
+    {
+        painter->setFont(Design::font(TextStyle::Body));
+        painter->setPen(Design::color(Token::TextPrimary));
+        const QVariant alignment = index.data(Qt::TextAlignmentRole);
+        const Qt::Alignment align = alignment.isValid() ? static_cast<Qt::Alignment>(alignment.toInt()) : Qt::AlignLeft;
+        const QString text = painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, rect.width());
+        painter->drawText(rect, textFlags(option.direction, (align & Qt::AlignHorizontal_Mask)), text);
         break;
     }
+    }
+
+    painter->restore();
+}
+
+void TransferListDelegate::paintName(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const
+{
+    const QString name = index.data().toString();
+    if (!m_isCompact)
+    {
+        painter->setPen(Design::color(Token::TextPrimary));
+        paintWrappedName(painter, rect, name, option.direction);
+        return;
+    }
+
+    painter->setFont(Design::font(TextStyle::Body));
+    painter->setPen(Design::color(Token::TextPrimary));
+    painter->drawText(rect, textFlags(option.direction, Qt::AlignLeft)
+            , painter->fontMetrics().elidedText(name.simplified(), Qt::ElideRight, rect.width()));
+}
+
+void TransferListDelegate::paintWrappedName(QPainter *painter, const QRect &rect, const QString &text, const Qt::LayoutDirection direction)
+{
+    const QFont font = Design::font(TextStyle::Body);
+    const QFontMetrics metrics {font};
+    painter->setFont(font);
+
+    // Line breaks in a name would hide the rest of it
+    const QString name = text.simplified();
+    const int flags = textFlags(direction, Qt::AlignLeft);
+
+    if (metrics.horizontalAdvance(name) <= rect.width())
+    {
+        painter->drawText(rect, flags, metrics.elidedText(name, Qt::ElideRight, rect.width()));
+        return;
+    }
+
+    QTextLayout layout {name, font};
+    QTextOption textOption;
+    textOption.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    layout.setTextOption(textOption);
+    layout.beginLayout();
+    QTextLine firstLine = layout.createLine();
+    firstLine.setLineWidth(rect.width());
+    const int firstLength = firstLine.textLength();
+    layout.endLayout();
+
+    const int lineHeight = metrics.height();
+    const int top = rect.center().y() - lineHeight + 1;
+    painter->drawText(QRect(rect.left(), top, rect.width(), lineHeight), flags, name.left(firstLength).trimmed());
+    painter->drawText(QRect(rect.left(), (top + lineHeight), rect.width(), lineHeight), flags
+            , metrics.elidedText(name.mid(firstLength), Qt::ElideRight, rect.width()));
+}
+
+void TransferListDelegate::paintProgress(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const
+{
+    const qreal progress = index.data(TransferListModel::UnderlyingDataRole).toReal();
+    const QColor stateColor = Preferences::instance()->getProgressBarFollowsTextColor()
+            ? index.data(Qt::ForegroundRole).value<QColor>() : QColor();
+
+    const QRect barRect {rect.left(), (rect.center().y() - (PROGRESS_HEIGHT / 2) + 1), qMin(PROGRESS_WIDTH, rect.width()), PROGRESS_HEIGHT};
+    painter->save();
+    if (option.direction == Qt::RightToLeft)
+    {
+        // The bar fills from the right
+        painter->translate((2 * rect.left()) + rect.width(), 0);
+        painter->scale(-1, 1);
+    }
+    DesignStyle::drawProgress(painter, barRect, (progress / 100), (stateColor.isValid() ? stateColor : Design::color(Token::ProgressFill)));
+    painter->restore();
+
+    const QRect textRect = QStyle::visualRect(option.direction, rect, rect.adjusted((PROGRESS_WIDTH + 4), 0, 0, 0));
+    painter->setFont(Design::font(TextStyle::Body));
+    painter->setPen(Design::color(Token::TextPrimary));
+    // Rounded down, so 100% means that nothing is missing. The details show the exact value.
+    painter->drawText(textRect, textFlags(option.direction, Qt::AlignRight), (QString::number(static_cast<int>(progress)) + u'%'));
+}
+
+void TransferListDelegate::paintStatus(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index, const QRect &rect) const
+{
+    const QVariant foreground = index.data(Qt::ForegroundRole);
+    const QColor color = foreground.isValid() ? foreground.value<QColor>() : Design::color(Token::TextPrimary);
+    const auto place = [&option, &rect](const QRect &logicalRect) { return QStyle::visualRect(option.direction, rect, logicalRect); };
+
+    const QRect iconRect {rect.left(), (rect.center().y() - (Design::Size::ICON / 2) + 1), Design::Size::ICON, Design::Size::ICON};
+    index.siblingAtColumn(TransferListModel::TR_NAME).data(Qt::DecorationRole).value<QIcon>().paint(painter, place(iconRect));
+
+    QRect textRect = rect.adjusted((Design::Size::ICON + STATUS_SPACING), 0, 0, 0);
+    if (textRect.width() <= 0)
+        return;
+
+    const int flags = textFlags(option.direction, Qt::AlignLeft);
+    const QFontMetrics titleMetrics {Design::font(TextStyle::Body)};
+    const QString title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, textRect.width());
+    const QString reason = m_isCompact ? QString() : index.data(TransferListModel::StatusReasonRole).toString();
+
+    if (!reason.isEmpty())
+    {
+        const QFontMetrics reasonMetrics {Design::font(TextStyle::Caption)};
+        const int height = titleMetrics.height() + reasonMetrics.height();
+        const int top = rect.center().y() - (height / 2) + 1;
+        const QRect reasonRect {textRect.left(), (top + titleMetrics.height()), textRect.width(), reasonMetrics.height()};
+        painter->setFont(Design::font(TextStyle::Caption));
+        painter->setPen(Design::color(Token::TextSecondary));
+        painter->drawText(place(reasonRect), flags, reasonMetrics.elidedText(reason, Qt::ElideRight, reasonRect.width()));
+        textRect = {textRect.left(), top, textRect.width(), titleMetrics.height()};
+    }
+
+    painter->setFont(Design::font(TextStyle::Body));
+    painter->setPen(color);
+    painter->drawText(place(textRect), flags, title);
 }

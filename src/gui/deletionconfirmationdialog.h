@@ -33,6 +33,11 @@
 
 #include "ui_deletionconfirmationdialog.h"
 
+namespace BitTorrent
+{
+    class Torrent;
+}
+
 namespace Ui
 {
     class DeletionConfirmationDialog;
@@ -44,11 +49,13 @@ class DeletionConfirmationDialog final : public QDialog
     Q_DISABLE_COPY_MOVE(DeletionConfirmationDialog)
 
 public:
-    DeletionConfirmationDialog(QWidget *parent, int torrentsCount, const QString &name, bool defaultDeleteFiles);
+    DeletionConfirmationDialog(QWidget *parent, const QList<BitTorrent::Torrent *> &torrents, bool defaultDeleteFiles);
     ~DeletionConfirmationDialog() override;
 
     bool isRemoveContentSelected() const;
 
 private:
+    void updateState();
+
     Ui::DeletionConfirmationDialog *m_ui = nullptr;
 };

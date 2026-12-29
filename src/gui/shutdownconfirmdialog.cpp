@@ -36,8 +36,10 @@
 #include <QPushButton>
 #include <QStyle>
 
+#include "base/global.h"
 #include "base/preferences.h"
 #include "ui_shutdownconfirmdialog.h"
+#include "design/dialogframe.h"
 #include "utils.h"
 
 using namespace std::chrono_literals;
@@ -50,9 +52,6 @@ ShutdownConfirmDialog::ShutdownConfirmDialog(QWidget *parent, const ShutdownDial
     m_ui->setupUi(this);
 
     initText();
-    QIcon warningIcon(style()->standardIcon(QStyle::SP_MessageBoxWarning));
-    m_ui->warningLabel->setPixmap(warningIcon.pixmap(32));
-
     if (m_action == ShutdownDialogAction::Exit)
         m_ui->neverShowAgainCheckbox->setVisible(true);
     else
@@ -62,6 +61,14 @@ ShutdownConfirmDialog::ShutdownConfirmDialog(QWidget *parent, const ShutdownDial
     QPushButton *cancelButton = m_ui->buttonBox->button(QDialogButtonBox::Cancel);
     cancelButton->setFocus();
     cancelButton->setDefault(true);
+
+    // Doing nothing must stay the easy choice
+    cancelButton->setProperty("kind", u"primary"_s);
+    m_ui->buttonBox->button(QDialogButtonBox::Ok)->setProperty("kind", u""_s);
+
+    auto *frame = new DialogFrame(this);
+    frame->setCloseButtonVisible(false);
+    frame->addFooterWidget(m_ui->neverShowAgainCheckbox);
 
     connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -135,12 +142,11 @@ void ShutdownConfirmDialog::initText()
         break;
     }
 
-    m_msg += u'\n';
     updateText();
 }
 
 void ShutdownConfirmDialog::updateText()
 {
-    QString t = tr("You can cancel the action within %1 seconds.").arg(QString::number(m_timeout)) + u'\n';
-    m_ui->shutdownText->setText(m_msg + t);
+    QString t = tr("You can cancel the action within %1 seconds.").arg(QString::number(m_timeout));
+    m_ui->shutdownText->setText(m_msg + u'\n' + t);
 }

@@ -33,6 +33,9 @@
 #include "base/global.h"
 #include "base/net/downloadmanager.h"
 #include "cookiesmodel.h"
+#include "design/designicons.h"
+#include "design/dialogframe.h"
+#include "design/removablerowdelegate.h"
 #include "ui_cookiesdialog.h"
 #include "uithememanager.h"
 #include "utils.h"
@@ -43,7 +46,7 @@ CookiesDialog::CookiesDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui(new Ui::CookiesDialog)
     , m_cookiesModel(new CookiesModel(Net::DownloadManager::instance()->allCookies(), this))
-    , m_storeDialogSize(SETTINGS_KEY(u"Size"_s))
+    , m_storeDialogSize(SETTINGS_KEY(u"FrameSize"_s))
     , m_storeViewState("GUI/Qt6/" SETTINGS_KEY(u"ViewState"_s))
 {
     m_ui->setupUi(this);
@@ -53,13 +56,12 @@ CookiesDialog::CookiesDialog(QWidget *parent)
 
     setWindowIcon(UIThemeManager::instance()->getIcon(u"browser-cookies"_s));
 
-    m_ui->buttonAdd->setIcon(UIThemeManager::instance()->getIcon(u"list-add"_s));
-    m_ui->buttonAdd->setIconSize(Utils::Gui::mediumIconSize());
-    connect(m_ui->buttonAdd, &QToolButton::clicked, this, &CookiesDialog::onButtonAddClicked);
+    m_ui->buttonAdd->setIcon(Design::icon(u"plus"_s, Design::Token::TextPrimary));
+    connect(m_ui->buttonAdd, &QAbstractButton::clicked, this, &CookiesDialog::onButtonAddClicked);
 
-    m_ui->buttonDelete->setIcon(UIThemeManager::instance()->getIcon(u"list-remove"_s));
-    m_ui->buttonDelete->setIconSize(Utils::Gui::mediumIconSize());
-    connect(m_ui->buttonDelete, &QToolButton::clicked, this, &CookiesDialog::onButtonDeleteClicked);
+    auto *delegate = new RemovableRowDelegate(m_ui->treeView);
+    connect(delegate, &RemovableRowDelegate::removeRequested, this, &CookiesDialog::removeCookies);
+    m_ui->treeView->setItemDelegate(delegate);
 
     m_ui->treeView->setModel(m_cookiesModel);
     if (m_cookiesModel->rowCount() > 0)
@@ -68,15 +70,18 @@ CookiesDialog::CookiesDialog(QWidget *parent)
             , (QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows));
     }
 
+    m_frame = new DialogFrame(this);
+    m_frame->addFooterWidget(m_ui->buttonAdd);
+
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 
     m_ui->treeView->header()->restoreState(m_storeViewState);
 }
 
 CookiesDialog::~CookiesDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     m_storeViewState = m_ui->treeView->header()->saveState();
     delete m_ui;
 }
@@ -94,11 +99,12 @@ void CookiesDialog::onButtonAddClicked()
     m_cookiesModel->insertRow(row);
     m_ui->treeView->selectionModel()->setCurrentIndex(
         m_cookiesModel->index(row, 0), (QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows));
+    m_ui->treeView->edit(m_cookiesModel->index(row, 0));
 }
 
-void CookiesDialog::onButtonDeleteClicked()
+void CookiesDialog::removeCookies(const QModelIndexList &rows)
 {
-    QModelIndexList idxs = m_ui->treeView->selectionModel()->selectedRows();
+    QModelIndexList idxs = rows;
 
     // sort in descending order
     std::ranges::sort(idxs, [](const QModelIndex &l, const QModelIndex &r)

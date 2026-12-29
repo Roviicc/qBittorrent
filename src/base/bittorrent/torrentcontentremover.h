@@ -48,6 +48,6 @@ namespace BitTorrent
                 , const PathList &fileNames, TorrentContentRemoveOption option);
 
     signals:
-        void jobFinished(const QString &torrentName, const QString &errorMessage);
+        void jobFinished(const QString &torrentName, const Path &basePath, const QString &errorMessage);
     };
 }

@@ -67,11 +67,11 @@ namespace RSS
 }
 
 #ifndef DISABLE_GUI
-class QProgressDialog;
 
 class DesktopIntegration;
 class MainWindow;
 class ShutdownConfirmDialog;
+class StartupWindow;
 
 using AddTorrentManagerImpl = GUIAddTorrentManager;
 using BaseApplication = QApplication;
@@ -228,7 +228,7 @@ private:
 
     DesktopIntegration *m_desktopIntegration = nullptr;
     MainWindow *m_window = nullptr;
-    QProgressDialog *m_startupProgressDialog = nullptr;
+    QPointer<StartupWindow> m_startupProgressDialog;
     QPointer<ShutdownConfirmDialog> m_shutdownConfirmDialog;
 #endif
 

@@ -34,11 +34,13 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPen>
+#include <QStyle>
 
 #include "base/bittorrent/session.h"
 #include "base/global.h"
 #include "base/unicodestrings.h"
 #include "base/utils/misc.h"
+#include "gui/design/designtokens.h"
 
 namespace
 {
@@ -160,43 +162,45 @@ const SpeedPlotView::DataCircularBuffer &SpeedPlotView::Averager::data() const
 }
 
 SpeedPlotView::SpeedPlotView(QWidget *parent)
-    : QGraphicsView {parent}
+    : QWidget {parent}
 {
-    QPen greenPen;
-    greenPen.setWidthF(1.5);
-    greenPen.setColor(QColor(134, 196, 63));
-    QPen bluePen;
-    bluePen.setWidthF(1.5);
-    bluePen.setColor(QColor(50, 153, 255));
+    m_properties[UP] = GraphProperties(tr("Total Upload"), Qt::SolidLine);
+    m_properties[DOWN] = GraphProperties(tr("Total Download"), Qt::SolidLine);
+    m_properties[PAYLOAD_UP] = GraphProperties(tr("Payload Upload"), Qt::DashLine);
+    m_properties[PAYLOAD_DOWN] = GraphProperties(tr("Payload Download"), Qt::DashLine);
+    m_properties[OVERHEAD_UP] = GraphProperties(tr("Overhead Upload"), Qt::DashDotLine);
+    m_properties[OVERHEAD_DOWN] = GraphProperties(tr("Overhead Download"), Qt::DashDotLine);
+    m_properties[DHT_UP] = GraphProperties(tr("DHT Upload"), Qt::DashDotDotLine);
+    m_properties[DHT_DOWN] = GraphProperties(tr("DHT Download"), Qt::DashDotDotLine);
+    m_properties[TRACKER_UP] = GraphProperties(tr("Tracker Upload"), Qt::DotLine);
+    m_properties[TRACKER_DOWN] = GraphProperties(tr("Tracker Download"), Qt::DotLine);
+}
 
-    m_properties[UP] = GraphProperties(tr("Total Upload"), bluePen);
-    m_properties[DOWN] = GraphProperties(tr("Total Download"), greenPen);
+QString SpeedPlotView::graphName(const GraphID id) const
+{
+    return m_properties[id].name;
+}
 
-    bluePen.setStyle(Qt::DashLine);
-    greenPen.setStyle(Qt::DashLine);
-    m_properties[PAYLOAD_UP] = GraphProperties(tr("Payload Upload"), bluePen);
-    m_properties[PAYLOAD_DOWN] = GraphProperties(tr("Payload Download"), greenPen);
+bool SpeedPlotView::isGraphEnabled(const GraphID id) const
+{
+    return m_properties[id].enable;
+}
 
-    bluePen.setStyle(Qt::DashDotLine);
-    greenPen.setStyle(Qt::DashDotLine);
-    m_properties[OVERHEAD_UP] = GraphProperties(tr("Overhead Upload"), bluePen);
-    m_properties[OVERHEAD_DOWN] = GraphProperties(tr("Overhead Download"), greenPen);
-
-    bluePen.setStyle(Qt::DashDotDotLine);
-    greenPen.setStyle(Qt::DashDotDotLine);
-    m_properties[DHT_UP] = GraphProperties(tr("DHT Upload"), bluePen);
-    m_properties[DHT_DOWN] = GraphProperties(tr("DHT Download"), greenPen);
-
-    bluePen.setStyle(Qt::DotLine);
-    greenPen.setStyle(Qt::DotLine);
-    m_properties[TRACKER_UP] = GraphProperties(tr("Tracker Upload"), bluePen);
-    m_properties[TRACKER_DOWN] = GraphProperties(tr("Tracker Download"), greenPen);
+QPen SpeedPlotView::graphPen(const GraphID id) const
+{
+    // Upload and download follow each other in the list of graphs
+    const bool isUpload = ((id % 2) == UP);
+    QPen pen {Design::color(isUpload ? Design::Token::StatusUploading : Design::Token::StatusDownloading)};
+    pen.setWidthF(2);
+    pen.setStyle(m_properties[id].style);
+    pen.setJoinStyle(Qt::RoundJoin);
+    return pen;
 }
 
 void SpeedPlotView::setGraphEnable(GraphID id, bool enable)
 {
     m_properties[id].enable = enable;
-    viewport()->update();
+    update();
 }
 
 void SpeedPlotView::pushPoint(const SpeedPlotView::SampleData &point)
@@ -208,7 +212,7 @@ void SpeedPlotView::pushPoint(const SpeedPlotView::SampleData &point)
         if (averager->push(point))
         {
             if (m_currentAverager == averager)
-                viewport()->update();
+                update();
         }
     }
 }
@@ -247,7 +251,7 @@ void SpeedPlotView::setPeriod(const TimePeriod period)
         break;
     }
 
-    viewport()->update();
+    update();
 }
 
 const SpeedPlotView::DataCircularBuffer &SpeedPlotView::currentData() const
@@ -281,147 +285,65 @@ quint64 SpeedPlotView::maxYValue() const
 
 void SpeedPlotView::paintEvent(QPaintEvent *)
 {
-    QPainter painter(viewport());
-
-    QRect fullRect = viewport()->rect();
-    QRect rect = viewport()->rect();
-    QFontMetrics fontMetrics = painter.fontMetrics();
-
-    rect.adjust(4, 4, 0, -4); // Add padding
+    QPainter painter {this};
+    painter.setFont(Design::font(Design::TextStyle::Caption));
+    const QFontMetrics fontMetrics = painter.fontMetrics();
     const SplitValue niceScale = getRoundedYScale(maxYValue());
-    rect.adjust(0, fontMetrics.height(), 0, 0); // Add top padding for top speed text
 
-    // draw Y axis speed labels
-    const QList<QString> speedLabels =
-    {
-        formatLabel(niceScale.arg, niceScale.unit),
-        formatLabel((0.75 * niceScale.arg), niceScale.unit),
-        formatLabel((0.50 * niceScale.arg), niceScale.unit),
-        formatLabel((0.25 * niceScale.arg), niceScale.unit),
-        formatLabel(0.0, niceScale.unit),
-    };
+    // The lines are 2 px wide and need some space at the edges
+    const QRect plotRect = rect().adjusted(0, (fontMetrics.height() + 4), 0, -2);
 
-    int yAxisWidth = 0;
-    for (const QString &label : speedLabels)
+    const int gridLines = 3;
+    painter.setPen(QPen(Design::color(Design::Token::BorderDefault), 1));
+    for (int i = 0; i <= gridLines; ++i)
     {
-        if (fontMetrics.horizontalAdvance(label) > yAxisWidth)
-            yAxisWidth = fontMetrics.horizontalAdvance(label);
+        const int y = plotRect.top() + ((i * plotRect.height()) / gridLines);
+        painter.drawLine(plotRect.left(), y, plotRect.right(), y);
     }
 
-    int i = 0;
-    for (const QString &label : speedLabels)
+    // The value of the top line
+    if (niceScale.arg > 0)
     {
-        QRectF labelRect(rect.topLeft() + QPointF(-yAxisWidth, (i++) * 0.25 * rect.height() - fontMetrics.height()),
-                         QSizeF(2 * yAxisWidth, fontMetrics.height()));
-        painter.drawText(labelRect, label, Qt::AlignRight | Qt::AlignTop);
+        painter.setPen(Design::color(Design::Token::TextSecondary));
+        painter.drawText(QRect(0, 0, width(), fontMetrics.height()), static_cast<int>(QStyle::visualAlignment(layoutDirection(), Qt::AlignLeft))
+                , formatLabel(niceScale.arg, niceScale.unit));
     }
 
-    // draw grid lines
-    rect.adjust(yAxisWidth + 4, 0, 0, 0);
-
-    QPen gridPen;
-    gridPen.setStyle(Qt::DashLine);
-    gridPen.setWidthF(1);
-    gridPen.setColor(QColor(128, 128, 128, 128));
-    painter.setPen(gridPen);
-
-    painter.drawLine(fullRect.left(), rect.top(), rect.right(), rect.top());
-    painter.drawLine(fullRect.left(), rect.top() + 0.25 * rect.height(), rect.right(), rect.top() + 0.25 * rect.height());
-    painter.drawLine(fullRect.left(), rect.top() + 0.50 * rect.height(), rect.right(), rect.top() + 0.50 * rect.height());
-    painter.drawLine(fullRect.left(), rect.top() + 0.75 * rect.height(), rect.right(), rect.top() + 0.75 * rect.height());
-    painter.drawLine(fullRect.left(), rect.bottom(), rect.right(), rect.bottom());
-
-    const int TIME_AXIS_DIVISIONS = 6;
-    for (int i = 0; i < TIME_AXIS_DIVISIONS; ++i)
-    {
-        const int x = rect.left() + (i * rect.width()) / TIME_AXIS_DIVISIONS;
-        painter.drawLine(x, fullRect.top(), x, fullRect.bottom());
-    }
-
-    // Set antialiasing for graphs
-    painter.setRenderHints(QPainter::Antialiasing);
-
-    // draw graphs
-    // averager is duration based, it may go little above the maxDuration
-    painter.setClipping(true);
-    painter.setClipRect(rect);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setClipRect(plotRect.adjusted(0, -2, 0, 2));
 
     const DataCircularBuffer &queue = currentData();
 
     // last point will be drawn at x=0, so we don't need it in the calculation of xTickSize
     const milliseconds lastDuration {queue.empty() ? 0ms : queue.back().duration};
-    const qreal xTickSize = static_cast<qreal>(rect.width()) / (m_currentMaxDuration - lastDuration).count();
-    const qreal yMultiplier = (niceScale.arg == 0) ? 0 : (static_cast<qreal>(rect.height()) / niceScale.sizeInBytes());
+    const qreal xTickSize = static_cast<qreal>(plotRect.width()) / (m_currentMaxDuration - lastDuration).count();
+    const qreal yMultiplier = (niceScale.arg == 0) ? 0 : (static_cast<qreal>(plotRect.height()) / niceScale.sizeInBytes());
 
     for (int id = UP; id < NB_GRAPHS; ++id)
     {
         if (!m_properties[static_cast<GraphID>(id)].enable)
             continue;
 
-        QList<QPoint> points;
+        QPolygonF points;
         milliseconds duration {0};
 
+        // averager is duration based, it may go little above the maxDuration
         for (int i = static_cast<int>(queue.size()) - 1; i >= 0; --i)
         {
-            const int newX = rect.right() - (duration.count() * xTickSize);
-            const int newY = rect.bottom() - (queue[i].data[id] * yMultiplier);
-            points.push_back(QPoint(newX, newY));
+            points.append({(plotRect.right() - (duration.count() * xTickSize)), (plotRect.bottom() - (queue[i].data[id] * yMultiplier))});
 
             duration += queue[i].duration;
             if (duration >= m_currentMaxDuration)
                 break;
         }
 
-        painter.setPen(m_properties[static_cast<GraphID>(id)].pen);
-        painter.drawPolyline(points.data(), points.size());
-    }
-    painter.setClipping(false);
-
-    // draw legend
-    QPoint legendTopLeft(rect.left() + 4, fullRect.top() + 4);
-
-    qreal legendHeight = 0;
-    int legendWidth = 0;
-    for (const auto &property : asConst(m_properties))
-    {
-        if (!property.enable)
-            continue;
-
-        if (fontMetrics.horizontalAdvance(property.name) > legendWidth)
-            legendWidth = fontMetrics.horizontalAdvance(property.name);
-        legendHeight += 1.5 * fontMetrics.height();
-    }
-
-    QRectF legendBackgroundRect(QPoint(legendTopLeft.x() - 4, legendTopLeft.y() - 4), QSizeF(legendWidth + 8, legendHeight + 8));
-    QColor legendBackgroundColor = QWidget::palette().color(QWidget::backgroundRole());
-    legendBackgroundColor.setAlpha(128);  // 50% transparent
-    painter.fillRect(legendBackgroundRect, legendBackgroundColor);
-
-    i = 0;
-    for (const auto &property : asConst(m_properties))
-    {
-        if (!property.enable)
-            continue;
-
-        const int nameSize = fontMetrics.horizontalAdvance(property.name);
-        const qreal indent = 1.5 * (i++) * fontMetrics.height();
-
-        painter.setPen(property.pen);
-        painter.drawLine(legendTopLeft + QPointF(0, indent + fontMetrics.height()),
-                         legendTopLeft + QPointF(nameSize, indent + fontMetrics.height()));
-        painter.drawText(QRectF(legendTopLeft + QPointF(0, indent), QSizeF(2 * nameSize, fontMetrics.height())),
-                         property.name, QTextOption(Qt::AlignVCenter));
+        painter.setPen(graphPen(static_cast<GraphID>(id)));
+        painter.drawPolyline(points);
     }
 }
 
-SpeedPlotView::GraphProperties::GraphProperties()
-    : enable(false)
-{
-}
-
-SpeedPlotView::GraphProperties::GraphProperties(const QString &name, const QPen &pen, bool enable)
-    : name(name)
-    , pen(pen)
-    , enable(enable)
+SpeedPlotView::GraphProperties::GraphProperties(const QString &name, const Qt::PenStyle style)
+    : name {name}
+    , style {style}
 {
 }

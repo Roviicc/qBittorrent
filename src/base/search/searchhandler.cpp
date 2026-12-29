@@ -124,7 +124,11 @@ SearchHandler::SearchHandler(const QString &pattern, const QString &category, co
     connect(m_searchProcess, &QProcess::finished, this, &SearchHandler::processFinished);
 
     m_searchTimeout->setSingleShot(true);
-    connect(m_searchTimeout, &QTimer::timeout, this, &SearchHandler::cancelSearch);
+    connect(m_searchTimeout, &QTimer::timeout, this, [this]
+    {
+        m_isTimedOut = true;
+        cancelSearch();
+    });
     m_searchTimeout->start(3min);
 
     // Launch search
@@ -256,6 +260,16 @@ SearchPluginManager *SearchHandler::manager() const
 QList<SearchResult> SearchHandler::results() const
 {
     return m_results;
+}
+
+QStringList SearchHandler::usedPlugins() const
+{
+    return m_usedPlugins;
+}
+
+bool SearchHandler::isTimedOut() const
+{
+    return m_isTimedOut;
 }
 
 QString SearchHandler::pattern() const

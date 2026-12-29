@@ -59,6 +59,7 @@ public:
     void setTrayIconStyle(TrayIconStyle value);
 
     QIcon getIcon(const QString &iconId, const QString &fallback = {}) const;
+    QIcon getSidebarIcon(const QString &iconId, const QString &fallback = {}) const;
     QIcon getSystrayIcon() const;
     QIcon getFlagIcon(const QString &countryIsoCode) const;
     QPixmap getScaledPixmap(const QString &iconId, int height) const;
@@ -75,7 +76,7 @@ signals:
 private:
     UIThemeManager(); // singleton class
 
-    void applyPalette() const;
+    bool applyPalette() const;
     void applyStyleSheet() const;
     void onColorSchemeChanged();
 
@@ -85,6 +86,7 @@ private:
 
     static UIThemeManager *m_instance;
     const bool m_useCustomTheme;
+    bool m_useDesignStyle = true;
     SettingValue<ColorScheme> m_colorSchemeSetting;
     SettingValue<TrayIconStyle> m_trayIconStyleSetting;
 #if (defined(Q_OS_UNIX) && !defined(Q_OS_MACOS))

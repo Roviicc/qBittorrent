@@ -36,6 +36,7 @@
 #include <QMessageBox>
 #include <QUrl>
 
+#include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/trackerentry.h"
 #include "base/bittorrent/trackerentrystatus.h"
@@ -45,6 +46,7 @@
 #include "base/torrentfilter.h"
 #include "base/utils/compare.h"
 #include "base/utils/fs.h"
+#include "gui/design/feedback.h"
 #include "gui/transferlistwidget.h"
 #include "gui/uithememanager.h"
 
@@ -146,10 +148,10 @@ TrackersFilterWidget::TrackersFilterWidget(QWidget *parent, TransferListWidget *
 {
     auto *allTrackersItem = new QListWidgetItem(this);
     allTrackersItem->setData(Qt::DisplayRole, formatItemText(ALL_ROW, 0));
-    allTrackersItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"trackers"_s, u"network-server"_s));
+    allTrackersItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getSidebarIcon(u"trackers"_s, u"network-server"_s));
     auto *trackerlessItem = new QListWidgetItem(this);
     trackerlessItem->setData(Qt::DisplayRole, formatItemText(TRACKERLESS_ROW, 0));
-    trackerlessItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"trackerless"_s, u"network-server"_s));
+    trackerlessItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getSidebarIcon(u"trackerless"_s, u"network-server"_s));
 
     m_trackers[NULL_HOST] = {0, trackerlessItem};
 
@@ -254,7 +256,7 @@ void TrackersFilterWidget::increaseTorrentsCount(const QString &trackerHost, con
     else
     {
         trackerItem = new QListWidgetItem();
-        trackerItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"trackers"_s, u"network-server"_s));
+        trackerItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getSidebarIcon(u"trackers"_s, u"network-server"_s));
 
         const TrackerData trackerData {0, trackerItem};
         trackersIt = m_trackers.insert(trackerHost, trackerData);
@@ -392,19 +394,32 @@ void TrackersFilterWidget::downloadFavicon(const QString &trackerHost, const QSt
 
 void TrackersFilterWidget::removeTracker(const QString &trackerHost)
 {
+    QHash<BitTorrent::TorrentID, QList<BitTorrent::TrackerEntry>> removedTrackers;
     for (BitTorrent::Torrent *torrent : asConst(BitTorrent::Session::instance()->torrents()))
     {
         QStringList trackersToRemove;
         for (const BitTorrent::TrackerEntryStatus &trackerEntryStatus : asConst(torrent->trackers()))
         {
             if (getTrackerHost(trackerEntryStatus) == trackerHost)
+            {
                 trackersToRemove.append(trackerEntryStatus.url);
+                removedTrackers[torrent->id()].append({trackerEntryStatus.url, trackerEntryStatus.tier});
+            }
         }
 
         torrent->removeTrackers({trackersToRemove});
     }
 
     updateGeometry();
+
+    Toast::showRemoved(this, Toast::removedText(trackerHost), [removedTrackers]
+    {
+        for (const auto &[id, trackers] : removedTrackers.asKeyValueRange())
+        {
+            if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(id))
+                torrent->addTrackers(trackers);
+        }
+    });
 }
 
 void TrackersFilterWidget::enableTrackerStatusItems(const bool value)
@@ -414,17 +429,17 @@ void TrackersFilterWidget::enableTrackerStatusItems(const bool value)
     {
         auto *trackerErrorItem = new QListWidgetItem;
         trackerErrorItem->setData(Qt::DisplayRole, formatItemText(TRACKERERROR_ROW, 0));
-        trackerErrorItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"tracker-error"_s, u"dialog-error"_s));
+        trackerErrorItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getSidebarIcon(u"tracker-error"_s, u"dialog-error"_s));
         insertItem(TRACKERERROR_ROW, trackerErrorItem);
 
         auto *otherErrorItem = new QListWidgetItem;
         otherErrorItem->setData(Qt::DisplayRole, formatItemText(OTHERERROR_ROW, 0));
-        otherErrorItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"tracker-error"_s, u"dialog-error"_s));
+        otherErrorItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getSidebarIcon(u"tracker-error"_s, u"dialog-error"_s));
         insertItem(OTHERERROR_ROW, otherErrorItem);
 
         auto *warningItem = new QListWidgetItem;
         warningItem->setData(Qt::DisplayRole, formatItemText(WARNING_ROW, 0));
-        warningItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"tracker-warning"_s, u"dialog-warning"_s));
+        warningItem->setData(Qt::DecorationRole, UIThemeManager::instance()->getSidebarIcon(u"tracker-warning"_s, u"dialog-warning"_s));
         insertItem(WARNING_ROW, warningItem);
 
         const QList<BitTorrent::Torrent *> torrents = BitTorrent::Session::instance()->torrents();

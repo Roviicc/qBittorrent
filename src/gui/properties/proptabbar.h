@@ -31,6 +31,8 @@
 #include <QHBoxLayout>
 
 class QButtonGroup;
+class QMenu;
+class QPushButton;
 
 class PropTabBar : public QHBoxLayout
 {
@@ -54,12 +56,13 @@ public:
 
 signals:
     void tabChanged(int index);
-    void visibilityToggled(bool visible);
 
 public slots:
     void setCurrentIndex(int index);
 
 private:
     QButtonGroup *m_btnGroup = nullptr;
+    QPushButton *m_moreButton = nullptr;
+    QMenu *m_moreMenu = nullptr;
     int m_currentIndex = -1;
 };

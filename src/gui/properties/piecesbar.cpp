@@ -42,6 +42,7 @@
 #include "base/indexrange.h"
 #include "base/path.h"
 #include "base/utils/misc.h"
+#include "gui/design/designtokens.h"
 #include "gui/uithememanager.h"
 
 namespace
@@ -178,11 +179,16 @@ void PiecesBar::mouseMoveEvent(QMouseEvent *e)
 void PiecesBar::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
-    QRect imageRect(borderWidth, borderWidth, width() - 2 * borderWidth, height() - 2 * borderWidth);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath shape;
+    shape.addRoundedRect(rect(), 4, 4);
+    painter.setClipPath(shape);
+
+    const QRect imageRect(borderWidth, 0, (width() - (2 * borderWidth)), height());
+    painter.fillRect(rect(), backgroundColor());
     if (m_image.isNull())
     {
-        painter.setBrush(backgroundColor());
-        painter.drawRect(imageRect);
+        // Nothing is known about the pieces yet
     }
     else
     {
@@ -200,10 +206,12 @@ void PiecesBar::paintEvent(QPaintEvent *)
         painter.fillRect(targetHighlightRect, highlightedPieceColor());
     }
 
-    QPainterPath border;
-    border.addRect(0, 0, width(), height());
-    painter.setPen(borderColor());
-    painter.drawPath(border);
+    if (const QColor color = borderColor(); color.isValid())
+    {
+        painter.setPen(color);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(shape);
+    }
 }
 
 void PiecesBar::redraw()
@@ -218,19 +226,19 @@ void PiecesBar::redraw()
 QColor PiecesBar::backgroundColor() const
 {
     const QColor color = UIThemeManager::instance()->getColor(u"PiecesBar.MissingPiece"_s);
-    return color.isValid() ? color : palette().color(QPalette::Active, QPalette::Base);
+    return color.isValid() ? color : Design::color(Design::Token::BgTrack);
 }
 
 QColor PiecesBar::borderColor() const
 {
     const QColor color = UIThemeManager::instance()->getColor(u"PiecesBar.Border"_s);
-    return color.isValid() ? color : palette().color(QPalette::Active, QPalette::Dark);
+    return color;
 }
 
 QColor PiecesBar::pieceColor() const
 {
     const QColor color = UIThemeManager::instance()->getColor(u"PiecesBar.Piece"_s);
-    return color.isValid() ? color : palette().color(QPalette::Active, QPalette::Highlight);
+    return color.isValid() ? color : Design::color(Design::Token::ProgressFill);
 }
 
 QColor PiecesBar::highlightedPieceColor() const

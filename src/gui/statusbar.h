@@ -28,27 +28,23 @@
 
 #pragma once
 
-#include <QStatusBar>
+#include <QWidget>
 
 class QLabel;
 class QPushButton;
 
-namespace BitTorrent
-{
-    struct SessionStatus;
-}
-
-class StatusBar final : public QStatusBar
+class StatusBar final : public QWidget
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(StatusBar)
 
 public:
-    StatusBar(QWidget *parent = nullptr);
+    explicit StatusBar(QWidget *parent = nullptr);
+
+    static QString externalAddressesText();
 
 signals:
     void alternativeSpeedsButtonClicked();
-    void connectionButtonClicked();
 
 public slots:
     void showRestartRequired();
@@ -60,22 +56,22 @@ private slots:
     void optionsSaved();
 
 private:
-    void updateConnectionStatus();
+    void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+
     void updateDHTNodesNumber();
     void updateFreeDiskSpaceLabel(qint64 value);
-    void updateFreeDiskSpaceVisibility();
-    void updateExternalAddressesLabel();
-    void updateExternalAddressesVisibility();
+    void updateItemsVisibility();
     void updateSpeedLabels();
 
     QPushButton *m_dlSpeedLbl = nullptr;
     QPushButton *m_upSpeedLbl = nullptr;
-    QLabel *m_freeDiskSpaceLbl = nullptr;
-    QWidget *m_freeDiskSpaceSeparator = nullptr;
-    QLabel *m_lastExternalIPsLbl = nullptr;
-    QWidget *m_lastExternalIPsSeparator = nullptr;
-    QLabel *m_DHTLbl = nullptr;
-    QWidget *m_DHTSeparator = nullptr;
-    QPushButton *m_connecStatusLblIcon = nullptr;
     QPushButton *m_altSpeedsBtn = nullptr;
+    QWidget *m_restartItem = nullptr;
+    QWidget *m_freeDiskSpaceItem = nullptr;
+    QLabel *m_freeDiskSpaceLbl = nullptr;
+    QWidget *m_externalIPsItem = nullptr;
+    QLabel *m_externalIPsLbl = nullptr;
+    QWidget *m_DHTItem = nullptr;
+    QLabel *m_DHTLbl = nullptr;
 };

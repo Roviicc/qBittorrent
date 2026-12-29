@@ -36,12 +36,17 @@
 #include <QString>
 
 #ifndef DISABLE_GUI
-#include <QMessageBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QVBoxLayout>
 #endif // DISABLE_GUI
 
 #include "base/global.h"
 
 #ifndef DISABLE_GUI
+#include "gui/design/dialogframe.h"
+#include "gui/uithememanager.h"
 #include "gui/utils.h"
 #endif // DISABLE_GUI
 
@@ -68,10 +73,33 @@ void showLegalNotice(const bool isInteractive)
     printf("%s", qUtf8Printable(legalNotice));
     getchar();
 #else // DISABLE_GUI
-    const QString messageBody = noticeBody + u"\n\n" + noticeEnd;
-    QMessageBox msgBox {QMessageBox::NoIcon, noticeTitle, messageBody, QMessageBox::Ok};
-    msgBox.show();  // Need to be shown first or moveToCenter does not work
-    msgBox.move(Utils::Gui::screenCenter(&msgBox));
-    msgBox.exec();
+    // The notice is the first window, so the colors and the style are not loaded yet
+    UIThemeManager::initInstance();
+
+    QDialog dialog;
+    dialog.setWindowTitle(noticeTitle);
+    auto *bodyLabel = new QLabel(noticeBody, &dialog);
+    bodyLabel->setWordWrap(true);
+    auto *endLabel = new QLabel(noticeEnd, &dialog);
+    endLabel->setWordWrap(true);
+    endLabel->setProperty("textStyle", u"secondary"_s);
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+    QObject::connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(bodyLabel);
+    layout->addWidget(endLabel);
+    layout->addWidget(buttonBox);
+    auto *frame = new DialogFrame(&dialog);
+    frame->setCloseButtonVisible(false);
+    frame->setFixedWidth(480);
+    dialog.setWindowIcon(UIThemeManager::instance()->getIcon(u"qbittorrent-tray"_s));
+    dialog.adjustSize();
+    if (const int height = dialog.layout()->totalHeightForWidth(dialog.width()); height > 0)
+        dialog.resize(dialog.width(), height);
+
+    dialog.show();  // Need to be shown first or moveToCenter does not work
+    dialog.move(Utils::Gui::screenCenter(&dialog));
+    dialog.exec();
 #endif // DISABLE_GUI
 }

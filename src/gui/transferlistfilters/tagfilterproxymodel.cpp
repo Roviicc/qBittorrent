@@ -45,10 +45,21 @@ Tag TagFilterProxyModel::tag(const QModelIndex &index) const
     return static_cast<TagFilterModel *>(sourceModel())->tag(mapToSource(index));
 }
 
+bool TagFilterProxyModel::isSpecialItem(const QModelIndex &index) const
+{
+    return TagFilterModel::isSpecialItem(mapToSource(index));
+}
+
 bool TagFilterProxyModel::lessThan(const QModelIndex &left, const QModelIndex &right) const
 {
-    // "All" and "Untagged" must be left in place
+    // "All" is always the first item and "Untagged" is always the last one
     if (TagFilterModel::isSpecialItem(left) || TagFilterModel::isSpecialItem(right))
-        return (left < right);
+    {
+        const auto position = [](const QModelIndex &index)
+        {
+            return !TagFilterModel::isSpecialItem(index) ? 1 : ((index.row() == 0) ? 0 : 2);
+        };
+        return position(left) < position(right);
+    }
     return m_naturalLessThan(left.data().toString(), right.data().toString());
 }

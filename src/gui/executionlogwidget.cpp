@@ -28,55 +28,92 @@
 
 #include "executionlogwidget.h"
 
-#include <QDateTime>
+#include <QAction>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMenu>
-#include <QPalette>
+#include <QStackedWidget>
+#include <QTabBar>
+#include <QVBoxLayout>
 
 #include "base/global.h"
+#include "design/designicons.h"
+#include "design/emptystate.h"
+#include "design/feedback.h"
+#include "design/pageactions.h"
 #include "log/logfiltermodel.h"
 #include "log/loglistview.h"
 #include "log/logmodel.h"
-#include "ui_executionlogwidget.h"
+#include "log/problemswidget.h"
 #include "uithememanager.h"
 
-ExecutionLogWidget::ExecutionLogWidget(const Log::MsgTypes types, QWidget *parent)
+ExecutionLogWidget::ExecutionLogWidget(const Log::MsgTypes types, const QList<QAction *> &typeActions, QWidget *parent)
     : QWidget(parent)
-    , m_ui(new Ui::ExecutionLogWidget)
-    , m_messageFilterModel(new LogFilterModel(types, this))
+    , m_messageFilterModel {new LogFilterModel(types, this)}
+    , m_messageView {new LogListView}
+    , m_tabs {new QTabBar}
+    , m_pages {new QStackedWidget}
+    , m_problemsWidget {new ProblemsWidget(this)}
+    , m_headerActions {new PageActions}
+    , m_typeActions {typeActions}
 {
-    m_ui->setupUi(this);
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 8, 0, 0);
+    layout->setSpacing(4);
+    auto *tabsLayout = new QHBoxLayout;
+    tabsLayout->setContentsMargins(12, 0, 12, 0);
+    tabsLayout->addWidget(m_tabs);
+    layout->addLayout(tabsLayout);
+    layout->addWidget(m_pages, 1);
+    m_tabs->setDrawBase(false);
+    m_tabs->setExpanding(false);
 
-    LogMessageModel *messageModel = new LogMessageModel(this);
+    auto *messageModel = new LogMessageModel(this);
     m_messageFilterModel->setSourceModel(messageModel);
-    LogListView *messageView = new LogListView(this);
-    messageView->setModel(m_messageFilterModel);
-    messageView->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(messageView, &LogListView::customContextMenuRequested, this, [this, messageView, messageModel]()
-    {
-        displayContextMenu(messageView, messageModel);
-    });
+    m_messageView->setModel(m_messageFilterModel);
+    m_generalPage = createPage(m_messageView, messageModel, tr("No messages in this list"));
+    connect(m_messageView, &LogListView::customContextMenuRequested, this, [this, messageModel] { displayContextMenu(m_messageView, messageModel); });
 
-    LogPeerModel *peerModel = new LogPeerModel(this);
-    LogListView *peerView = new LogListView(this);
+    auto *peerModel = new LogPeerModel(this);
+    auto *peerView = new LogListView;
     peerView->setModel(peerModel);
-    peerView->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(peerView, &LogListView::customContextMenuRequested, this, [this, peerView, peerModel]()
+    QWidget *peerPage = createPage(peerView, peerModel, tr("No blocked IPs"));
+    connect(peerView, &LogListView::customContextMenuRequested, this, [this, peerView, peerModel] { displayContextMenu(peerView, peerModel); });
+
+    const auto addTab = [this](QWidget *page, const QString &title)
     {
-        displayContextMenu(peerView, peerModel);
+        m_pages->addWidget(page);
+        m_tabs->addTab(title);
+    };
+    addTab(m_problemsWidget, tr("Problems"));
+    addTab(m_generalPage, tr("General"));
+    addTab(peerPage, tr("Blocked IPs"));
+    connect(m_tabs, &QTabBar::currentChanged, m_pages, &QStackedWidget::setCurrentIndex);
+    m_tabs->setCurrentIndex(m_pages->indexOf(m_generalPage));
+
+    for (QAction *action : typeActions)
+        m_headerActions->addActionButton(action);
+    m_copyAction = new QAction(tr("Copy all"), this);
+    connect(m_copyAction, &QAction::triggered, this, [this]
+    {
+        m_messageView->copyAll();
+        Toast::show(window(), Toast::Type::Success, tr("The messages were copied."));
     });
+    m_headerActions->addActionButton(m_copyAction, u"copy"_s, {});
+    m_clearAction = new QAction(tr("Clear all"), this);
+    connect(m_clearAction, &QAction::triggered, Logger::instance(), &Logger::clearProblems);
+    m_headerActions->addActionButton(m_clearAction);
+    m_headerActions->hide();
 
-    m_ui->tabGeneral->layout()->addWidget(messageView);
-    m_ui->tabBan->layout()->addWidget(peerView);
-
-#ifndef Q_OS_MACOS
-    m_ui->tabConsole->setTabIcon(0, UIThemeManager::instance()->getIcon(u"help-contents"_s, u"view-calendar-journal"_s));
-    m_ui->tabConsole->setTabIcon(1, UIThemeManager::instance()->getIcon(u"ip-blocked"_s, u"view-filter"_s));
-#endif
+    connect(m_pages, &QStackedWidget::currentChanged, this, &ExecutionLogWidget::updateActions);
+    connect(Logger::instance(), &Logger::problemsChanged, this, &ExecutionLogWidget::updateProblemsTab);
+    updateProblemsTab();
+    updateActions();
 }
 
 ExecutionLogWidget::~ExecutionLogWidget()
 {
-    delete m_ui;
+    delete m_headerActions;
 }
 
 void ExecutionLogWidget::setMessageTypes(const Log::MsgTypes types)
@@ -84,13 +121,65 @@ void ExecutionLogWidget::setMessageTypes(const Log::MsgTypes types)
     m_messageFilterModel->setMessageTypes(types);
 }
 
-void ExecutionLogWidget::displayContextMenu(const LogListView *view, const BaseLogModel *model) const
+void ExecutionLogWidget::showProblems()
 {
-    QMenu *menu = new QMenu;
+    if (!Logger::instance()->problems().isEmpty())
+        m_tabs->setCurrentIndex(m_pages->indexOf(m_problemsWidget));
+}
+
+QWidget *ExecutionLogWidget::headerActions() const
+{
+    return m_headerActions;
+}
+
+ProblemsWidget *ExecutionLogWidget::problemsWidget() const
+{
+    return m_problemsWidget;
+}
+
+QWidget *ExecutionLogWidget::createPage(LogListView *view, const BaseLogModel *model, const QString &emptyTitle)
+{
+    view->setContextMenuPolicy(Qt::CustomContextMenu);
+
+    auto *listPage = new QWidget;
+    auto *limitLabel = new QLabel(tr("Older messages were removed."));
+    limitLabel->setProperty("textStyle", u"secondary"_s);
+    limitLabel->setContentsMargins(8, 8, 8, 12);
+    auto *listLayout = new QVBoxLayout(listPage);
+    listLayout->setContentsMargins(8, 0, 8, 0);
+    listLayout->setSpacing(0);
+    listLayout->addWidget(view, 1);
+    listLayout->addWidget(limitLabel);
+
+    auto *emptyState = new EmptyState(u"file-text"_s);
+    emptyState->setTitle(emptyTitle);
+
+    auto *page = new QStackedWidget;
+    page->addWidget(listPage);
+    page->addWidget(emptyState);
+
+    const auto update = [page, listPage, emptyState, limitLabel, view, model]
+    {
+        const bool isEmpty = (view->model()->rowCount() == 0);
+        page->setCurrentWidget(isEmpty ? static_cast<QWidget *>(emptyState) : listPage);
+        limitLabel->setVisible(model->hasDroppedMessages());
+    };
+    connect(view->model(), &QAbstractItemModel::rowsInserted, page, update);
+    connect(view->model(), &QAbstractItemModel::rowsRemoved, page, update);
+    connect(view->model(), &QAbstractItemModel::modelReset, page, update);
+    connect(view->model(), &QAbstractItemModel::layoutChanged, page, update);
+    update();
+
+    return page;
+}
+
+void ExecutionLogWidget::displayContextMenu(LogListView *view, BaseLogModel *model)
+{
+    auto *menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
 
     // only show copy action if any of the row is selected
-    if (view->currentIndex().isValid())
+    if (view->selectionModel()->hasSelection())
     {
         menu->addAction(UIThemeManager::instance()->getIcon(u"edit-copy"_s), tr("Copy")
             , view, &LogListView::copySelection);
@@ -100,4 +189,18 @@ void ExecutionLogWidget::displayContextMenu(const LogListView *view, const BaseL
         , model, &BaseLogModel::reset);
 
     menu->popup(QCursor::pos());
+}
+
+void ExecutionLogWidget::updateProblemsTab()
+{
+    m_tabs->setTabVisible(m_pages->indexOf(m_problemsWidget), !Logger::instance()->problems().isEmpty());
+}
+
+void ExecutionLogWidget::updateActions()
+{
+    const QWidget *page = m_pages->currentWidget();
+    const bool isGeneral = (page == m_generalPage);
+    m_copyAction->setVisible(isGeneral);
+    m_clearAction->setVisible(page == m_problemsWidget);
+    m_headerActions->setActionsVisible(m_typeActions, isGeneral);
 }

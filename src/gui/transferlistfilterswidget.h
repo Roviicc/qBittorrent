@@ -50,8 +50,15 @@ public:
     TransferListFiltersWidget(QWidget *parent, TransferListWidget *transferList, bool downloadFavicon);
     void setDownloadTrackerFavicon(bool value);
 
+    // Without torrents there is nothing to group, so only the statuses are shown
+    void setSimplified(bool value);
+    void showAll();
+
 private:
     TransferListWidget *m_transferList = nullptr;
+    QWidget *m_moreButton = nullptr;
+    QList<QWidget *> m_groupItems;
+    bool m_isSimplified = false;
     TrackersFilterWidget *m_trackersFilterWidget = nullptr;
     bool m_useSeparateTrackerStatusFilter = false;
 };

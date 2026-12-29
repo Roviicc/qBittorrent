@@ -298,4 +298,12 @@ namespace MacUtils
             [NSApp setWindowsMenu:nsWindowMenu];
         }
     }
+
+    bool isMotionReduced()
+    {
+        @autoreleasepool
+        {
+            return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
+        }
+    }
 }

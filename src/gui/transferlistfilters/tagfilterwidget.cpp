@@ -32,9 +32,14 @@
 #include <QMenu>
 #include <QMessageBox>
 
+#include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
+#include "base/bittorrent/torrent.h"
 #include "base/global.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/feedback.h"
+#include "gui/design/filterlistbehavior.h"
+#include "gui/design/sidebaritemdelegate.h"
 #include "gui/uithememanager.h"
 #include "gui/utils.h"
 #include "tagfiltermodel.h"
@@ -47,7 +52,7 @@ namespace
         if (!index.isValid() || (index.row() == 0))
             return std::nullopt; // All tags
 
-        if (index.row() == 1)
+        if (model->isSpecialItem(index))
             return Tag();  // Untagged
 
         return model->tag(index);
@@ -67,6 +72,8 @@ TagFilterWidget::TagFilterWidget(QWidget *parent)
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setUniformRowHeights(true);
     setHeaderHidden(true);
+    setItemDelegate(new SidebarItemDelegate(this));
+    viewport()->setAutoFillBackground(false);
     setIconSize(Utils::Gui::smallIconSize());
 #if defined(Q_OS_MACOS)
     setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -75,6 +82,7 @@ TagFilterWidget::TagFilterWidget(QWidget *parent)
     setContextMenuPolicy(Qt::CustomContextMenu);
     sortByColumn(0, Qt::AscendingOrder);
     setCurrentIndex(model()->index(0, 0));
+    new FilterListBehavior(this);
 
     connect(this, &TagFilterWidget::collapsed, this, &TagFilterWidget::callUpdateGeometry);
     connect(this, &TagFilterWidget::expanded, this, &TagFilterWidget::callUpdateGeometry);
@@ -108,7 +116,7 @@ void TagFilterWidget::showMenu()
         , this, &TagFilterWidget::addTag);
 
     const auto selectedRows = selectionModel()->selectedRows();
-    if (!selectedRows.empty() && !TagFilterModel::isSpecialItem(selectedRows.first()))
+    if (!selectedRows.empty() && !static_cast<TagFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
         menu->addAction(UIThemeManager::instance()->getIcon(u"edit-clear"_s, u"list-remove"_s), tr("Remove tag")
             , this, &TagFilterWidget::removeTag);
@@ -140,8 +148,8 @@ QSize TagFilterWidget::sizeHint() const
     {
         // Width should be exactly the width of the content
         sizeHintForColumn(0),
-        // Height should be exactly the height of the content
-        static_cast<int>(sizeHintForRow(0) * (model()->rowCount() + 0.5)),
+        // Height should be exactly the height of the content. The first row is hidden.
+        (sizeHintForRow(1) * (model()->rowCount() - 1)),
     };
 }
 
@@ -160,57 +168,78 @@ void TagFilterWidget::rowsInserted(const QModelIndex &parent, int start, int end
 
 Tag TagFilterWidget::askTagName()
 {
-    bool ok = false;
-    Tag tag;
-    bool invalid = true;
-    while (invalid)
+    const std::optional<QString> name = AutoExpandableDialog::getValidText(this, tr("Add tag"), tr("Tag:"), {}
+            , [](const QString &text) -> QString
     {
-        invalid = false;
-        tag = Tag(AutoExpandableDialog::getText(this, tr("Add tag"), tr("Tag:")
-                , QLineEdit::Normal, tag.toString(), &ok));
-        if (ok && !tag.isEmpty())
-        {
-            if (!tag.isValid())
-            {
-                QMessageBox::warning(
-                    this, tr("Invalid tag name")
-                    , tr("Tag name '%1' is invalid").arg(tag.toString()));
-                invalid = true;
-            }
-        }
-    }
+        const Tag tag {text.trimmed()};
+        if (tag.isEmpty())
+            return {};
+        if (!tag.isValid())
+            return tr("Tag name '%1' is invalid").arg(tag.toString());
+        if (BitTorrent::Session::instance()->tags().contains(tag))
+            return tr("Tag name already exists.");
+        return {};
+    });
 
-    return ok ? tag : Tag();
+    return Tag(name.value_or(QString()).trimmed());
 }
 
 void TagFilterWidget::addTag()
 {
-    const Tag tag = askTagName();
-    if (tag.isEmpty())
-        return;
-
-    if (BitTorrent::Session::instance()->tags().contains(tag))
-        QMessageBox::warning(this, tr("Tag exists"), tr("Tag name already exists."));
-    else
+    if (const Tag tag = askTagName(); !tag.isEmpty())
         BitTorrent::Session::instance()->addTag(tag);
 }
 
 void TagFilterWidget::removeTag()
 {
     const auto selectedRows = selectionModel()->selectedRows();
-    if (!selectedRows.empty() && !TagFilterModel::isSpecialItem(selectedRows.first()))
+    if (!selectedRows.empty() && !static_cast<TagFilterProxyModel *>(model())->isSpecialItem(selectedRows.first()))
     {
-        BitTorrent::Session::instance()->removeTag(
-            static_cast<TagFilterProxyModel *>(model())->tag(selectedRows.first()));
+        const Tag tag = static_cast<TagFilterProxyModel *>(model())->tag(selectedRows.first());
+        QList<BitTorrent::TorrentID> torrentIDs;
+        for (const BitTorrent::Torrent *torrent : asConst(BitTorrent::Session::instance()->torrents()))
+        {
+            if (torrent->hasTag(tag))
+                torrentIDs.append(torrent->id());
+        }
+
+        BitTorrent::Session::instance()->removeTag(tag);
         updateGeometry();
+
+        Toast::showRemoved(this, Toast::removedText(tag.toString()), [tag, torrentIDs]
+        {
+            auto *session = BitTorrent::Session::instance();
+            session->addTag(tag);
+            for (const BitTorrent::TorrentID &id : torrentIDs)
+            {
+                if (BitTorrent::Torrent *torrent = session->getTorrent(id))
+                    torrent->addTag(tag);
+            }
+        });
     }
 }
 
 void TagFilterWidget::removeUnusedTags()
 {
     auto *session = BitTorrent::Session::instance();
+    QList<Tag> removedTags;
     for (const Tag &tag : asConst(session->tags()))
+    {
         if (model()->data(static_cast<TagFilterProxyModel *>(model())->index(tag), Qt::UserRole) == 0)
+        {
             session->removeTag(tag);
+            removedTags.append(tag);
+        }
+    }
     updateGeometry();
+
+    if (removedTags.isEmpty())
+        return;
+    const QString text = (removedTags.size() == 1) ? Toast::removedText(removedTags.first().toString())
+            : tr("Removed %1 tags.").arg(removedTags.size());
+    Toast::showRemoved(this, text, [removedTags]
+    {
+        for (const Tag &tag : removedTags)
+            BitTorrent::Session::instance()->addTag(tag);
+    });
 }

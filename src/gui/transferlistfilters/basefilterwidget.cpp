@@ -30,6 +30,7 @@
 #include "basefilterwidget.h"
 
 #include "base/bittorrent/session.h"
+#include "gui/design/sidebaritemdelegate.h"
 #include "gui/utils.h"
 
 constexpr int ALL_ROW = 0;
@@ -46,6 +47,8 @@ BaseFilterWidget::BaseFilterWidget(QWidget *parent, TransferListWidget *transfer
     setSpacing(0);
 
     setIconSize(Utils::Gui::smallIconSize());
+    setItemDelegate(new SidebarItemDelegate(this));
+    viewport()->setAutoFillBackground(false);
 
 #if defined(Q_OS_MACOS)
     setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -63,11 +66,21 @@ BaseFilterWidget::BaseFilterWidget(QWidget *parent, TransferListWidget *transfer
 
 QSize BaseFilterWidget::sizeHint() const
 {
+    int visibleRowsCount = 0;
+    int rowHeight = 0;
+    for (int i = 0; i < count(); ++i)
+    {
+        if (item(i)->isHidden())
+            continue;
+        ++visibleRowsCount;
+        rowHeight = qMax(rowHeight, sizeHintForRow(i));
+    }
+
     return {
         // Width should be exactly the width of the content
         sizeHintForColumn(0),
         // Height should be exactly the height of the content
-        static_cast<int>((sizeHintForRow(0) + 2 * spacing()) * (count() + 0.5))};
+        (rowHeight * visibleRowsCount)};
 }
 
 QSize BaseFilterWidget::minimumSizeHint() const

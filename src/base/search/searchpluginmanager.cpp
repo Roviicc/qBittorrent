@@ -359,15 +359,20 @@ bool SearchPluginManager::uninstallPlugin(const QString &name)
     clearPythonCache(engineLocation());
 
     // remove it from hard drive
-    QDirIterator iter {pluginsLocation().data(), {name + u".*"}, QDir::Files};
-    while (iter.hasNext())
-    {
-        const QString filePath = iter.next();
-        std::ignore = Utils::Fs::removeFile(Path(filePath));
-    }
+    for (const Path &filePath : asConst(pluginFiles(name)))
+        std::ignore = Utils::Fs::removeFile(filePath);
 
     emit pluginUninstalled(name);
     return true;
+}
+
+PathList SearchPluginManager::pluginFiles(const QString &name)
+{
+    PathList files;
+    QDirIterator iter {pluginsLocation().data(), {name + u".*"}, QDir::Files};
+    while (iter.hasNext())
+        files.append(Path(iter.next()));
+    return files;
 }
 
 void SearchPluginManager::updateIconPath(SearchPluginInfo *const plugin)

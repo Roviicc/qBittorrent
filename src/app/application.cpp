@@ -46,10 +46,12 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QDebug>
+#include <QFileInfo>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QMetaObject>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QSysInfo>
 
 #ifndef DISABLE_GUI
@@ -57,7 +59,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPixmapCache>
-#include <QProgressDialog>
 #ifdef Q_OS_WIN
 #include <QAbstractNativeEventFilter>
 #include <QSessionManager>
@@ -99,10 +100,12 @@
 #include "upgrade.h"
 
 #ifndef DISABLE_GUI
+#include "gui/design/logowindows.h"
 #include "gui/desktopintegration.h"
 #include "gui/mainwindow.h"
 #include "gui/shutdownconfirmdialog.h"
 #include "gui/uithememanager.h"
+#include "gui/utils.h"
 #include "gui/windowstate.h"
 #endif // DISABLE_GUI
 
@@ -573,6 +576,7 @@ void Application::processMessage(const QString &message)
         else if (m_desktopIntegration)
         {
             createStartupProgressDialog();
+            m_startupProgressDialog->show();
         }
 
         return;
@@ -656,6 +660,13 @@ void Application::runExternalProgram(const QString &programTemplate, const BitTo
         return str;
     };
 
+    const auto addProblem = [torrent](const QString &command, const QString &error)
+    {
+        const bool isFound = QFileInfo::exists(command) || !QStandardPaths::findExecutable(command).isEmpty();
+        Logger::instance()->addProblem({.type = Log::ProblemType::ProgramFailed, .subject = torrent->name()
+                , .reason = (isFound ? error : tr("File not found: %1").arg(command)), .path = (isFound ? Path(command) : Path())});
+    };
+
     const QString logMsg = tr("Running external program. Torrent: \"%1\". Command: `%2`");
     const QString logMsgError = tr("Failed to run external program. Torrent: \"%1\". Command: `%2`");
 
@@ -705,7 +716,10 @@ void Application::runExternalProgram(const QString &programTemplate, const BitTo
     if (proc.startDetached())
         LogMsg(logMsg.arg(torrent->name(), program));
     else
+    {
         LogMsg(logMsgError.arg(torrent->name(), program));
+        addProblem(proc.program(), proc.errorString());
+    }
 #else // Q_OS_WIN
     QStringList args = Utils::String::splitCommand(programTemplate);
 
@@ -736,6 +750,7 @@ void Application::runExternalProgram(const QString &programTemplate, const BitTo
     {
         // show intended command in log
         LogMsg(logMsgError.arg(torrent->name(), replaceVariables(programTemplate)));
+        addProblem(command, proc.errorString());
     }
 #endif
 }
@@ -886,8 +901,7 @@ void Application::processParams(const QBtCommandLineParameters &params)
     AddTorrentOption addTorrentOption = AddTorrentOption::Default;
     if (params.skipDialog.has_value())
         addTorrentOption = params.skipDialog.value() ? AddTorrentOption::SkipDialog : AddTorrentOption::ShowDialog;
-    for (const QString &torrentSource : params.torrentSources)
-        m_addTorrentManager->addTorrent(torrentSource, params.addTorrentParams, addTorrentOption);
+    m_addTorrentManager->addTorrents(params.torrentSources, params.addTorrentParams, addTorrentOption);
 #else
     for (const QString &torrentSource : params.torrentSources)
         m_addTorrentManager->addTorrent(torrentSource, params.addTorrentParams);
@@ -944,14 +958,20 @@ int Application::exec()
     if (!isHidden)
     {
         createStartupProgressDialog();
-        // Add a small delay to avoid "flashing" the progress dialog in case there are not many torrents to restore.
-        m_startupProgressDialog->setMinimumDuration(1000);
         if (startUpWindowState() != WindowState::Normal)
             m_startupProgressDialog->setWindowState(Qt::WindowMinimized);
+        // Add a small delay to avoid "flashing" the progress dialog in case there are not many torrents to restore.
+        m_startupProgressDialog->showDelayed();
     }
     else
     {
         connect(m_desktopIntegration, &DesktopIntegration::activationRequested, this, &Application::createStartupProgressDialog);
+        connect(m_desktopIntegration, &DesktopIntegration::activationRequested, this, [this]
+        {
+            // It is created by the connection above
+            if (m_startupProgressDialog)
+                m_startupProgressDialog->show();
+        }, Qt::SingleShotConnection);
     }
 #endif
     connect(BitTorrent::Session::instance(), &BitTorrent::Session::restored, this, [this]
@@ -1091,19 +1111,20 @@ void Application::createStartupProgressDialog()
 
     disconnect(m_desktopIntegration, &DesktopIntegration::activationRequested, this, &Application::createStartupProgressDialog);
 
-    m_startupProgressDialog = new QProgressDialog(tr("Loading torrents..."), tr("Exit"), 0, 100);
+    m_startupProgressDialog = new StartupWindow;
     m_startupProgressDialog->setAttribute(Qt::WA_DeleteOnClose);
-    m_startupProgressDialog->setWindowFlag(Qt::WindowMinimizeButtonHint);
-    m_startupProgressDialog->setMinimumDuration(0); // Show dialog immediately by default
-    m_startupProgressDialog->setAutoReset(false);
-    m_startupProgressDialog->setAutoClose(false);
+    // The main window opens in the same place
+    if (const QByteArray geometry = Preferences::instance()->getMainGeometry(); !geometry.isEmpty())
+        m_startupProgressDialog->restoreGeometry(geometry);
+    else
+        m_startupProgressDialog->move(Utils::Gui::screenCenter(m_startupProgressDialog));
 
-    connect(m_startupProgressDialog, &QProgressDialog::canceled, this, []()
+    connect(m_startupProgressDialog, &StartupWindow::canceled, this, []()
     {
         QApplication::exit();
     });
 
-    connect(BitTorrent::Session::instance(), &BitTorrent::Session::startupProgressUpdated, m_startupProgressDialog, &QProgressDialog::setValue);
+    connect(BitTorrent::Session::instance(), &BitTorrent::Session::startupProgressUpdated, m_startupProgressDialog, &StartupWindow::setValue);
 
     connect(m_desktopIntegration, &DesktopIntegration::activationRequested, m_startupProgressDialog, [this]()
     {

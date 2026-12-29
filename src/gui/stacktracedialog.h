@@ -48,5 +48,7 @@ public:
     void setText(const QString &signalName, const QString &stacktrace);
 
 private:
+    void copyDetails();
+
     Ui::StacktraceDialog *m_ui = nullptr;
 };

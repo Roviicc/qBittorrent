@@ -37,6 +37,7 @@
 #include "base/global.h"
 #include "base/utils/misc.h"
 #include "base/utils/string.h"
+#include "design/dialogframe.h"
 #include "ui_statsdialog.h"
 #include "utils.h"
 
@@ -45,7 +46,7 @@
 StatsDialog::StatsDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui(new Ui::StatsDialog)
-    , m_storeDialogSize(SETTINGS_KEY(u"Size"_s))
+    , m_storeDialogSize(SETTINGS_KEY(u"FrameSize"_s))
 {
     m_ui->setupUi(this);
 
@@ -54,19 +55,21 @@ StatsDialog::StatsDialog(QWidget *parent)
     m_ui->labelCacheHits->hide();
 #endif
 
-    connect(m_ui->buttonBox, &QDialogButtonBox::clicked, this, &StatsDialog::close);
+    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     connect(BitTorrent::Session::instance(), &BitTorrent::Session::statsUpdated
             , this, &StatsDialog::update);
     update();
 
+    m_frame = new DialogFrame(this);
+
     if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+        m_frame->resize(dialogSize);
 }
 
 StatsDialog::~StatsDialog()
 {
-    m_storeDialogSize = size();
+    m_storeDialogSize = m_frame->size();
     delete m_ui;
 }
 

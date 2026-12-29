@@ -28,36 +28,72 @@
 
 #include "searchpluginsourcedialog.h"
 
-#include "gui/utils.h"
-#include "ui_searchpluginsourcedialog.h"
+#include <QApplication>
+#include <QClipboard>
+#include <QDir>
+#include <QFileDialog>
+#include <QPushButton>
 
-#define SETTINGS_KEY(name) u"SearchPluginSourceDialog/" name
+#include "base/global.h"
+#include "base/net/downloadmanager.h"
+#include "gui/design/dialogframe.h"
+#include "ui_searchpluginsourcedialog.h"
 
 SearchPluginSourceDialog::SearchPluginSourceDialog(QWidget *parent)
     : QDialog(parent)
     , m_ui {new Ui::SearchPluginSourceDialog}
-    , m_storeDialogSize {SETTINGS_KEY(u"Size"_s)}
 {
     m_ui->setupUi(this);
 
-    if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+    QPushButton *installButton = m_ui->buttonBox->button(QDialogButtonBox::Ok);
+    installButton->setText(tr("Install"));
+    connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &SearchPluginSourceDialog::accept);
+    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    m_ui->urlError->setField(m_ui->lineEditURL);
+    connect(m_ui->lineEditURL, &QLineEdit::textChanged, this, [this] { m_ui->urlError->setText({}); });
+    connect(m_ui->urlButton, &QAbstractButton::toggled, this, [this](const bool checked)
+    {
+        m_ui->urlError->setText({});
+        m_ui->lineEditURL->setEnabled(checked);
+    });
+
+    const QString clipboardText = qApp->clipboard()->text().trimmed();
+    if (Net::DownloadManager::hasSupportedScheme(clipboardText) && clipboardText.endsWith(u".py"))
+        m_ui->lineEditURL->setText(clipboardText);
+    m_ui->lineEditURL->setPlaceholderText(u"https://"_s);
+    m_ui->lineEditURL->setFocus();
+
+    new DialogFrame(this);
 }
 
 SearchPluginSourceDialog::~SearchPluginSourceDialog()
 {
-    m_storeDialogSize = size();
     delete m_ui;
 }
 
-void SearchPluginSourceDialog::on_localButton_clicked()
+void SearchPluginSourceDialog::accept()
 {
-    emit askForLocalFile();
-    close();
-}
+    if (m_ui->localButton->isChecked())
+    {
+        const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Select search plugins"), QDir::homePath()
+                , (tr("qBittorrent search plugin") + u" (*.py)"));
+        if (paths.isEmpty())
+            return;
 
-void SearchPluginSourceDialog::on_urlButton_clicked()
-{
-    emit askForUrl();
-    close();
+        emit installRequested(paths);
+        QDialog::accept();
+        return;
+    }
+
+    const QString url = m_ui->lineEditURL->text().trimmed();
+    if (!Net::DownloadManager::hasSupportedScheme(url) || !url.endsWith(u".py"))
+    {
+        m_ui->urlError->setText(tr("The link doesn't seem to point to a search engine plugin."));
+        m_ui->lineEditURL->setFocus();
+        return;
+    }
+
+    emit installRequested({url});
+    QDialog::accept();
 }

@@ -46,6 +46,9 @@ public:
     StatusFilterWidget(QWidget *parent, TransferListWidget *transferList);
     ~StatusFilterWidget() override;
 
+    // The rarely used statuses are hidden at first
+    void setAllStatusesShown(bool value);
+
 private:
     QSize sizeHint() const override;
 
@@ -61,10 +64,11 @@ private:
     void update(const QList<BitTorrent::Torrent *> &torrents);
     void updateTorrentStatus(const BitTorrent::Torrent *torrent);
     void updateTexts();
-    void hideZeroItems();
+    void updateItemsVisibility();
 
     using TorrentFilterBitset = std::bitset<32>;  // approximated size, this should be the number of TorrentFilter::Type elements
     QHash<const BitTorrent::Torrent *, TorrentFilterBitset> m_torrentsStatus;
+    bool m_areAllStatusesShown = false;
     int m_nbDownloading = 0;
     int m_nbSeeding = 0;
     int m_nbCompleted = 0;

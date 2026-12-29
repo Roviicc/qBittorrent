@@ -30,8 +30,9 @@
 
 #include <QWidget>
 
-class QCheckBox;
 class QString;
+
+class SidebarSectionButton;
 
 class TransferListFiltersWidgetItem final : public QWidget
 {
@@ -48,6 +49,6 @@ signals:
     void toggled(bool checked);
 
 private:
-    QCheckBox *m_caption = nullptr;
+    SidebarSectionButton *m_caption = nullptr;
     QWidget *m_filterWidget = nullptr;
 };

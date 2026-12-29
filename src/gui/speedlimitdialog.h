@@ -37,6 +37,8 @@ namespace Ui
     class SpeedLimitDialog;
 }
 
+class DialogFrame;
+
 class SpeedLimitDialog final : public QDialog
 {
     Q_OBJECT
@@ -51,6 +53,7 @@ public slots:
 
 private:
     Ui::SpeedLimitDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
     struct
     {

@@ -29,6 +29,8 @@
 #pragma once
 
 #include <chrono>
+#include <functional>
+
 #include <QDialog>
 
 namespace Ui
@@ -50,8 +52,14 @@ public:
     std::chrono::seconds refreshInterval() const;
     void setRefreshInterval(std::chrono::seconds refreshInterval);
 
+    // Returns the reason why the feed cannot be used, or an empty text. The dialog stays open until it is empty.
+    using Validator = std::function<QString()>;
+    void setValidator(Validator validator);
+
 private:
+    void accept() override;
     void feedURLChanged(const QString &feedURL);
 
     Ui::RSSFeedDialog *m_ui = nullptr;
+    Validator m_validator;
 };

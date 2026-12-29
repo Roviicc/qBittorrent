@@ -41,6 +41,8 @@ namespace BitTorrent
     class TorrentContentHandler;
 }
 
+class DialogFrame;
+
 namespace Ui
 {
     class TorrentContentLayoutDialog;
@@ -66,6 +68,7 @@ private:
     void apply();
 
     Ui::TorrentContentLayoutDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
 
     TorrentContentLayoutModel *m_model = nullptr;
 

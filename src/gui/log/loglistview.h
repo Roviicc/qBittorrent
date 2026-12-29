@@ -41,6 +41,7 @@ public:
 
 public slots:
     void copySelection() const;
+    void copyAll() const;
 
 private:
     void keyPressEvent(QKeyEvent *event) override;

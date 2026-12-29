@@ -6,49 +6,96 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>501</width>
-    <height>220</height>
+    <width>560</width>
+    <height>100</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Download from URLs</string>
+   <string>Add torrent</string>
   </property>
-  <layout class="QVBoxLayout">
+  <layout class="QVBoxLayout" name="vLayout1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <widget class="QLabel" name="downloadURL_lbl">
-     <property name="font">
-      <font>
-       <bold>true</bold>
-      </font>
+    <layout class="QVBoxLayout" name="vLayout2">
+     <property name="spacing">
+      <number>4</number>
      </property>
-     <property name="text">
-      <string>Add torrent links</string>
+     <property name="leftMargin">
+      <number>0</number>
      </property>
-     <property name="buddy">
-      <cstring>textUrls</cstring>
+     <property name="topMargin">
+      <number>0</number>
      </property>
-    </widget>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <item>
+      <widget class="QLabel" name="labelLinks">
+       <property name="text">
+        <string>Add torrent links</string>
+       </property>
+       <property name="buddy">
+        <cstring>textUrls</cstring>
+       </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QTextEdit" name="textUrls">
+       <property name="acceptRichText">
+        <bool>false</bool>
+       </property>
+       <property name="tabChangesFocus">
+        <bool>true</bool>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>112</height>
+        </size>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="labelHint">
+       <property name="text">
+        <string>One link per line (HTTP links, Magnet links and info-hashes are supported)</string>
+       </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">caption</string>
+       </property>
+       <property name="wordWrap">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="FieldError" name="linksError">
+      </widget>
+     </item>
+    </layout>
    </item>
    <item>
-    <widget class="QTextEdit" name="textUrls">
-     <property name="tabChangesFocus">
-      <bool>true</bool>
-     </property>
-     <property name="acceptRichText">
-      <bool>false</bool>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QLabel" name="label_infos">
-     <property name="font">
-      <font>
-       <italic>true</italic>
-      </font>
-     </property>
-     <property name="text">
-      <string>One link per line (HTTP links, Magnet links and info-hashes are supported)</string>
-     </property>
+    <widget class="DropArea" name="dropArea">
     </widget>
    </item>
    <item>
@@ -56,13 +103,24 @@
      <property name="standardButtons">
       <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Ok</set>
      </property>
-     <property name="centerButtons">
-      <bool>true</bool>
-     </property>
     </widget>
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>FieldError</class>
+   <extends>QWidget</extends>
+   <header>gui/design/feedback.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>DropArea</class>
+   <extends>QWidget</extends>
+   <header>gui/design/droparea.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

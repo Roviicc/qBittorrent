@@ -30,10 +30,13 @@
 
 #include <boost/circular_buffer.hpp>
 
+#include <QList>
 #include <QObject>
 #include <QReadWriteLock>
 #include <QString>
 #include <QtContainerFwd>
+
+#include "base/path.h"
 
 inline const int MAX_LOG_MESSAGES = 20000;
 
@@ -65,6 +68,28 @@ namespace Log
         QString ip;
         QString reason;
     };
+
+    enum class ProblemType
+    {
+        MoveFailed,
+        DeleteFailed,
+        EmailFailed,
+        ProgramFailed,
+        RestoreFailed
+    };
+
+    // Something that went wrong and that the user can fix
+    struct Problem
+    {
+        int id = -1;
+        ProblemType type = ProblemType::MoveFailed;
+        qint64 timestamp = -1;
+        // The name of the torrent
+        QString subject {};
+        QString reason {};
+        Path path {};
+        QString torrentID {};
+    };
 }
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(Log::MsgTypes)
@@ -84,9 +109,17 @@ public:
     QList<Log::Msg> getMessages(int lastKnownId = -1) const;
     QList<Log::Peer> getPeers(int lastKnownId = -1) const;
 
+    // `id` and `timestamp` are set here. The same problem is kept once.
+    void addProblem(Log::Problem problem);
+    void removeProblem(int id);
+    void clearProblems();
+    QList<Log::Problem> problems() const;
+
 signals:
     void newLogMessage(const Log::Msg &message);
     void newLogPeer(const Log::Peer &peer);
+    void newProblem(const Log::Problem &problem);
+    void problemsChanged();
 
 private:
     Logger();
@@ -98,6 +131,8 @@ private:
     mutable QReadWriteLock m_lock;
     int m_msgCounter = 0;
     int m_peerCounter = 0;
+    QList<Log::Problem> m_problems;
+    int m_problemCounter = 0;
 };
 
 // Helper function

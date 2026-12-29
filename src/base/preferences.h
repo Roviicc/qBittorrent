@@ -115,8 +115,6 @@ public:
     void setStatusbarFreeDiskSpaceDisplayed(bool displayed);
     bool isStatusbarExternalIPDisplayed() const;
     void setStatusbarExternalIPDisplayed(bool displayed);
-    bool isToolbarDisplayed() const;
-    void setToolbarDisplayed(bool displayed);
     bool isTorrentContentDragEnabled() const;
     void setTorrentContentDragEnabled(bool enabled);
     bool isSplashScreenDisabled() const;
@@ -370,8 +368,6 @@ public:
     void setMainLastDir(const Path &path);
     QByteArray getPeerListState() const;
     void setPeerListState(const QByteArray &state);
-    QString getPropSplitterSizes() const;
-    void setPropSplitterSizes(const QString &sizes);
     QByteArray getPropFileListState() const;
     void setPropFileListState(const QByteArray &state);
     int getPropCurTab() const;
@@ -382,10 +378,6 @@ public:
     void setTrackerListState(const QByteArray &state);
     QStringList getRssOpenFolders() const;
     void setRssOpenFolders(const QStringList &folders);
-    QByteArray getRssFeedListState() const;
-    void setRssFeedListState(const QByteArray &state);
-    QByteArray getRssSideSplitterState() const;
-    void setRssSideSplitterState(const QByteArray &state);
     QByteArray getRssMainSplitterState() const;
     void setRssMainSplitterState(const QByteArray &state);
     QByteArray getSearchTabHeaderState() const;
@@ -413,8 +405,6 @@ public:
     void setTransHeaderState(const QByteArray &state);
     bool getRegexAsFilteringPatternForTransferList() const;
     void setRegexAsFilteringPatternForTransferList(bool checked);
-    int getToolbarTextPosition() const;
-    void setToolbarTextPosition(int position);
 
     // From old RssSettings class
     bool isRSSWidgetEnabled() const;

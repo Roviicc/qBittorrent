@@ -29,11 +29,15 @@
 
 #include "automatedrssdownloader.h"
 
+#include <limits>
+
+#include <QAction>
 #include <QCursor>
 #include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QString>
@@ -51,6 +55,11 @@
 #include "base/utils/string.h"
 #include "gui/addtorrentparamswidget.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/designicons.h"
+#include "gui/design/designtokens.h"
+#include "gui/design/emptystate.h"
+#include "gui/design/feedback.h"
+#include "gui/design/pageactions.h"
 #include "gui/torrentcategorydialog.h"
 #include "gui/uithememanager.h"
 #include "gui/utils.h"
@@ -60,50 +69,93 @@
 const QString EXT_JSON = u".json"_s;
 const QString EXT_LEGACY = u".rssrules"_s;
 
+namespace
+{
+    const int NARROW_PAGE_WIDTH = 860;
+    const int NARROW_FORM_WIDTH = 420;
+    const int NARROW_MATCHES_HEIGHT = 200;
+    const int RULES_WIDTH = 240;
+    const int RULES_WIDTH_NARROW = 180;
+    const int MATCHES_WIDTH = 320;
+    const int BANNER_MARGIN = 16;
+
+    QString checkRuleName(const QString &name)
+    {
+        if (RSS::AutoDownloader::instance()->hasRule(name.trimmed()))
+            return AutomatedRssDownloader::tr("A rule with this name already exists, please choose another name.");
+        return {};
+    }
+}
+
 AutomatedRssDownloader::AutomatedRssDownloader(QWidget *parent)
-    : QDialog(parent)
+    : QWidget(parent)
     , m_formatFilterJSON {u"%1 (*%2)"_s.arg(tr("Rules"), EXT_JSON)}
     , m_formatFilterLegacy {u"%1 (*%2)"_s.arg(tr("Rules (legacy)"), EXT_LEGACY)}
     , m_ui {new Ui::AutomatedRssDownloader}
     , m_addTorrentParamsWidget {new AddTorrentParamsWidget}
-    , m_storeDialogSize {u"RssFeedDownloader/geometrySize"_s}
+    , m_headerActions {new PageActions}
     , m_storeMainSplitterState {u"GUI/Qt6/RSSFeedDownloader/HSplitterSizes"_s}
-    , m_storeRuleDefSplitterState {u"GUI/Qt6/RSSFeedDownloader/RuleDefSplitterState"_s}
 {
     m_ui->setupUi(this);
 
-    connect(m_ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(m_ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    m_ui->paramsLayout->addWidget(m_addTorrentParamsWidget);
+    m_ui->labelRuleName->setFont(Design::font(Design::TextStyle::DialogTitle));
+    m_ui->ruleMenuButton->setIcon(Design::icon(u"more"_s, Design::Token::TextPrimary));
+    m_ui->ruleMenuButton->setFixedWidth(Design::Size::CONTROL);
+    connect(m_ui->ruleMenuButton, &QAbstractButton::clicked, this, &AutomatedRssDownloader::displayRulesListMenu);
 
-    m_ui->torrentParametersGroupBox->layout()->addWidget(m_addTorrentParamsWidget);
+    // An error below one field must not move the other field
+    for (int i = 0; i < m_ui->containsLayout->count(); ++i)
+        m_ui->containsLayout->itemAt(i)->setAlignment(Qt::AlignTop);
+    m_ui->containsError->setField(m_ui->lineContains);
+    m_ui->notContainsError->setField(m_ui->lineNotContains);
+    m_ui->episodeError->setField(m_ui->lineEFilter);
 
     m_ui->prioritySpinBox->setMinimum(std::numeric_limits<int>::min());
     m_ui->prioritySpinBox->setMaximum(std::numeric_limits<int>::max());
+    // Room for every number would make the field much too wide
+    m_ui->prioritySpinBox->setMinimumWidth(72);
+    m_ui->prioritySpinBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
-    connect(m_ui->addRuleBtn, &QPushButton::clicked, this, &AutomatedRssDownloader::onAddRuleBtnClicked);
-    connect(m_ui->removeRuleBtn, &QPushButton::clicked, this, &AutomatedRssDownloader::onRemoveRuleBtnClicked);
-    connect(m_ui->exportBtn, &QPushButton::clicked, this, &AutomatedRssDownloader::onExportBtnClicked);
-    connect(m_ui->importBtn, &QPushButton::clicked, this, &AutomatedRssDownloader::onImportBtnClicked);
-    connect(m_ui->renameRuleBtn, &QPushButton::clicked, this, &AutomatedRssDownloader::onRenameRuleBtnClicked);
-    connect(m_ui->cloneRuleBtn, &QPushButton::clicked, this, &AutomatedRssDownloader::cloneSelectedRule);
+    // Header
+    const auto addAction = [this](const QString &text, const QString &iconName, const QString &kind, const auto &slot)
+    {
+        auto *action = new QAction(text, this);
+        // The text of a button would lose its dots
+        action->setIconText(QString(text).remove(u'&'));
+        connect(action, &QAction::triggered, this, slot);
+        m_headerActions->addActionButton(action, iconName, kind);
+    };
+    addAction(tr("&Import..."), {}, u"ghost"_s, &AutomatedRssDownloader::onImportBtnClicked);
+    addAction(tr("&Export..."), {}, u"ghost"_s, &AutomatedRssDownloader::onExportBtnClicked);
+    addAction(tr("Add new rule..."), u"plus"_s, {}, &AutomatedRssDownloader::onAddRuleBtnClicked);
+    m_headerActions->hide();
 
-    // Icons
-    m_ui->cloneRuleBtn->setIcon(UIThemeManager::instance()->getIcon(u"edit-copy"_s));
-    m_ui->renameRuleBtn->setIcon(UIThemeManager::instance()->getIcon(u"edit-rename"_s));
-    m_ui->removeRuleBtn->setIcon(UIThemeManager::instance()->getIcon(u"edit-clear"_s, u"list-remove"_s));
-    m_ui->addRuleBtn->setIcon(UIThemeManager::instance()->getIcon(u"list-add"_s));
+    m_disabledBanner = new Banner(Banner::Type::Info);
+    m_disabledBanner->setText(tr("Auto downloading of RSS torrents is currently disabled. You can enable it in application settings."));
+    connect(m_disabledBanner->addButton(tr("Enable auto downloading of RSS torrents")), &QAbstractButton::clicked, this, []
+    {
+        RSS::AutoDownloader::instance()->setProcessingEnabled(true);
+    });
+    m_ui->bannerLayout->addWidget(m_disabledBanner);
 
-    m_ui->cloneRuleBtn->setToolTip(u"%1\n%2"_s.arg(tr("Clone selected rule to a new rule.")
-        , tr("The cloned rule will be set as disabled and the downloaded episodes history will be cleared.")));
+    m_noRulesState = new EmptyState(u"sliders"_s);
+    m_noRulesState->setTitle(tr("No download rules yet"));
+    m_noRulesState->setText(tr("A rule downloads the torrents of new articles that match it."));
+    connect(m_noRulesState->addButton(u"plus"_s, tr("Add new rule..."), true), &QAbstractButton::clicked, this, &AutomatedRssDownloader::onAddRuleBtnClicked);
+    m_ui->ruleStack->addWidget(m_noRulesState);
 
     // Ui Settings
     m_ui->ruleList->setSortingEnabled(true);
     m_ui->ruleList->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_ui->matchingArticlesTree->setSortingEnabled(true);
     m_ui->matchingArticlesTree->sortByColumn(0, Qt::AscendingOrder);
-    m_ui->mainSplitter->setCollapsible(0, false);
-    m_ui->mainSplitter->setCollapsible(1, false);
-    m_ui->mainSplitter->setCollapsible(2, true); // Only the preview list is collapsible
+    m_ui->mainSplitter->setStretchFactor(1, 1);
+    m_ui->ruleList->setTextElideMode(Qt::ElideRight);
+    m_ui->matchingArticlesTree->setTextElideMode(Qt::ElideRight);
+
+    // Every change in the form is part of the rule at once, so the matching articles are always right
+    m_ui->ruleScrollArea->viewport()->installEventFilter(this);
 
     connect(m_ui->checkRegex, &QAbstractButton::toggled, this, &AutomatedRssDownloader::updateFieldsToolTips);
     connect(m_ui->ruleList, &QWidget::customContextMenuRequested, this, &AutomatedRssDownloader::displayRulesListMenu);
@@ -121,7 +173,9 @@ AutomatedRssDownloader::AutomatedRssDownloader(QWidget *parent)
         + u"<li>" + tr("Infinite range: <b>1x25-;</b> matches episodes 25 and upward of season one, and all episodes of later seasons") + u"</li>" + u"</ul></li></ul>";
     m_ui->lineEFilter->setToolTip(tip);
 
-    loadSettings();
+    const QByteArray splitterState = m_storeMainSplitterState;
+    m_isSplitterMoved = !splitterState.isEmpty() && m_ui->mainSplitter->restoreState(splitterState);
+    connect(m_ui->mainSplitter, &QSplitter::splitterMoved, this, [this] { m_isSplitterMoved = true; });
 
     connect(RSS::AutoDownloader::instance(), &RSS::AutoDownloader::ruleAdded, this, &AutomatedRssDownloader::handleRuleAdded);
     connect(RSS::AutoDownloader::instance(), &RSS::AutoDownloader::ruleRenamed, this, &AutomatedRssDownloader::handleRuleRenamed);
@@ -160,10 +214,11 @@ AutomatedRssDownloader::AutomatedRssDownloader(QWidget *parent)
         createRuleItem(rule);
     m_ui->ruleList->blockSignals(false);
 
+    if (m_ui->ruleList->count() > 0)
+        m_ui->ruleList->setCurrentRow(0);
     updateRuleDefinitionBox();
-
-    if (RSS::AutoDownloader::instance()->isProcessingEnabled())
-        m_ui->labelWarn->hide();
+    updateRuleState();
+    handleProcessingStateChanged(RSS::AutoDownloader::instance()->isProcessingEnabled());
 
     connect(RSS::AutoDownloader::instance(), &RSS::AutoDownloader::processingStateChanged
             , this, &AutomatedRssDownloader::handleProcessingStateChanged);
@@ -175,27 +230,74 @@ AutomatedRssDownloader::~AutomatedRssDownloader()
     saveEditedRule();
     saveSettings();
 
+    delete m_headerActions;
     delete m_ui;
     delete m_episodeRegex;
 }
 
-void AutomatedRssDownloader::loadSettings()
+QWidget *AutomatedRssDownloader::headerActions() const
 {
-    if (const QSize dialogSize = m_storeDialogSize; dialogSize.isValid())
-        resize(dialogSize);
+    return m_headerActions;
+}
 
-    if (const QByteArray mainSplitterSize = m_storeMainSplitterState; !mainSplitterSize.isEmpty())
-        m_ui->mainSplitter->restoreState(mainSplitterSize);
+bool AutomatedRssDownloader::eventFilter(QObject *object, QEvent *event)
+{
+    if ((object == m_ui->ruleScrollArea->viewport()) && (event->type() == QEvent::Resize))
+    {
+        // Two fields need enough space next to each other
+        const bool isNarrow = static_cast<QResizeEvent *>(event)->size().width() < NARROW_FORM_WIDTH;
+        m_ui->episodeLayout->setDirection(isNarrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    }
+    return QWidget::eventFilter(object, event);
+}
 
-    if (const QByteArray ruleDefSplitterSize = m_storeRuleDefSplitterState; !ruleDefSplitterSize.isEmpty())
-        m_ui->ruleDefSplitter->restoreState(ruleDefSplitterSize);
+void AutomatedRssDownloader::hideEvent(QHideEvent *event)
+{
+    // Another page is shown now, and the rule is used from now on
+    saveEditedRule();
+    QWidget::hideEvent(event);
+}
+
+void AutomatedRssDownloader::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+
+    // On a small page the matching articles are below the rule
+    const bool isNarrow = (width() < NARROW_PAGE_WIDTH);
+    const bool isInSplitter = (m_ui->mainSplitter->indexOf(m_ui->matchesPane) >= 0);
+    if (isNarrow && isInSplitter)
+    {
+        m_ui->narrowMatchesLayout->addWidget(m_ui->matchesPane);
+        m_ui->matchesPane->layout()->setContentsMargins(0, 0, 0, 0);
+        m_ui->matchingArticlesTree->setMinimumHeight(NARROW_MATCHES_HEIGHT);
+        m_ui->matchesPane->show();
+    }
+    else if (!isNarrow && !isInSplitter)
+    {
+        m_ui->mainSplitter->addWidget(m_ui->matchesPane);
+        m_ui->matchesPane->layout()->setContentsMargins(12, 16, 0, 0);
+        m_ui->matchingArticlesTree->setMinimumHeight(0);
+        m_ui->matchesPane->show();
+    }
+
+    if (isNarrow)
+        m_ui->mainSplitter->setSizes({RULES_WIDTH_NARROW, (width() - RULES_WIDTH_NARROW)});
+    else if (!m_isSplitterMoved || !isInSplitter)
+        m_ui->mainSplitter->setSizes({RULES_WIDTH, (width() - RULES_WIDTH - MATCHES_WIDTH), MATCHES_WIDTH});
 }
 
 void AutomatedRssDownloader::saveSettings()
 {
-    m_storeDialogSize = size();
-    m_storeMainSplitterState = m_ui->mainSplitter->saveState();
-    m_storeRuleDefSplitterState = m_ui->ruleDefSplitter->saveState();
+    if (m_isSplitterMoved && (m_ui->mainSplitter->count() == 3))
+        m_storeMainSplitterState = m_ui->mainSplitter->saveState();
+}
+
+void AutomatedRssDownloader::updateRuleState()
+{
+    const bool hasRules = (m_ui->ruleList->count() > 0);
+    m_ui->ruleStack->setCurrentWidget(hasRules ? m_ui->rulePage : static_cast<QWidget *>(m_noRulesState));
+    m_ui->rulesPane->setVisible(hasRules);
+    m_ui->matchesPane->setVisible(hasRules);
 }
 
 void AutomatedRssDownloader::createRuleItem(const RSS::AutoDownloadRule &rule)
@@ -260,6 +362,9 @@ void AutomatedRssDownloader::updateFeedList()
     }
 
     m_ui->listFeeds->sortItems();
+    // The page scrolls, not the list
+    const int rowHeight = (m_ui->listFeeds->count() > 0) ? m_ui->listFeeds->sizeHintForRow(0) : 0;
+    m_ui->listFeeds->setFixedHeight(rowHeight * m_ui->listFeeds->count());
     m_ui->lblListFeeds->setEnabled(enable);
     m_ui->listFeeds->setEnabled(enable);
 }
@@ -268,18 +373,6 @@ void AutomatedRssDownloader::updateRuleDefinitionBox()
 {
     const QList<QListWidgetItem *> selection = m_ui->ruleList->selectedItems();
     QListWidgetItem *currentRuleItem = ((selection.count() == 1) ? selection.first() : nullptr);
-
-    // Enable the clone rule & rename rule buttons but only if we have 1 rule selected
-    if (selection.count() == 1)
-    {
-        m_ui->cloneRuleBtn->setEnabled(true);
-        m_ui->renameRuleBtn->setEnabled(true);
-    }
-    else
-    {
-        m_ui->cloneRuleBtn->setEnabled(false);
-        m_ui->renameRuleBtn->setEnabled(false);
-    }
 
     if (m_currentRuleItem != currentRuleItem)
     {
@@ -292,6 +385,7 @@ void AutomatedRssDownloader::updateRuleDefinitionBox()
     if (m_currentRuleItem)
     {
         m_currentRule = RSS::AutoDownloader::instance()->ruleByName(m_currentRuleItem->text());
+        m_ui->labelRuleName->setText(Utils::Gui::breakableName(m_currentRule.name()));
 
         m_ui->prioritySpinBox->setValue(m_currentRule.priority());
 
@@ -322,13 +416,14 @@ void AutomatedRssDownloader::updateRuleDefinitionBox()
         updateEpisodeFilterValidity();
 
         updateFieldsToolTips(m_ui->checkRegex->isChecked());
-        m_ui->ruleScrollArea->setEnabled(true);
+        m_ui->ruleForm->setEnabled(true);
     }
     else
     {
         m_currentRule = RSS::AutoDownloadRule();
         clearRuleDefinitionBox();
-        m_ui->ruleScrollArea->setEnabled(false);
+        m_ui->labelRuleName->setText((selection.count() > 1) ? tr("%1 rules selected").arg(selection.count()) : QString());
+        m_ui->ruleForm->setEnabled(false);
     }
 
     updateFeedList();
@@ -353,7 +448,7 @@ void AutomatedRssDownloader::clearRuleDefinitionBox()
 
 void AutomatedRssDownloader::updateEditedRule()
 {
-    if (!m_currentRuleItem || !m_ui->ruleScrollArea->isEnabled())
+    if (!m_currentRuleItem || !m_ui->ruleForm->isEnabled())
         return;
 
     m_currentRule.setEnabled(m_currentRuleItem->checkState() != Qt::Unchecked);
@@ -370,7 +465,7 @@ void AutomatedRssDownloader::updateEditedRule()
 
 void AutomatedRssDownloader::saveEditedRule()
 {
-    if (!m_currentRuleItem || !m_ui->ruleScrollArea->isEnabled()) return;
+    if (!m_currentRuleItem || !m_ui->ruleForm->isEnabled()) return;
 
     updateEditedRule();
     RSS::AutoDownloader::instance()->setRule(m_currentRule);
@@ -381,22 +476,16 @@ void AutomatedRssDownloader::onAddRuleBtnClicked()
 //    saveEditedRule();
 
     // Ask for a rule name
-    const QString ruleName = AutoExpandableDialog::getText(
-            this, tr("New rule name"), tr("Please type the name of the new download rule."));
-    if (ruleName.isEmpty()) return;
-
-    // Check if this rule name already exists
-    if (RSS::AutoDownloader::instance()->hasRule(ruleName))
-    {
-        QMessageBox::warning(this, tr("Rule name conflict")
-                , tr("A rule with this name already exists, please choose another name."));
+    const QString ruleName = AutoExpandableDialog::getValidText(this, tr("New rule name"), tr("Please type the name of the new download rule."), {}
+            , checkRuleName).value_or(QString());
+    if (ruleName.isEmpty())
         return;
-    }
 
     // Clear the current selection, so that only the newly added rule will be selected
     m_ui->ruleList->clearSelection();
 
     RSS::AutoDownloader::instance()->setRule(RSS::AutoDownloadRule(ruleName));
+    m_ui->ruleList->setFocus();
 }
 
 void AutomatedRssDownloader::onRemoveRuleBtnClicked()
@@ -409,16 +498,14 @@ void AutomatedRssDownloader::onRemoveRuleBtnClicked()
                                  ? tr("Are you sure you want to remove the download rule named '%1'?")
                                    .arg(selection.first()->text())
                                  : tr("Are you sure you want to remove the selected download rules?"));
-    if (QMessageBox::question(this, tr("Rule deletion confirmation"), confirmText, QMessageBox::Yes, QMessageBox::No) != QMessageBox::Yes)
+    if (QMessageBox::question(this, tr("Rule deletion confirmation"), confirmText
+            , (QMessageBox::Yes | QMessageBox::No), QMessageBox::No) != QMessageBox::Yes)
+    {
         return;
+    }
 
     for (const QListWidgetItem *item : selection)
         RSS::AutoDownloader::instance()->removeRule(item->text());
-}
-
-void AutomatedRssDownloader::onRenameRuleBtnClicked()
-{
-    renameSelectedRule();
 }
 
 void AutomatedRssDownloader::onExportBtnClicked()
@@ -521,8 +608,11 @@ void AutomatedRssDownloader::displayRulesListMenu()
             menu->addAction(UIThemeManager::instance()->getIcon(u"edit-rename"_s), tr("Rename rule...")
                 , this, &AutomatedRssDownloader::renameSelectedRule);
             menu->addSeparator();
-            menu->addAction(UIThemeManager::instance()->getIcon(u"edit-copy"_s), tr("Clone rule...")
+            QAction *cloneAction = menu->addAction(UIThemeManager::instance()->getIcon(u"edit-copy"_s), tr("Clone rule...")
                 , this, &AutomatedRssDownloader::cloneSelectedRule);
+            cloneAction->setToolTip(u"%1\n%2"_s.arg(tr("Clone selected rule to a new rule.")
+                , tr("The cloned rule will be set as disabled and the downloaded episodes history will be cleared.")));
+            menu->setToolTipsVisible(true);
         }
         else
         {
@@ -535,7 +625,10 @@ void AutomatedRssDownloader::displayRulesListMenu()
             , this, &AutomatedRssDownloader::clearSelectedRuleDownloadedEpisodeList);
     }
 
-    menu->popup(QCursor::pos());
+    if (sender() == m_ui->ruleMenuButton)
+        menu->popup(m_ui->ruleMenuButton->mapToGlobal(QPoint(0, (m_ui->ruleMenuButton->height() + 4))));
+    else
+        menu->popup(QCursor::pos());
 }
 
 void AutomatedRssDownloader::cloneSelectedRule()
@@ -546,27 +639,16 @@ void AutomatedRssDownloader::cloneSelectedRule()
 
     auto *autoDownloader = RSS::AutoDownloader::instance();
     QListWidgetItem *item = selection.first();
-    while (true)
-    {
-        const QString cloneName = AutoExpandableDialog::getText(
-            this, tr("Rule cloning"), tr("Please type the name for the clone of the download rule.")
-            , QLineEdit::Normal, item->text()).trimmed();
-        if (cloneName.isEmpty())
-            return;
+    const QString cloneName = AutoExpandableDialog::getValidText(this, tr("Rule cloning"), tr("Please type the name for the clone of the download rule.")
+            , item->text(), checkRuleName).value_or(QString()).trimmed();
+    if (cloneName.isEmpty())
+        return;
 
-        if (!autoDownloader->hasRule(cloneName))
-        {
-            // Clear the current selection, so that only the newly cloned rule
-            // will be selected after cloning and not the original one as well
-            m_ui->ruleList->clearSelection();
-            // Clone the rule
-            autoDownloader->cloneRule(item->text(), cloneName);
-            return;
-        }
-
-        QMessageBox::warning(this, tr("Rule name conflict")
-                , tr("A rule with this name already exists, please choose another name."));
-    }
+    // Clear the current selection, so that only the newly cloned rule
+    // will be selected after cloning and not the original one as well
+    m_ui->ruleList->clearSelection();
+    // Clone the rule
+    autoDownloader->cloneRule(item->text(), cloneName);
 }
 
 void AutomatedRssDownloader::renameSelectedRule()
@@ -575,26 +657,14 @@ void AutomatedRssDownloader::renameSelectedRule()
     if (selection.isEmpty()) return;
 
     QListWidgetItem *item = selection.first();
-    forever
-    {
-        QString newName = AutoExpandableDialog::getText(
-                    this, tr("Rule renaming"), tr("Please type the new rule name")
-                    , QLineEdit::Normal, item->text());
-        newName = newName.trimmed();
-        if (newName.isEmpty()) return;
+    const QString oldName = item->text();
+    const QString newName = AutoExpandableDialog::getValidText(this, tr("Rule renaming"), tr("Please type the new rule name"), oldName
+            , [&oldName](const QString &text) { return (text.trimmed() == oldName) ? QString() : checkRuleName(text); }).value_or(QString()).trimmed();
+    if (newName.isEmpty() || (newName == oldName))
+        return;
 
-        if (RSS::AutoDownloader::instance()->hasRule(newName))
-        {
-            QMessageBox::warning(this, tr("Rule name conflict")
-                                 , tr("A rule with this name already exists, please choose another name."));
-        }
-        else
-        {
-            // Rename the rule
-            RSS::AutoDownloader::instance()->renameRule(item->text(), newName);
-            return;
-        }
-    }
+    // Rename the rule
+    RSS::AutoDownloader::instance()->renameRule(oldName, newName);
 }
 
 void AutomatedRssDownloader::handleRuleCheckStateChange(QListWidgetItem *ruleItem)
@@ -608,7 +678,7 @@ void AutomatedRssDownloader::clearSelectedRuleDownloadedEpisodeList()
                 this,
                 tr("Clear downloaded episodes"),
                 tr("Are you sure you want to clear the list of downloaded episodes for the selected rule?"),
-                QMessageBox::Yes | QMessageBox::No);
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
     if (reply == QMessageBox::Yes)
     {
@@ -689,10 +759,7 @@ void AutomatedRssDownloader::addFeedArticlesToTree(RSS::Feed *feed, const QStrin
     {
         treeFeedItem = new QTreeWidgetItem(QStringList() << feed->name());
         treeFeedItem->setToolTip(0, feed->name());
-        QFont f = treeFeedItem->font(0);
-        f.setBold(true);
-        treeFeedItem->setFont(0, f);
-        treeFeedItem->setData(0, Qt::DecorationRole, UIThemeManager::instance()->getIcon(u"directory"_s));
+        treeFeedItem->setForeground(0, palette().color(QPalette::PlaceholderText));
         treeFeedItem->setData(0, Qt::UserRole, feed->url());
         m_ui->matchingArticlesTree->addTopLevelItem(treeFeedItem);
     }
@@ -745,115 +812,51 @@ void AutomatedRssDownloader::updateFieldsToolTips(bool regex)
     m_ui->lineNotContains->setToolTip(tip + tr(" will exclude all articles.") + u"</p>");
 }
 
-void AutomatedRssDownloader::updateMustLineValidity()
+QString AutomatedRssDownloader::expressionError(const QString &text) const
 {
-    const QString text = m_ui->lineContains->text();
-    bool isRegex = m_ui->checkRegex->isChecked();
-    bool valid = true;
-    QString error;
+    if (text.isEmpty())
+        return {};
 
-    if (!text.isEmpty())
+    const bool isRegex = m_ui->checkRegex->isChecked();
+    QStringList tokens;
+    if (isRegex)
     {
-        QStringList tokens;
-        if (isRegex)
-        {
-            tokens << text;
-        }
-        else
-        {
-            for (const QString &token : asConst(text.split(u'|')))
-                tokens << Utils::String::wildcardToRegexPattern(token);
-        }
-
-        for (const QString &token : asConst(tokens))
-        {
-            QRegularExpression reg(token, QRegularExpression::CaseInsensitiveOption);
-            if (!reg.isValid())
-            {
-                if (isRegex)
-                    error = tr("Position %1: %2").arg(reg.patternErrorOffset()).arg(reg.errorString());
-                valid = false;
-                break;
-            }
-        }
-    }
-
-    if (valid)
-    {
-        m_ui->lineContains->setStyleSheet({});
-        m_ui->labelMustStat->setPixmap(QPixmap());
-        m_ui->labelMustStat->setToolTip({});
+        tokens << text;
     }
     else
     {
-        m_ui->lineContains->setStyleSheet(u"QLineEdit { color: #ff0000; }"_s);
-        m_ui->labelMustStat->setPixmap(UIThemeManager::instance()->getIcon(u"dialog-warning"_s, u"task-attention"_s).pixmap(16, 16));
-        m_ui->labelMustStat->setToolTip(error);
+        for (const QString &token : asConst(text.split(u'|')))
+            tokens << Utils::String::wildcardToRegexPattern(token);
     }
+
+    for (const QString &token : asConst(tokens))
+    {
+        const QRegularExpression reg {token, QRegularExpression::CaseInsensitiveOption};
+        if (!reg.isValid())
+        {
+            const QString error = tr("This expression is not valid.");
+            return isRegex ? (error + u' ' + tr("Position %1: %2").arg(reg.patternErrorOffset()).arg(reg.errorString())) : error;
+        }
+    }
+
+    return {};
+}
+
+void AutomatedRssDownloader::updateMustLineValidity()
+{
+    m_ui->containsError->setText(expressionError(m_ui->lineContains->text()));
 }
 
 void AutomatedRssDownloader::updateMustNotLineValidity()
 {
-    const QString text = m_ui->lineNotContains->text();
-    bool isRegex = m_ui->checkRegex->isChecked();
-    bool valid = true;
-    QString error;
-
-    if (!text.isEmpty())
-    {
-        QStringList tokens;
-        if (isRegex)
-        {
-            tokens << text;
-        }
-        else
-        {
-            for (const QString &token : asConst(text.split(u'|')))
-                tokens << Utils::String::wildcardToRegexPattern(token);
-        }
-
-        for (const QString &token : asConst(tokens))
-        {
-            QRegularExpression reg(token, QRegularExpression::CaseInsensitiveOption);
-            if (!reg.isValid())
-            {
-                if (isRegex)
-                    error = tr("Position %1: %2").arg(reg.patternErrorOffset()).arg(reg.errorString());
-                valid = false;
-                break;
-            }
-        }
-    }
-
-    if (valid)
-    {
-        m_ui->lineNotContains->setStyleSheet({});
-        m_ui->labelMustNotStat->setPixmap(QPixmap());
-        m_ui->labelMustNotStat->setToolTip({});
-    }
-    else
-    {
-        m_ui->lineNotContains->setStyleSheet(u"QLineEdit { color: #ff0000; }"_s);
-        m_ui->labelMustNotStat->setPixmap(UIThemeManager::instance()->getIcon(u"dialog-warning"_s, u"task-attention"_s).pixmap(16, 16));
-        m_ui->labelMustNotStat->setToolTip(error);
-    }
+    m_ui->notContainsError->setText(expressionError(m_ui->lineNotContains->text()));
 }
 
 void AutomatedRssDownloader::updateEpisodeFilterValidity()
 {
     const QString text = m_ui->lineEFilter->text();
-    bool valid = text.isEmpty() || m_episodeRegex->match(text).hasMatch();
-
-    if (valid)
-    {
-        m_ui->lineEFilter->setStyleSheet({});
-        m_ui->labelEpFilterStat->setPixmap({});
-    }
-    else
-    {
-        m_ui->lineEFilter->setStyleSheet(u"QLineEdit { color: #ff0000; }"_s);
-        m_ui->labelEpFilterStat->setPixmap(UIThemeManager::instance()->getIcon(u"dialog-warning"_s, u"task-attention"_s).pixmap(16, 16));
-    }
+    const bool isValid = text.isEmpty() || m_episodeRegex->match(text).hasMatch();
+    m_ui->episodeError->setText(isValid ? QString() : tr("This filter is not valid. Example: %1").arg(u"1x2;8-15;5;30-;"_s));
 }
 
 void AutomatedRssDownloader::handleRuleDefinitionChanged()
@@ -865,6 +868,9 @@ void AutomatedRssDownloader::handleRuleDefinitionChanged()
 void AutomatedRssDownloader::handleRuleAdded(const QString &ruleName)
 {
     createRuleItem(RSS::AutoDownloader::instance()->ruleByName(ruleName));
+    updateRuleState();
+    if (m_ui->ruleList->selectedItems().isEmpty())
+        m_ui->ruleList->setCurrentItem(m_itemsByRuleName.value(ruleName));
 }
 
 void AutomatedRssDownloader::handleRuleRenamed(const QString &ruleName, const QString &oldRuleName)
@@ -874,6 +880,8 @@ void AutomatedRssDownloader::handleRuleRenamed(const QString &ruleName, const QS
     if (m_currentRule.name() == oldRuleName)
         m_currentRule.setName(ruleName);
     item->setText(ruleName);
+    if (item == m_currentRuleItem)
+        m_ui->labelRuleName->setText(Utils::Gui::breakableName(ruleName));
 }
 
 void AutomatedRssDownloader::handleRuleChanged(const QString &ruleName)
@@ -887,9 +895,11 @@ void AutomatedRssDownloader::handleRuleAboutToBeRemoved(const QString &ruleName)
 {
     m_currentRuleItem = nullptr;
     delete m_itemsByRuleName.take(ruleName);
+    updateRuleState();
 }
 
-void AutomatedRssDownloader::handleProcessingStateChanged(bool enabled)
+void AutomatedRssDownloader::handleProcessingStateChanged(const bool enabled)
 {
-    m_ui->labelWarn->setVisible(!enabled);
+    m_disabledBanner->setVisible(!enabled);
+    m_ui->bannerLayout->setContentsMargins(BANNER_MARGIN, (enabled ? 0 : BANNER_MARGIN), BANNER_MARGIN, 0);
 }

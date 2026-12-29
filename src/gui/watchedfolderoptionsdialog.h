@@ -30,8 +30,11 @@
 
 #include <QDialog>
 
+#include "base/path.h"
 #include "base/settingvalue.h"
 #include "base/torrentfileswatcher.h"
+
+class DialogFrame;
 
 namespace Ui
 {
@@ -49,6 +52,8 @@ public:
     explicit WatchedFolderOptionsDialog(const TorrentFilesWatcher::WatchedFolderOptions &watchedFolderOptions, QWidget *parent);
     ~WatchedFolderOptionsDialog() override;
 
+    void setFolder(const Path &folder);
+
     TorrentFilesWatcher::WatchedFolderOptions watchedFolderOptions() const;
 
 private:
@@ -59,6 +64,7 @@ private:
     void onCategoryChanged(int index);
 
     Ui::WatchedFolderOptionsDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     AddTorrentParamsWidget *m_addTorrentParamsWidget = nullptr;
     SettingValue<QSize> m_storeDialogSize;
 };

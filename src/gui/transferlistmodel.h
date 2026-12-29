@@ -102,7 +102,8 @@ public:
     enum DataRole
     {
         UnderlyingDataRole = Qt::UserRole,
-        AdditionalUnderlyingDataRole
+        AdditionalUnderlyingDataRole,
+        StatusReasonRole
     };
 
     explicit TransferListModel(QObject *parent = nullptr);
@@ -129,6 +130,7 @@ private:
     void loadUIThemeResources();
     QString displayValue(const BitTorrent::Torrent *torrent, int column) const;
     QVariant internalValue(const BitTorrent::Torrent *torrent, int column, bool alt) const;
+    QString statusReason(const BitTorrent::Torrent *torrent) const;
     QIcon getIconByState(BitTorrent::TorrentState state) const;
 
     using TorrentList = boost::multi_index_container<
@@ -162,6 +164,8 @@ private:
     QIcon m_stalledDLIcon;
     QIcon m_stalledUPIcon;
     QIcon m_uploadingIcon;
+    QIcon m_downloadingMetadataIcon;
+    QIcon m_missingFilesIcon;
 };
 
 Q_DECLARE_METATYPE(TransferListModel::Column)

@@ -71,6 +71,9 @@ private:
     void dropEvent(QDropEvent *event) override;
     QTreeWidgetItem *createItem(RSS::Item *rssItem, QTreeWidgetItem *parentItem = nullptr);
     void fill(QTreeWidgetItem *parent, RSS::Folder *rssParent);
+    void updateDecoration();
+
+    static QString unreadItemName();
 
     QHash<RSS::Item *, QTreeWidgetItem *> m_rssToTreeItemMapping;
     QTreeWidgetItem *m_stickyItemAllArticles = nullptr;

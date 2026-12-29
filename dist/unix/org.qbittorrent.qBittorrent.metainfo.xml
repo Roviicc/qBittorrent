@@ -58,7 +58,7 @@
     <name>The qBittorrent Project</name>
   </developer>
   <url type="homepage">https://www.qbittorrent.org/</url>
-  <url type="bugtracker">https://bugs.qbittorrent.org/</url>
+  <url type="bugtracker">https://github.com/Roviicc/qBittorrent/issues</url>
   <url type="faq">https://wiki.qbittorrent.org/Frequently-Asked-Questions</url>
   <url type="help">https://forum.qbittorrent.org/</url>
   <url type="donation">https://www.qbittorrent.org/donate</url>

@@ -626,6 +626,16 @@ QVariant TrackerListModel::data(const QModelIndex &index, const int role) const
             return {};
         }
 
+    case StateRole:
+        if (!isEndpoint && (index.row() < STICKY_ROW_COUNT))
+        {
+            const QString statusText = data(index.siblingAtColumn(COL_STATUS), Qt::DisplayRole).toString();
+            return (statusText == tr(STR_WORKING)) ? static_cast<int>(BitTorrent::TrackerEndpointState::Working) : QVariant();
+        }
+        if (itemPtr->isUpdating || (itemPtr->status == BitTorrent::TrackerEndpointState::NotContacted))
+            return {};
+        return static_cast<int>(itemPtr->status);
+
     case SortRole:
         switch (index.column())
         {

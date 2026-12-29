@@ -43,6 +43,8 @@ namespace Net
     struct DownloadResult;
 }
 
+class DialogFrame;
+
 namespace Ui
 {
     class SearchPluginSelectDialog;
@@ -67,15 +69,12 @@ protected:
 private slots:
     void on_actionUninstall_triggered();
     void on_updateButton_clicked();
-    void on_installButton_clicked();
-    void on_closeButton_clicked();
-    void togglePluginState(QTreeWidgetItem*, int);
-    void setRowColor(int row, const QString &color);
+    void togglePluginState(QTreeWidgetItem *item, int column);
+    void handleItemChanged(QTreeWidgetItem *item, int column);
+    void showInstallDialog();
     void displayContextMenu();
     void displayColumnHeaderMenu();
     void enableSelection(bool enable);
-    void askForLocalPlugin();
-    void askForPluginUrl();
     void iconDownloadFinished(const Net::DownloadResult &result);
 
     void checkForUpdatesFinished(const QHash<QString, SearchPluginVersion> &updateInfo);
@@ -88,11 +87,14 @@ private slots:
 private:
     void loadSupportedSearchPlugins();
     void addNewPlugin(const QString &pluginName);
+    void showToast(const QString &text);
+    void restorePlugins(const Path &backupPath, const QStringList &names);
     void startAsyncOp();
     void finishAsyncOp();
     void finishPluginUpdate();
 
     Ui::SearchPluginSelectDialog *m_ui = nullptr;
+    DialogFrame *m_frame = nullptr;
     SettingValue<QSize> m_storeDialogSize;
     SearchPluginManager *m_pluginManager = nullptr;
     QStringList m_updatedPlugins;

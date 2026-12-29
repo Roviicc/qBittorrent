@@ -2,20 +2,39 @@
 <ui version="4.0">
  <class>AddTorrentParamsWidget</class>
  <widget class="QWidget" name="AddTorrentParamsWidget">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>503</width>
-    <height>440</height>
-   </rect>
-  </property>
-  <property name="windowTitle">
-   <string>Form</string>
-  </property>
-  <layout class="QVBoxLayout" name="mainLayout">
+  <layout class="QVBoxLayout" name="vLayout1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <layout class="QHBoxLayout" name="managementLayout">
+    <layout class="QVBoxLayout" name="vLayout2">
+     <property name="spacing">
+      <number>4</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
      <item>
       <widget class="QLabel" name="labelTorrentManagementMode">
        <property name="text">
@@ -24,24 +43,27 @@
        <property name="buddy">
         <cstring>comboTTM</cstring>
        </property>
+       <property name="textStyle" stdset="0">
+        <string notr="true">field</string>
+       </property>
       </widget>
      </item>
      <item>
       <widget class="QComboBox" name="comboTTM">
        <property name="toolTip">
-        <string>Automatic mode means that various torrent properties(eg save path) will be decided by the associated category</string>
+        <string>Automatic mode means that various torrent properties (e.g. save path) will be decided by the associated category</string>
        </property>
       </widget>
      </item>
      <item>
-      <spacer name="horizontalSpacer">
+      <spacer name="spacer3">
        <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
+        <enum>Qt::Orientation::Vertical</enum>
        </property>
        <property name="sizeHint" stdset="0">
         <size>
-         <width>20</width>
-         <height>20</height>
+         <width>0</width>
+         <height>0</height>
         </size>
        </property>
       </spacer>
@@ -49,164 +71,94 @@
     </layout>
    </item>
    <item>
-    <widget class="QGroupBox" name="groupBoxSavePath">
-     <property name="title">
-      <string>Save at</string>
+    <layout class="QGridLayout" name="mainLayout">
+     <property name="leftMargin">
+      <number>0</number>
      </property>
-     <layout class="QVBoxLayout" name="verticalLayout">
-      <item>
-       <widget class="QLabel" name="defaultsNoteLabel">
-        <property name="font">
-         <font>
-          <italic>true</italic>
-         </font>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <property name="horizontalSpacing">
+      <number>12</number>
+     </property>
+     <property name="verticalSpacing">
+      <number>16</number>
+     </property>
+     <item row="0" column="0">
+      <widget class="QWidget" name="groupBoxSavePath">
+       <layout class="QVBoxLayout" name="vLayout5">
+        <property name="spacing">
+         <number>4</number>
         </property>
-        <property name="text">
-         <string>Note: the current defaults are displayed for reference.</string>
+        <property name="leftMargin">
+         <number>0</number>
         </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="FileSystemPathLineEdit" name="savePathEdit" native="true"/>
-      </item>
-      <item>
-       <layout class="QHBoxLayout" name="downloadPathLayout">
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
         <item>
-         <widget class="QLabel" name="useDownloadPathLabel">
+         <widget class="QLabel" name="labelSavePath">
           <property name="text">
-           <string>Use another path for incomplete torrents:</string>
+           <string>Save at</string>
           </property>
           <property name="buddy">
-           <cstring>useDownloadPathComboBox</cstring>
+           <cstring>savePathEdit</cstring>
+          </property>
+          <property name="textStyle" stdset="0">
+           <string notr="true">field</string>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QComboBox" name="useDownloadPathComboBox"/>
+         <widget class="FileSystemPathLineEdit" name="savePathEdit">
+         </widget>
         </item>
         <item>
-         <spacer name="downloadPathSpacer">
+         <widget class="QLabel" name="defaultsNoteLabel">
+          <property name="text">
+           <string>Note: the current defaults are displayed for reference.</string>
+          </property>
+          <property name="textStyle" stdset="0">
+           <string notr="true">caption</string>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="spacer6">
           <property name="orientation">
-           <enum>Qt::Orientation::Horizontal</enum>
+           <enum>Qt::Orientation::Vertical</enum>
           </property>
           <property name="sizeHint" stdset="0">
            <size>
-            <width>40</width>
-            <height>20</height>
+            <width>0</width>
+            <height>0</height>
            </size>
           </property>
          </spacer>
         </item>
        </layout>
-      </item>
-      <item>
-       <widget class="FileSystemPathLineEdit" name="downloadPathEdit" native="true">
-        <property name="accessibleName">
-         <string>Use another path for incomplete torrents:</string>
-        </property>
-       </widget>
-      </item>
-     </layout>
-    </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="categoryLayout" stretch="0,2,1">
-     <item>
-      <widget class="QLabel" name="labelCategory">
-       <property name="text">
-        <string>Category:</string>
-       </property>
-       <property name="buddy">
-        <cstring>categoryComboBox</cstring>
-       </property>
       </widget>
      </item>
-     <item>
-      <widget class="QComboBox" name="categoryComboBox">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
+     <item row="0" column="1">
+      <layout class="QVBoxLayout" name="vLayout7">
+       <property name="spacing">
+        <number>4</number>
        </property>
-       <property name="editable">
-        <bool>true</bool>
-       </property>
-       <property name="insertPolicy">
-        <enum>QComboBox::InsertPolicy::InsertAtTop</enum>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="categorySpacer">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="tagsLayout" stretch="0,0,0">
-     <item>
-      <widget class="QLabel" name="tagsLabel">
-       <property name="text">
-        <string>Tags:</string>
-       </property>
-       <property name="buddy">
-        <cstring>tagsLineEdit</cstring>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLineEdit" name="tagsLineEdit">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="readOnly">
-        <bool>true</bool>
-       </property>
-       <property name="placeholderText">
-        <string>Click [...] button to add/remove tags.</string>
-       </property>
-       <property name="clearButtonEnabled">
-        <bool>false</bool>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QToolButton" name="tagsEditButton">
-       <property name="toolTip">
-        <string>Add/remove tags</string>
-       </property>
-       <property name="text">
-        <string>...</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QWidget" name="miscParamsWidget" native="true">
-     <widget class="QWidget" name="startTorrentWidget" native="true">
-      <property name="geometry">
-       <rect>
-        <x>9</x>
-        <y>65</y>
-        <width>143</width>
-        <height>22</height>
-       </rect>
-      </property>
-      <layout class="QHBoxLayout" name="horizontalLayout_2">
        <property name="leftMargin">
         <number>0</number>
        </property>
@@ -214,7 +166,136 @@
         <number>0</number>
        </property>
        <property name="rightMargin">
-        <number>2</number>
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="labelCategory">
+         <property name="text">
+          <string>Category:</string>
+         </property>
+         <property name="buddy">
+          <cstring>categoryComboBox</cstring>
+         </property>
+         <property name="textStyle" stdset="0">
+          <string notr="true">field</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QComboBox" name="categoryComboBox">
+         <property name="editable">
+          <bool>true</bool>
+         </property>
+         <property name="insertPolicy">
+          <enum>QComboBox::InsertPolicy::InsertAtTop</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="spacer8">
+         <property name="orientation">
+          <enum>Qt::Orientation::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </item>
+     <item row="1" column="0">
+      <layout class="QVBoxLayout" name="vLayout9">
+       <property name="spacing">
+        <number>4</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="tagsLabel">
+         <property name="text">
+          <string>Tags:</string>
+         </property>
+         <property name="buddy">
+          <cstring>tagsLineEdit</cstring>
+         </property>
+         <property name="textStyle" stdset="0">
+          <string notr="true">field</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="hLayout10">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QLineEdit" name="tagsLineEdit">
+           <property name="readOnly">
+            <bool>true</bool>
+           </property>
+           <property name="placeholderText">
+            <string>Click [...] button to add/remove tags.</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QToolButton" name="tagsEditButton">
+           <property name="text">
+            <string>...</string>
+           </property>
+           <property name="toolTip">
+            <string>Add/remove tags</string>
+           </property>
+           <property name="accessibleName">
+            <string>Add/remove tags</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </item>
+     <item row="1" column="1">
+      <layout class="QVBoxLayout" name="vLayout11">
+       <property name="spacing">
+        <number>4</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
        </property>
        <property name="bottomMargin">
         <number>0</number>
@@ -227,27 +308,35 @@
          <property name="buddy">
           <cstring>startTorrentComboBox</cstring>
          </property>
+         <property name="textStyle" stdset="0">
+          <string notr="true">field</string>
+         </property>
         </widget>
        </item>
        <item>
         <widget class="QComboBox" name="startTorrentComboBox">
-         <property name="currentIndex">
-          <number>-1</number>
-         </property>
         </widget>
        </item>
+       <item>
+        <spacer name="spacer12">
+         <property name="orientation">
+          <enum>Qt::Orientation::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
       </layout>
-     </widget>
-     <widget class="QWidget" name="contentLayoutWidget" native="true">
-      <property name="geometry">
-       <rect>
-        <x>9</x>
-        <y>9</y>
-        <width>159</width>
-        <height>22</height>
-       </rect>
-      </property>
-      <layout class="QHBoxLayout" name="contentLayoutLayout">
+     </item>
+     <item row="2" column="0">
+      <layout class="QVBoxLayout" name="vLayout13">
+       <property name="spacing">
+        <number>4</number>
+       </property>
        <property name="leftMargin">
         <number>0</number>
        </property>
@@ -255,7 +344,7 @@
         <number>0</number>
        </property>
        <property name="rightMargin">
-        <number>2</number>
+        <number>0</number>
        </property>
        <property name="bottomMargin">
         <number>0</number>
@@ -268,27 +357,35 @@
          <property name="buddy">
           <cstring>contentLayoutComboBox</cstring>
          </property>
+         <property name="textStyle" stdset="0">
+          <string notr="true">field</string>
+         </property>
         </widget>
        </item>
        <item>
         <widget class="QComboBox" name="contentLayoutComboBox">
-         <property name="currentIndex">
-          <number>-1</number>
-         </property>
         </widget>
        </item>
+       <item>
+        <spacer name="spacer14">
+         <property name="orientation">
+          <enum>Qt::Orientation::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
       </layout>
-     </widget>
-     <widget class="QWidget" name="stopConditionWidget" native="true">
-      <property name="geometry">
-       <rect>
-        <x>9</x>
-        <y>93</y>
-        <width>158</width>
-        <height>22</height>
-       </rect>
-      </property>
-      <layout class="QHBoxLayout" name="stopConditionLayout">
+     </item>
+     <item row="2" column="1">
+      <layout class="QVBoxLayout" name="vLayout15">
+       <property name="spacing">
+        <number>4</number>
+       </property>
        <property name="leftMargin">
         <number>0</number>
        </property>
@@ -296,7 +393,7 @@
         <number>0</number>
        </property>
        <property name="rightMargin">
-        <number>2</number>
+        <number>0</number>
        </property>
        <property name="bottomMargin">
         <number>0</number>
@@ -309,84 +406,206 @@
          <property name="buddy">
           <cstring>stopConditionComboBox</cstring>
          </property>
+         <property name="textStyle" stdset="0">
+          <string notr="true">field</string>
+         </property>
         </widget>
        </item>
        <item>
         <widget class="QComboBox" name="stopConditionComboBox">
-         <property name="currentIndex">
-          <number>-1</number>
-         </property>
-        </widget>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="addToQueueTopWidget" native="true">
-      <property name="geometry">
-       <rect>
-        <x>9</x>
-        <y>121</y>
-        <width>187</width>
-        <height>22</height>
-       </rect>
-      </property>
-      <layout class="QHBoxLayout" name="addToQueueTopLayout">
-       <property name="leftMargin">
-        <number>0</number>
-       </property>
-       <property name="topMargin">
-        <number>0</number>
-       </property>
-       <property name="rightMargin">
-        <number>2</number>
-       </property>
-       <property name="bottomMargin">
-        <number>0</number>
-       </property>
-       <item>
-        <widget class="QLabel" name="addToQueueTopLabel">
-         <property name="text">
-          <string>Add to top of queue:</string>
-         </property>
-         <property name="buddy">
-          <cstring>addToQueueTopComboBox</cstring>
-         </property>
         </widget>
        </item>
        <item>
-        <widget class="QComboBox" name="addToQueueTopComboBox">
-         <property name="currentIndex">
-          <number>-1</number>
+        <spacer name="spacer16">
+         <property name="orientation">
+          <enum>Qt::Orientation::Vertical</enum>
          </property>
-        </widget>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>0</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
        </item>
       </layout>
-     </widget>
-     <widget class="QCheckBox" name="seedModeCheckBox">
-      <property name="geometry">
-       <rect>
-        <x>10</x>
-        <y>30</y>
-        <width>83</width>
-        <height>21</height>
-       </rect>
-      </property>
-      <property name="text">
-       <string>Seed mode</string>
-      </property>
-      <property name="toolTip">
-       <string>&lt;p&gt;If set, qBittorrent will assume that all files are present for this torrent and that they all match the hashes in the torrent file. The use case for this mode is if a torrent is created and seeded, or if the user already knows that all the files are complete, this is a way to perform only basic file checks and skip initial hash checks.&lt;/p&gt;&lt;p&gt;The piece hash will be checked when it is requested for the first time by a peer. If a hash check fails, all files in this torrent will be rechecked.&lt;/p&gt;</string>
-      </property>
-     </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="DisclosureButton" name="moreOptionsButton">
+     <property name="text">
+      <string>More options</string>
+     </property>
     </widget>
    </item>
    <item>
-    <widget class="QGroupBox" name="torrentShareLimitsBox">
-     <property name="title">
-      <string>Torrent share limits</string>
-     </property>
-     <layout class="QVBoxLayout" name="torrentShareLimitsBoxLayout">
+    <widget class="QWidget" name="moreOptionsWidget">
+     <layout class="QVBoxLayout" name="vLayout17">
+      <property name="spacing">
+       <number>16</number>
+      </property>
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
       <item>
-       <widget class="TorrentShareLimitsWidget" name="torrentShareLimitsWidget" native="true"/>
+       <widget class="QWidget" name="downloadPathWidget">
+        <layout class="QVBoxLayout" name="vLayout18">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <layout class="QVBoxLayout" name="vLayout19">
+           <property name="spacing">
+            <number>4</number>
+           </property>
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="useDownloadPathLabel">
+             <property name="text">
+              <string>Use another path for incomplete torrents:</string>
+             </property>
+             <property name="buddy">
+              <cstring>useDownloadPathComboBox</cstring>
+             </property>
+             <property name="textStyle" stdset="0">
+              <string notr="true">field</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QComboBox" name="useDownloadPathComboBox">
+            </widget>
+           </item>
+           <item>
+            <spacer name="spacer20">
+             <property name="orientation">
+              <enum>Qt::Orientation::Vertical</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>0</width>
+               <height>0</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="FileSystemPathLineEdit" name="downloadPathEdit">
+           <property name="accessibleName">
+            <string>Use another path for incomplete torrents</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <layout class="QVBoxLayout" name="vLayout21">
+        <property name="spacing">
+         <number>4</number>
+        </property>
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <widget class="QLabel" name="addToQueueTopLabel">
+          <property name="text">
+           <string>Add to top of queue:</string>
+          </property>
+          <property name="buddy">
+           <cstring>addToQueueTopComboBox</cstring>
+          </property>
+          <property name="textStyle" stdset="0">
+           <string notr="true">field</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="addToQueueTopComboBox">
+         </widget>
+        </item>
+        <item>
+         <spacer name="spacer22">
+          <property name="orientation">
+           <enum>Qt::Orientation::Vertical</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="seedModeCheckBox">
+        <property name="text">
+         <string>Seed mode</string>
+        </property>
+        <property name="toolTip">
+         <string>Torrent content files must exist in the specified location. Hash checking will be skipped.</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="labelShareLimits">
+        <property name="text">
+         <string>Torrent share limits</string>
+        </property>
+        <property name="textStyle" stdset="0">
+         <string notr="true">section</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="TorrentShareLimitsWidget" name="torrentShareLimitsWidget">
+       </widget>
       </item>
      </layout>
     </widget>
@@ -399,6 +618,17 @@
    <extends>QWidget</extends>
    <header>gui/fspathedit.h</header>
    <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>FileSystemPathComboEdit</class>
+   <extends>QWidget</extends>
+   <header>gui/fspathedit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>DisclosureButton</class>
+   <extends>QPushButton</extends>
+   <header>gui/design/feedback.h</header>
   </customwidget>
   <customwidget>
    <class>TorrentShareLimitsWidget</class>

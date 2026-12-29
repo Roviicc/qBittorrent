@@ -175,7 +175,7 @@ void Preferences::showSpeedInTitleBar(const bool show)
 
 bool Preferences::useAlternatingRowColors() const
 {
-    return value(u"Preferences/General/AlternatingRowColors"_s, true);
+    return value(u"Preferences/General/AlternatingRowColors"_s, false);
 }
 
 void Preferences::setAlternatingRowColors(const bool b)
@@ -214,7 +214,7 @@ void Preferences::setProgressBarFollowsTextColor(const bool value)
 
 bool Preferences::getHideZeroValues() const
 {
-    return value(u"Preferences/General/HideZeroValues"_s, false);
+    return value(u"Preferences/General/HideZeroValues"_s, true);
 }
 
 void Preferences::setHideZeroValues(const bool b)
@@ -372,19 +372,6 @@ void Preferences::setLoadTorrentMaxDirectoryDepth(const int value)
     setValue(u"BitTorrent/MaxDirectoryDepth"_s, value);
 }
 
-bool Preferences::isToolbarDisplayed() const
-{
-    return value(u"Preferences/General/ToolbarDisplayed"_s, true);
-}
-
-void Preferences::setToolbarDisplayed(const bool displayed)
-{
-    if (displayed == isToolbarDisplayed())
-        return;
-
-    setValue(u"Preferences/General/ToolbarDisplayed"_s, displayed);
-}
-
 bool Preferences::isTorrentContentDragEnabled() const
 {
     return value(u"Preferences/General/TorrentContentDragEnabled"_s, false);
@@ -413,7 +400,7 @@ void Preferences::setStatusbarDisplayed(const bool displayed)
 
 bool Preferences::isStatusbarFreeDiskSpaceDisplayed() const
 {
-    return value(u"Preferences/General/StatusbarFreeDiskSpaceDisplayed"_s, false);
+    return value(u"Preferences/General/StatusbarFreeDiskSpaceDisplayed"_s, true);
 }
 
 void Preferences::setStatusbarFreeDiskSpaceDisplayed(const bool displayed)
@@ -511,13 +498,8 @@ void Preferences::setWinStartup(const bool b)
 
 QString Preferences::getStyle() const
 {
-#ifdef Q_OS_WIN
-    const QString defaultStyleName = u"Fusion"_s;
-#else
-    const QString defaultStyleName = u"system"_s;
-#endif
     const auto styleName = value<QString>(u"Appearance/Style"_s);
-    return styleName.isEmpty() ? defaultStyleName : styleName;
+    return styleName.isEmpty() ? u"system"_s : styleName;
 }
 
 void Preferences::setStyle(const QString &styleName)
@@ -648,7 +630,7 @@ void Preferences::setMailNotificationSMTPPassword(const QString &password)
 
 int Preferences::getActionOnDblClOnTorrentDl() const
 {
-    return value<int>(u"Preferences/Downloads/DblClOnTorDl"_s, 0);
+    return value<int>(u"Preferences/Downloads/DblClOnTorDl"_s, 5);
 }
 
 void Preferences::setActionOnDblClOnTorrentDl(const int act)
@@ -661,7 +643,7 @@ void Preferences::setActionOnDblClOnTorrentDl(const int act)
 
 int Preferences::getActionOnDblClOnTorrentFn() const
 {
-    return value<int>(u"Preferences/Downloads/DblClOnTorFn"_s, 1);
+    return value<int>(u"Preferences/Downloads/DblClOnTorFn"_s, 5);
 }
 
 void Preferences::setActionOnDblClOnTorrentFn(const int act)
@@ -1734,19 +1716,6 @@ void Preferences::setPeerListState(const QByteArray &state)
     setValue(u"GUI/Qt6/TorrentProperties/PeerListState"_s, state);
 }
 
-QString Preferences::getPropSplitterSizes() const
-{
-    return value<QString>(u"TorrentProperties/SplitterSizes"_s);
-}
-
-void Preferences::setPropSplitterSizes(const QString &sizes)
-{
-    if (sizes == getPropSplitterSizes())
-        return;
-
-    setValue(u"TorrentProperties/SplitterSizes"_s, sizes);
-}
-
 QByteArray Preferences::getPropFileListState() const
 {
     return value<QByteArray>(u"GUI/Qt6/TorrentProperties/FilesListState"_s);
@@ -1812,32 +1781,6 @@ void Preferences::setRssOpenFolders(const QStringList &folders)
     setValue(u"GUI/RSSWidget/OpenedFolders"_s, folders);
 }
 
-QByteArray Preferences::getRssFeedListState() const
-{
-    return value<QByteArray>(u"GUI/Qt6/RSSWidget/FeedListState"_s);
-}
-
-void Preferences::setRssFeedListState(const QByteArray &state)
-{
-    if (state == getRssFeedListState())
-        return;
-
-    setValue(u"GUI/Qt6/RSSWidget/FeedListState"_s, state);
-}
-
-QByteArray Preferences::getRssSideSplitterState() const
-{
-    return value<QByteArray>(u"GUI/Qt6/RSSWidget/SideSplitterState"_s);
-}
-
-void Preferences::setRssSideSplitterState(const QByteArray &state)
-{
-    if (state == getRssSideSplitterState())
-        return;
-
-    setValue(u"GUI/Qt6/RSSWidget/SideSplitterState"_s, state);
-}
-
 QByteArray Preferences::getRssMainSplitterState() const
 {
     return value<QByteArray>(u"GUI/Qt6/RSSWidget/MainSplitterState"_s);
@@ -1853,7 +1796,7 @@ void Preferences::setRssMainSplitterState(const QByteArray &state)
 
 QByteArray Preferences::getSearchTabHeaderState() const
 {
-    return value<QByteArray>(u"GUI/Qt6/SearchTab/HeaderState"_s);
+    return value<QByteArray>(u"GUI/Qt6/SearchTab/ResultsHeaderState"_s);
 }
 
 void Preferences::setSearchTabHeaderState(const QByteArray &state)
@@ -1861,7 +1804,7 @@ void Preferences::setSearchTabHeaderState(const QByteArray &state)
     if (state == getSearchTabHeaderState())
         return;
 
-    setValue(u"GUI/Qt6/SearchTab/HeaderState"_s, state);
+    setValue(u"GUI/Qt6/SearchTab/ResultsHeaderState"_s, state);
 }
 
 bool Preferences::getRegexAsFilteringPatternForSearchJob() const
@@ -1957,7 +1900,7 @@ void Preferences::setTagFilterState(const bool checked)
 
 bool Preferences::getTrackerFilterState() const
 {
-    return value(u"TransferListFilters/trackerFilterState"_s, true);
+    return value(u"TransferListFilters/trackerFilterState"_s, false);
 }
 
 void Preferences::setTrackerFilterState(const bool checked)
@@ -2058,19 +2001,6 @@ void Preferences::setRSSWidgetVisible(const bool enabled)
         return;
 
     setValue(u"GUI/RSSWidget/Enabled"_s, enabled);
-}
-
-int Preferences::getToolbarTextPosition() const
-{
-    return value<int>(u"Toolbar/textPosition"_s, -1);
-}
-
-void Preferences::setToolbarTextPosition(const int position)
-{
-    if (position == getToolbarTextPosition())
-        return;
-
-    setValue(u"Toolbar/textPosition"_s, position);
 }
 
 QList<QNetworkCookie> Preferences::getNetworkCookies() const
@@ -2217,7 +2147,7 @@ void Preferences::setAddNewTorrentDialogSavePathHistoryLength(const int value)
 
 bool Preferences::isAddNewTorrentDialogAttached() const
 {
-    return value(u"AddNewTorrentDialog/Attached"_s, false);
+    return value(u"AddNewTorrentDialog/Attached"_s, true);
 }
 
 void Preferences::setAddNewTorrentDialogAttached(const bool attached)

@@ -70,6 +70,9 @@ public:
     QString pattern() const;
     SearchPluginManager *manager() const;
     QList<SearchResult> results() const;
+    QStringList usedPlugins() const;
+    // The search was stopped because it took too long
+    bool isTimedOut() const;
 
     void cancelSearch();
 
@@ -91,5 +94,6 @@ private:
     QTimer *m_searchTimeout = nullptr;
     QByteArray m_searchResultLineTruncated;
     bool m_searchCancelled = false;
+    bool m_isTimedOut = false;
     QList<SearchResult> m_results;
 };

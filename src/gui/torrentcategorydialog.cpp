@@ -28,11 +28,11 @@
 
 #include "torrentcategorydialog.h"
 
-#include <QMessageBox>
 #include <QPushButton>
 
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
+#include "design/dialogframe.h"
 #include "torrentsharelimitswidget.h"
 #include "ui_torrentcategorydialog.h"
 
@@ -47,8 +47,6 @@ TorrentCategoryDialog::TorrentCategoryDialog(QWidget *parent)
 
     m_ui->comboDownloadPath->setMode(FileSystemPathEdit::Mode::DirectorySave);
     m_ui->comboDownloadPath->setDialogCaption(tr("Choose download path"));
-    m_ui->comboDownloadPath->setEnabled(false);
-    m_ui->labelDownloadPath->setEnabled(false);
 
     // disable save button
     m_ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(false);
@@ -58,7 +56,15 @@ TorrentCategoryDialog::TorrentCategoryDialog(QWidget *parent)
     connect(m_ui->textCategoryName, &QLineEdit::textChanged, this, &TorrentCategoryDialog::categoryNameChanged);
     connect(m_ui->comboUseDownloadPath, &QComboBox::currentIndexChanged, this, &TorrentCategoryDialog::useDownloadPathChanged);
 
+    m_ui->nameError->setField(m_ui->textCategoryName);
+    m_ui->comboSavePath->setErrorLabel(m_ui->savePathError);
+    m_ui->comboDownloadPath->setErrorLabel(m_ui->downloadPathError);
+    m_ui->shareLimitsButton->setContent(m_ui->torrentShareLimitsWidget);
+
     resetShareLimitsWidgetDefaults();
+    useDownloadPathChanged(m_ui->comboUseDownloadPath->currentIndex());
+
+    new DialogFrame(this);
 }
 
 TorrentCategoryDialog::TorrentCategoryDialog(QWidget *parent, const QString &categoryName, const BitTorrent::CategoryOptions &categoryOptions)
@@ -84,30 +90,11 @@ QString TorrentCategoryDialog::createCategory(QWidget *parent, const QString &pa
     newCategoryName += tr("New Category");
 
     TorrentCategoryDialog dialog {parent, newCategoryName, {}};
-    while (dialog.exec() == TorrentCategoryDialog::Accepted)
+    if (dialog.exec() == TorrentCategoryDialog::Accepted)
     {
         newCategoryName = dialog.categoryName();
-
-        if (!Session::isValidCategoryName(newCategoryName))
-        {
-            QMessageBox::critical(
-                        parent, tr("Invalid category name")
-                        , tr("Category name cannot contain '\\'.\n"
-                             "Category name cannot start/end with '/'.\n"
-                             "Category name cannot contain '//' sequence."));
-        }
-        else if (Session::instance()->categories().contains(newCategoryName))
-        {
-            QMessageBox::critical(
-                        parent, tr("Category creation error")
-                        , tr("Category with the given name already exists.\n"
-                             "Please choose a different name and try again."));
-        }
-        else
-        {
-            Session::instance()->addCategory(newCategoryName, dialog.categoryOptions());
-            return newCategoryName;
-        }
+        Session::instance()->addCategory(newCategoryName, dialog.categoryOptions());
+        return newCategoryName;
     }
 
     return {};
@@ -127,6 +114,36 @@ void TorrentCategoryDialog::editCategory(QWidget *parent, const QString &categor
         Session::instance()->setCategoryOptions(categoryName, dialog->categoryOptions());
     });
     dialog->open();
+}
+
+void TorrentCategoryDialog::accept()
+{
+    // The name of an existing category cannot be changed
+    if (m_ui->textCategoryName->isEnabled())
+    {
+        const QString name = categoryName();
+        QString error;
+        if (!BitTorrent::Session::isValidCategoryName(name))
+        {
+            error = tr("Category name cannot contain '\\'.\n"
+                    "Category name cannot start/end with '/'.\n"
+                    "Category name cannot contain '//' sequence.");
+        }
+        else if (BitTorrent::Session::instance()->categories().contains(name))
+        {
+            error = tr("Category with the given name already exists.\n"
+                    "Please choose a different name and try again.");
+        }
+
+        if (!error.isEmpty())
+        {
+            m_ui->nameError->setText(error);
+            m_ui->textCategoryName->setFocus();
+            return;
+        }
+    }
+
+    QDialog::accept();
 }
 
 void TorrentCategoryDialog::setCategoryNameEditable(bool editable)
@@ -190,6 +207,8 @@ void TorrentCategoryDialog::setCategoryOptions(const BitTorrent::CategoryOptions
 
 void TorrentCategoryDialog::categoryNameChanged(const QString &categoryName)
 {
+    m_ui->nameError->setText({});
+
     const auto *btSession = BitTorrent::Session::instance();
     m_ui->comboSavePath->setPlaceholder(btSession->categorySavePath(categoryName, categoryOptions()).toString());
 
@@ -213,7 +232,9 @@ void TorrentCategoryDialog::useDownloadPathChanged(const int index)
     if (const Path selectedPath = m_ui->comboDownloadPath->selectedPath(); !selectedPath.isEmpty())
         m_lastEnteredDownloadPath = selectedPath;
 
-    m_ui->labelDownloadPath->setEnabled(index == 1);
+    // The path is only shown when it can be used
+    m_ui->labelDownloadPath->setVisible(index == 1);
+    m_ui->comboDownloadPath->setVisible(index == 1);
     m_ui->comboDownloadPath->setEnabled(index == 1);
     m_ui->comboDownloadPath->setSelectedPath((index == 1) ? m_lastEnteredDownloadPath : Path());
 

@@ -1,54 +1,30 @@
 name: Bug Report
-description: File a bug report to help improve qBittorrent user experience.
+description: Tell us about something that does not work.
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        #### ADVISORY
-        "We do not support any versions older than the current release series"
+        This page is for **[Roviicc/qBittorrent](https://github.com/Roviicc/qBittorrent)**, a version of qBittorrent with a new design. It is not the original project.
 
-        "We do not support any 3rd party/forked versions e.g. `portableapps`/`Enhanced Edition` etc."
-
-        "Please post all details in **English**."
-
-        #### Prerequisites before submitting an issue!
-        - Read the issue reporting section in the **[contributing guidelines](https://github.com/qbittorrent/qBittorrent/blob/master/CONTRIBUTING.md)**, to know how to submit a good bug report with the required information.
-        - Verify that the issue is not fixed and is reproducible in the **[latest official qBittorrent version](https://www.qbittorrent.org/download.php).**
-        - (Optional, but recommended) Verify that the issue is not fixed and is reproducible in the latest CI (**[macOS](https://github.com/qbittorrent/qBittorrent/actions/workflows/ci_macos.yaml?query=branch%3Amaster+event%3Apush)** / **[Ubuntu](https://github.com/qbittorrent/qBittorrent/actions/workflows/ci_ubuntu.yaml?query=branch%3Amaster+event%3Apush)** / **[Windows](https://github.com/qbittorrent/qBittorrent/actions/workflows/ci_windows.yaml?query=branch%3Amaster+event%3Apush)**) builds.
-        - Perform a **[search of the issue tracker (including closed ones)](https://github.com/qbittorrent/qBittorrent/issues?q=is%3Aissue+is%3Aopen+-label%3A%22Feature+request%22)** to avoid posting a duplicate.
-        - Make sure this is not a support request or question, both of which are better suited for either the **[discussions section](https://github.com/qbittorrent/qBittorrent/discussions)**, **[forum](https://qbforums.shiki.hu/)**, or **[subreddit](https://www.reddit.com/r/qBittorrent/)**.
-        - Verify that the **[wiki](https://github.com/qbittorrent/qBittorrent/wiki)** did not contain a suitable solution either.
+        #### Before you send the report
+        - Please write in **English**.
+        - **[Search the reports](https://github.com/Roviicc/qBittorrent/issues?q=is%3Aissue)**, also the closed ones. Maybe somebody has already reported the problem.
+        - Everything you write here is **public**. Remove passwords, IP addresses, private trackers and torrent names that you do not want to share.
 
   - type: textarea
-    attributes:
-      label: qBittorrent & operating system versions
-      description: |
-        Qt and libtorrent-rasterbar versions are required when: 1. You are using linux. 2. You are not using an official build downloaded from our website.
-
-        Example of preferred formatting:
-        qBittorrent: 4.6.6 x64
-        Operating system: Windows 10 Pro x64 (22H2) 10.0.19045
-        Qt: 6.4.3
-        libtorrent-rasterbar: 1.2.19
-      placeholder: |
-        qBittorrent:
-        Operating system:
-        Qt:
-        libtorrent-rasterbar:
-    validations:
-      required: true
-
-  - type: textarea
+    id: problem
     attributes:
       label: What is the problem?
-      description: Please add the "crash report" (if encountered) or give a clear and concise description of problem.
+      description: What happened, and what did you expect to happen?
     validations:
       required: true
 
   - type: textarea
+    id: steps
     attributes:
       label: Steps to reproduce
-      description: Please provide reliable steps to reproduce the problem.
+      description: What did you do before the problem happened?
       placeholder: |
         1. First step
         2. Second step
@@ -57,18 +33,56 @@ body:
       required: false
 
   - type: textarea
+    id: versions
     attributes:
-      label: Additional context
-      description: Add screenshots etc. (Anything that will provide more context about the problem)
+      label: qBittorrent & operating system versions
+      description: |
+        Open the qBittorrent menu, then "Help" and "About". The qBittorrent version is on the first tab.
+        The other versions are on the tab "Software Used". There you can press "Copy to clipboard".
+        Please write your operating system and its version too.
+        If you paste crash details below, they already contain the versions. Then write "See the crash details".
+      placeholder: |
+        qBittorrent:
+        Operating system:
+        Qt:
+        libtorrent-rasterbar:
+    validations:
+      required: true
+
+  - type: dropdown
+    id: original-version
+    attributes:
+      label: Does it also happen in the original qBittorrent?
+      description: This helps to find the cause. You can leave it empty.
+      options:
+        - I have not tried it
+        - "No, only in this version"
+        - "Yes, in both versions"
     validations:
       required: false
 
   - type: textarea
+    id: crash
     attributes:
-      label: Log(s) & preferences file(s)
-      description: |
-        Add these files: qBittorrent preferences file, qBittorrent.log & watched_folders.json (if using "Watched Folders" feature).
-        See **[Where does qBittorrent save its settings?](https://github.com/qbittorrent/qBittorrent/wiki/Frequently-Asked-Questions#Where_does_qBittorrent_save_its_settings)**
-        #### Note: It's the user's responsibility to redact any sensitive information
+      label: Crash details
+      description: Only if qBittorrent has crashed. Press "Copy details" in the crash window and paste the text here before you close that window.
     validations:
-      required: true
+      required: false
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Open "Execution Log" in qBittorrent and copy the messages from the time of the problem.
+        Please do **not** add your settings file (`qBittorrent.conf` or `qBittorrent.ini`). It can contain passwords. Write only the settings that you have changed.
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add screenshots, or anything else that helps to understand the problem.
+    validations:
+      required: false

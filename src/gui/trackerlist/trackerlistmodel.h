@@ -80,7 +80,8 @@ public:
 
     enum Roles
     {
-        SortRole = Qt::UserRole
+        SortRole = Qt::UserRole,
+        StateRole  // BitTorrent::TrackerEndpointState as a number, not set if there is no result yet
     };
 
     explicit TrackerListModel(BitTorrent::Session *btSession, QObject *parent = nullptr);

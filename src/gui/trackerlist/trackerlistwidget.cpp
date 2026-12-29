@@ -39,18 +39,21 @@
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
+#include <QResizeEvent>
 #include <QShortcut>
 #include <QStringList>
 #include <QTreeWidgetItem>
 #include <QUrl>
 #include <QWheelEvent>
 
+#include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
 #include "base/bittorrent/trackerentrystatus.h"
 #include "base/global.h"
 #include "base/preferences.h"
 #include "gui/autoexpandabledialog.h"
+#include "gui/design/feedback.h"
 #include "gui/trackersadditiondialog.h"
 #include "gui/uithememanager.h"
 #include "gui/utils/keysequence.h"
@@ -72,15 +75,16 @@ TrackerListWidget::TrackerListWidget(QWidget *parent)
     setUniformRowHeights(true);
     setContextMenuPolicy(Qt::CustomContextMenu);
 
-    header()->setSortIndicator(0, Qt::AscendingOrder);
+    header()->setSortIndicator(TrackerListModel::COL_TIER, Qt::AscendingOrder);
     header()->setFirstSectionMovable(true);
     header()->setStretchLastSection(false); // Must be set after loadSettings() in order to work
-    header()->setTextElideMode(Qt::ElideRight);
+    // The style shortens the text, with the correct font
+    header()->setTextElideMode(Qt::ElideNone);
     header()->setContextMenuPolicy(Qt::CustomContextMenu);
 
     m_model = new TrackerListModel(BitTorrent::Session::instance(), this);
-    auto *sortModel = new TrackerListSortModel(m_model, this);
-    QTreeView::setModel(sortModel);
+    m_sortModel = new TrackerListSortModel(m_model, this);
+    QTreeView::setModel(m_sortModel);
 
     setItemDelegate(new TrackerListItemDelegate(this));
 
@@ -133,9 +137,9 @@ BitTorrent::Torrent *TrackerListWidget::torrent() const
 QModelIndexList TrackerListWidget::getSelectedTrackerRows() const
 {
     QModelIndexList selectedItemIndexes = selectionModel()->selectedRows();
-    selectedItemIndexes.removeIf([](const QModelIndex &index)
+    selectedItemIndexes.removeIf([this](const QModelIndex &index)
     {
-        return (index.parent().isValid() || (index.row() < TrackerListModel::STICKY_ROW_COUNT));
+        return (index.parent().isValid() || (sourceRow(index) < TrackerListModel::STICKY_ROW_COUNT));
     });
 
     return selectedItemIndexes;
@@ -254,7 +258,24 @@ void TrackerListWidget::deleteSelectedTrackers()
         urlsToRemove.append(trackerURL);
     }
 
+    QList<BitTorrent::TrackerEntry> removedTrackers;
+    for (const BitTorrent::TrackerEntryStatus &tracker : asConst(torrent()->trackers()))
+    {
+        if (urlsToRemove.contains(tracker.url))
+            removedTrackers.append({tracker.url, tracker.tier});
+    }
+
     torrent()->removeTrackers(urlsToRemove);
+
+    if (removedTrackers.isEmpty())
+        return;
+    const QString text = (removedTrackers.size() == 1) ? Toast::removedText(removedTrackers.first().url)
+            : tr("Removed %1 trackers.").arg(removedTrackers.size());
+    Toast::showRemoved(this, text, [id = torrent()->id(), removedTrackers]
+    {
+        if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(id))
+            torrent->addTrackers(removedTrackers);
+    });
 }
 
 void TrackerListWidget::editSelectedTracker()
@@ -269,19 +290,26 @@ void TrackerListWidget::editSelectedTracker()
     // During multi-select only process item selected last
     const QUrl trackerURL = selectedTrackerIndexes.last().siblingAtColumn(TrackerListModel::COL_URL).data().toString();
 
-    bool ok = false;
-    const QUrl newTrackerURL = AutoExpandableDialog::getText(this
-            , tr("Tracker editing"), tr("Tracker URL:")
-            , QLineEdit::Normal, trackerURL.toString(), &ok).trimmed();
-    if (!ok)
-        return;
-
-    if (!newTrackerURL.isValid())
+    const std::optional<QString> newURL = AutoExpandableDialog::getValidText(this, tr("Tracker editing"), tr("Tracker URL:"), trackerURL.toString()
+            , [this, &trackerURL](const QString &text) -> QString
     {
-        QMessageBox::warning(this, tr("Tracker editing failed"), tr("The tracker URL entered is invalid."));
+        const QUrl url {text.trimmed()};
+        if (!url.isValid())
+            return tr("The tracker URL entered is invalid.");
+        if (url == trackerURL)
+            return {};
+        const QList<BitTorrent::TrackerEntryStatus> trackers = torrent() ? torrent()->trackers() : QList<BitTorrent::TrackerEntryStatus>();
+        for (const BitTorrent::TrackerEntryStatus &status : trackers)
+        {
+            if (url == QUrl(status.url))
+                return tr("The tracker URL already exists.");
+        }
+        return {};
+    }, Qt::ImhUrlCharactersOnly);
+    if (!newURL || !torrent())
         return;
-    }
 
+    const QUrl newTrackerURL {newURL->trimmed()};
     if (newTrackerURL == trackerURL)
         return;
 
@@ -332,10 +360,11 @@ void TrackerListWidget::reannounceSelected()
         if (index.parent().isValid())
             continue;
 
-        if ((index.row() < TrackerListModel::STICKY_ROW_COUNT))
+        const int row = sourceRow(index);
+        if (row < TrackerListModel::STICKY_ROW_COUNT)
         {
             // DHT case
-            if (index.row() == TrackerListModel::ROW_DHT)
+            if (row == TrackerListModel::ROW_DHT)
                 torrent()->forceDHTAnnounce();
 
             continue;
@@ -379,7 +408,7 @@ void TrackerListWidget::showTrackerListMenu()
     if (!torrent()->isStopped())
     {
         const bool isDHTEnabled = torrent()->session()->isDHTEnabled() && !torrent()->isPrivate() && !torrent()->isDHTDisabled();
-        const bool canReannounceDHT = isDHTEnabled && selectionModel()->isRowSelected(TrackerListModel::ROW_DHT);
+        const bool canReannounceDHT = isDHTEnabled && selectionModel()->isRowSelected(m_sortModel->mapFromSource(m_model->index(TrackerListModel::ROW_DHT, 0)).row());
         if (hasSelectedTrackers || canReannounceDHT)
         {
             menu->addAction(UIThemeManager::instance()->getIcon(u"reannounce"_s, u"view-refresh"_s), tr("Force reannounce to selected")
@@ -405,12 +434,43 @@ void TrackerListWidget::setModel([[maybe_unused]] QAbstractItemModel *model)
 
 void TrackerListWidget::loadSettings()
 {
-    header()->restoreState(Preferences::instance()->getTrackerListState());
+    if (!header()->restoreState(Preferences::instance()->getTrackerListState()))
+    {
+        const int defaultUrlWidth = 320;
+        setColumnWidth(TrackerListModel::COL_URL, defaultUrlWidth);
+    }
 }
 
 void TrackerListWidget::saveSettings() const
 {
-    Preferences::instance()->setTrackerListState(header()->saveState());
+    Preferences::instance()->setTrackerListState(m_compactMode.tableState());
+}
+
+bool TrackerListWidget::isCompact() const
+{
+    return m_compactMode.isEnabled();
+}
+
+void TrackerListWidget::setCompact(const bool value)
+{
+    if (value == isCompact())
+        return;
+
+    setUniformRowHeights(!value);
+    m_compactMode.setEnabled(value, TrackerListModel::COL_URL);
+}
+
+int TrackerListWidget::sourceRow(const QModelIndex &index) const
+{
+    return m_sortModel->mapToSource(index).row();
+}
+
+void TrackerListWidget::resizeEvent(QResizeEvent *event)
+{
+    QTreeView::resizeEvent(event);
+    // Long addresses take more or fewer lines now
+    if (isCompact() && (event->size().width() != event->oldSize().width()))
+        scheduleDelayedItemsLayout();
 }
 
 int TrackerListWidget::visibleColumnsCount() const

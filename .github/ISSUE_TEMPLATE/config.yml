@@ -1,17 +1,9 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Wiki
+  - name: Wiki of the original project
     url: "https://github.com/qbittorrent/qBittorrent/wiki/"
-    about: "Consult the wiki first (especially the FAQ), it might already contain the information you are looking for"
+    about: "Help and frequently asked questions about qBittorrent. The screens look different in this version."
 
-  - name: Question
-    url: "https://github.com/qbittorrent/qBittorrent/discussions"
-    about: "Please ask questions related to usage/setup/support/non-issue development discussion in the Discussions section"
-
-  - name: Question
-    url: "http://forum.qbittorrent.org/"
-    about: "Alternatively, ask on the official forum"
-
-  - name: Question
-    url: "https://www.reddit.com/r/qBittorrent/"
-    about: "Alternatively, use the subreddit"
+  - name: Forum of the original project
+    url: "https://forum.qbittorrent.org/"
+    about: "Only for general questions about qBittorrent. Please report problems with this version here, not there."

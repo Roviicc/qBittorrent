@@ -29,14 +29,18 @@
 
 #pragma once
 
+#include <QHash>
+#include <QPointer>
+#include <QSet>
+#include <QStringList>
+
 #include "base/addtorrentmanager.h"
 #include "base/bittorrent/infohash.h"
 #include "guiapplicationcomponent.h"
 
-#include <QHash>
-
 namespace BitTorrent
 {
+    class Torrent;
     class TorrentDescriptor;
 }
 
@@ -46,6 +50,7 @@ namespace Net
 }
 
 class AddNewTorrentDialog;
+class ReviewTorrentsDialog;
 
 enum class AddTorrentOption
 {
@@ -64,12 +69,19 @@ public:
     ~GUIAddTorrentManager() override;
 
     bool addTorrent(const QString &source, const BitTorrent::AddTorrentParams &params = {}, AddTorrentOption option = AddTorrentOption::Default);
+    // Several torrents share one dialog
+    void addTorrents(const QStringList &sources, const BitTorrent::AddTorrentParams &params = {}, AddTorrentOption option = AddTorrentOption::Default);
 
 private:
     void onDownloadFinished(const Net::DownloadResult &result);
     void onMetadataDownloaded(const BitTorrent::TorrentInfo &metadata);
     bool processTorrent(const QString &source, const BitTorrent::TorrentDescriptor &torrentDescr, const BitTorrent::AddTorrentParams &params);
+    void showExistingTorrentDialog(const BitTorrent::TorrentDescriptor &torrentDescr, BitTorrent::Torrent *torrent);
+    ReviewTorrentsDialog *reviewDialog(const BitTorrent::AddTorrentParams &params);
 
     QHash<QString, BitTorrent::AddTorrentParams> m_downloadedTorrents;
     QHash<BitTorrent::InfoHash, AddNewTorrentDialog *> m_dialogs;
+    QPointer<ReviewTorrentsDialog> m_reviewDialog;
+    QSet<QString> m_sourcesAddedByUser;
+    bool m_isAddedByUser = false;
 };

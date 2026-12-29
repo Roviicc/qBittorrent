@@ -211,6 +211,12 @@ void Private::FileLineEdit::setPlaceholder(const QString &val)
     setPlaceholderText(val);
 }
 
+void Private::FileLineEdit::setWarningIconVisible(const bool value)
+{
+    m_isWarningIconVisible = value;
+    validateText();
+}
+
 QWidget *Private::FileLineEdit::widget()
 {
     return this;
@@ -272,7 +278,7 @@ void Private::FileLineEdit::validateText()
     const FileSystemPathValidator::TestResult lastTestResult = validator->lastTestResult();
     const QValidator::State lastState = validator->lastValidationState();
 
-    if (lastTestResult == FileSystemPathValidator::TestResult::OK)
+    if (!m_isWarningIconVisible || text().isEmpty() || (lastTestResult == FileSystemPathValidator::TestResult::OK))
     {
         delete m_warningAction;
         m_warningAction = nullptr;
@@ -352,6 +358,11 @@ void Private::FileComboEdit::setPlaceholder(const QString &val)
 void Private::FileComboEdit::setFilenameFilters(const QStringList &filters)
 {
     static_cast<FileLineEdit *>(lineEdit())->setFilenameFilters(filters);
+}
+
+void Private::FileComboEdit::setWarningIconVisible(const bool value)
+{
+    static_cast<FileLineEdit *>(lineEdit())->setWarningIconVisible(value);
 }
 
 QWidget *Private::FileComboEdit::widget()

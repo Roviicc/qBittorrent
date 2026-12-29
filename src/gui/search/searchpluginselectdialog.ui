@@ -6,35 +6,46 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>600</width>
-    <height>345</height>
+    <width>720</width>
+    <height>400</height>
    </rect>
-  </property>
-  <property name="acceptDrops">
-   <bool>true</bool>
   </property>
   <property name="windowTitle">
    <string>Search plugins</string>
   </property>
-  <layout class="QVBoxLayout" name="pluginSelectLayout">
-   <item>
-    <widget class="QLabel" name="lbl_plugins">
-     <property name="font">
-      <font>
-       <bold>true</bold>
-       <underline>true</underline>
-      </font>
-     </property>
-     <property name="text">
-      <string>Installed search plugins:</string>
-     </property>
-     <property name="buddy">
-      <cstring>pluginsTree</cstring>
-     </property>
-    </widget>
-   </item>
+  <property name="acceptDrops">
+   <bool>true</bool>
+  </property>
+  <layout class="QVBoxLayout" name="vLayout1">
+   <property name="spacing">
+    <number>16</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
     <widget class="QTreeWidget" name="pluginsTree">
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>144</height>
+      </size>
+     </property>
+     <property name="switch" stdset="0">
+      <bool>true</bool>
+     </property>
+     <property name="frameShape">
+      <enum>QFrame::Shape::NoFrame</enum>
+     </property>
      <property name="contextMenuPolicy">
       <enum>Qt::ContextMenuPolicy::CustomContextMenu</enum>
      </property>
@@ -49,6 +60,15 @@
      </property>
      <property name="sortingEnabled">
       <bool>true</bool>
+     </property>
+     <property name="allColumnsShowFocus">
+      <bool>true</bool>
+     </property>
+     <property name="rootIsDecorated">
+      <bool>false</bool>
+     </property>
+     <property name="accessibleName">
+      <string>Installed search plugins:</string>
      </property>
      <column>
       <property name="text">
@@ -72,15 +92,18 @@
      </column>
      <column>
       <property name="text">
-       <string/>
+       <string notr="true"/>
       </property>
      </column>
     </widget>
    </item>
    <item>
-    <widget class="QLabel" name="label">
+    <widget class="QLabel" name="warningLabel">
      <property name="text">
       <string>Warning: Be sure to comply with your country's copyright laws when downloading torrents from any of these search engines.</string>
+     </property>
+     <property name="textStyle" stdset="0">
+      <string notr="true">caption</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>
@@ -88,44 +111,40 @@
     </widget>
    </item>
    <item>
-    <widget class="QLabel" name="getNewPlugin_lbl">
-     <property name="font">
-      <font>
-       <italic>true</italic>
-      </font>
-     </property>
+    <widget class="QLabel" name="linkLabel">
      <property name="text">
       <string>You can get new search engine plugins here: &lt;a href=&quot;https://plugins.qbittorrent.org&quot;&gt;https://plugins.qbittorrent.org&lt;/a&gt;</string>
      </property>
      <property name="openExternalLinks">
       <bool>true</bool>
      </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="textStyle" stdset="0">
+      <string notr="true">secondary</string>
+     </property>
     </widget>
    </item>
    <item>
-    <layout class="QHBoxLayout" name="layout1">
-     <item>
-      <widget class="QPushButton" name="installButton">
-       <property name="text">
-        <string>Install a new one</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="updateButton">
-       <property name="text">
-        <string>Check for updates</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="closeButton">
-       <property name="text">
-        <string>Close</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
+    <widget class="QPushButton" name="updateButton">
+     <property name="text">
+      <string>Check for updates</string>
+     </property>
+     <property name="kind" stdset="0">
+      <string notr="true">ghost</string>
+     </property>
+     <property name="autoDefault">
+      <bool>false</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="standardButtons">
+      <set>QDialogButtonBox::StandardButton::Close</set>
+     </property>
+    </widget>
    </item>
   </layout>
   <action name="actionEnable">

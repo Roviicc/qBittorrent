@@ -28,6 +28,9 @@
 
 #pragma once
 
+#include <functional>
+#include <optional>
+
 #include <QDialog>
 #include <QLineEdit>
 
@@ -51,9 +54,17 @@ public:
                            QLineEdit::EchoMode mode = QLineEdit::Normal, const QString &text = {},
                             bool *ok = nullptr, bool excludeExtension = false, Qt::InputMethodHints inputMethodHints = Qt::ImhNone);
 
-protected:
-    void showEvent(QShowEvent *e) override;
+    // Returns the reason why a text cannot be used, or an empty text
+    using Validator = std::function<QString (const QString &text)>;
+
+    // The dialog stays open until the text is right. Returns nothing when the user cancels.
+    static std::optional<QString> getValidText(QWidget *parent, const QString &title, const QString &label
+            , const QString &text, const Validator &validator, Qt::InputMethodHints inputMethodHints = Qt::ImhNone
+            , QLineEdit::EchoMode mode = QLineEdit::Normal);
 
 private:
+    void accept() override;
+
+    Validator m_validator;
     Ui::AutoExpandableDialog *m_ui = nullptr;
 };
