@@ -160,7 +160,7 @@ UnlockDialog::UnlockDialog(const std::function<bool (const QString &)> &verify, 
     QVBoxLayout *layout = createColumn(this, tr("UI lock password"));
 
     auto *label = new QLabel(tr("Please type the UI lock password:"), this);
-    label->setFont(Design::font(Design::TextStyle::CaptionMedium));
+    label->setFont(Design::font(Design::TextStyle::Caption));
     label->setBuddy(m_passwordEdit);
     layout->addWidget(label);
     layout->addSpacing(6);

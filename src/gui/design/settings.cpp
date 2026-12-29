@@ -334,6 +334,10 @@ SettingsPage::SettingsPage(QWidget *parent)
 void SettingsPage::setTitle(const QString &title)
 {
     m_titleLabel->setText(title);
+    // The panel behind the page draws the background, so that its corners stay round
+    viewport()->setAutoFillBackground(false);
+    if (widget())
+        widget()->setAutoFillBackground(false);
     if (auto *layout = widget() ? qobject_cast<QVBoxLayout *>(widget()->layout()) : nullptr; layout && (layout->indexOf(m_titleLabel) < 0))
         layout->insertWidget(0, m_titleLabel);
 }

@@ -533,7 +533,7 @@ void SearchWidget::createStartPage()
 {
     m_startPage = new QWidget(this);
     m_recentSearchesLabel = new QLabel(tr("Recent searches"), m_startPage);
-    m_recentSearchesLabel->setFont(Design::font(Design::TextStyle::BodyMedium));
+    m_recentSearchesLabel->setFont(Design::font(Design::TextStyle::Body));
     m_recentSearchesList = new QListWidget(m_startPage);
     m_recentSearchesList->setFrameShape(QFrame::NoFrame);
     m_recentSearchesList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

@@ -122,8 +122,7 @@ namespace
 
         QSize sizeHint([[maybe_unused]] const QStyleOptionViewItem &option, const QModelIndex &index) const override
         {
-            // The heavier font is a bit wider. It is always used here, so the height does not change after reading.
-            const QFont font = Design::font(TextStyle::BodyMedium);
+            const QFont font = Design::font(TextStyle::Body);
             const auto lineCount = titleLines(index.data(Qt::DisplayRole).toString(), font, textWidth()).size();
             return {m_view->viewport()->width(), static_cast<int>((2 * PADDING_VERTICAL) + (qMax<qsizetype>(1, lineCount) * titleLineHeight(font)) + captionHeight())};
         }
@@ -150,8 +149,8 @@ namespace
             const auto place = [&option](const QRect &rect) { return QStyle::visualRect(option.direction, option.rect, rect); };
             const auto alignment = static_cast<int>(QStyle::visualAlignment(option.direction, Qt::AlignLeft) | Qt::AlignVCenter | Qt::TextSingleLine);
             const bool isRead = article->isRead();
-            const QFont layoutFont = Design::font(TextStyle::BodyMedium);
-            const int lineHeight = titleLineHeight(layoutFont);
+            const QFont titleFont = Design::font(TextStyle::Body);
+            const int lineHeight = titleLineHeight(titleFont);
             QRect lineRect {(option.rect.left() + PADDING_LEFT), (option.rect.top() + PADDING_VERTICAL)
                     , textWidth(), lineHeight};
 
@@ -166,8 +165,8 @@ namespace
             // A theme can have its own colors for the articles
             const QColor themeColor = UIThemeManager::instance()->getColor(isRead ? u"RSS.ReadArticle"_s : u"RSS.UnreadArticle"_s);
             painter->setPen(themeColor.isValid() ? themeColor : Design::color(Token::TextPrimary));
-            painter->setFont(isRead ? Design::font(TextStyle::Body) : layoutFont);
-            for (const QString &line : asConst(titleLines(index.data(Qt::DisplayRole).toString(), layoutFont, lineRect.width())))
+            painter->setFont(titleFont);
+            for (const QString &line : asConst(titleLines(index.data(Qt::DisplayRole).toString(), titleFont, lineRect.width())))
             {
                 painter->drawText(place(lineRect), alignment, line);
                 lineRect.translate(0, lineHeight);

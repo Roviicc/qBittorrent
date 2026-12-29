@@ -309,19 +309,13 @@ QFont Design::font(const TextStyle style)
         set(18, QFont::DemiBold);
         break;
     case TextStyle::Section:
-        set(13, QFont::DemiBold);
+        set(13, QFont::Medium);
         break;
     case TextStyle::Body:
         set(13, QFont::Normal);
         break;
-    case TextStyle::BodyMedium:
-        set(13, QFont::Medium);
-        break;
     case TextStyle::Caption:
         set(12, QFont::Normal);
-        break;
-    case TextStyle::CaptionMedium:
-        set(12, QFont::Medium);
         break;
     }
     return font;

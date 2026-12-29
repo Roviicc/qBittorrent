@@ -272,7 +272,7 @@ ReviewTorrentsDialog::Entry &ReviewTorrentsDialog::createEntry(const QString &so
     entry.row = new QWidget;
     entry.checkBox = new QCheckBox;
     entry.checkBox->setChecked(true);
-    entry.checkBox->setFont(Design::font(Design::TextStyle::BodyMedium));
+    entry.checkBox->setFont(Design::font(Design::TextStyle::Body));
     connect(entry.checkBox, &QCheckBox::toggled, this, &ReviewTorrentsDialog::updateSummary);
     entry.infoLabel = new QLabel;
     entry.infoLabel->setProperty("textStyle", u"caption"_s);

@@ -164,7 +164,7 @@ QWidget *ProblemsWidget::createRow(const Log::Problem &problem)
     auto *row = new ProblemRow;
 
     auto *titleLabel = new QLabel(titleOf(problem));
-    titleLabel->setFont(Design::font(Design::TextStyle::BodyMedium));
+    titleLabel->setFont(Design::font(Design::TextStyle::Body));
     auto *textLabel = new QLabel(textOf(problem));
     textLabel->setProperty("textStyle", u"caption"_s);
     for (QLabel *label : {titleLabel, textLabel})

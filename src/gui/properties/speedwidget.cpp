@@ -98,7 +98,7 @@ private:
         QPainter painter {this};
         painter.setRenderHint(QPainter::Antialiasing);
         const QFont nameFont = Design::font(Design::TextStyle::Body);
-        const QFont valueFont = Design::font(Design::TextStyle::BodyMedium);
+        const QFont valueFont = Design::font(Design::TextStyle::Body);
         const int iconSize = Design::Size::ICON;
         const int flags = static_cast<int>(QStyle::visualAlignment(layoutDirection(), Qt::AlignLeft) | Qt::AlignVCenter) | Qt::TextSingleLine;
 

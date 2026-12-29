@@ -77,9 +77,7 @@ namespace Design
         DialogTitle,
         Section,
         Body,
-        BodyMedium,
-        Caption,
-        CaptionMedium
+        Caption
     };
 
     enum class Motion

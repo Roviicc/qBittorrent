@@ -239,7 +239,7 @@ namespace
 
         if (style == u"field")
         {
-            label->setFont(Design::font(Design::TextStyle::BodyMedium));
+            label->setFont(Design::font(Design::TextStyle::Body));
         }
         else if (style == u"section")
         {
@@ -807,7 +807,7 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             const bool isSecondary = (kind == u"quiet") || ((kind == u"disclosure") && option->state.testFlag(State_MouseOver)) || ((kind == u"tab") && !option->state.testFlag(State_On));
             const QColor color = Design::color(filled ? Token::TextOnFill : isSecondary ? Token::TextSecondary : Token::TextPrimary);
 
-            painter->setFont(Design::font((kind == u"quiet") ? Design::TextStyle::Body : Design::TextStyle::BodyMedium));
+            painter->setFont(Design::font(Design::TextStyle::Body));
             const QFontMetrics metrics = painter->fontMetrics();
             const bool hasIcon = !button->icon.isNull();
             const bool hasMenu = hasChevron(kind, button);
@@ -924,7 +924,7 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
             tabOption.palette.setColor(QPalette::WindowText, Design::color(token));
             tabOption.rect.adjust(0, 0, -2, 0);
             painter->save();
-            painter->setFont(Design::font(Design::TextStyle::BodyMedium));
+            painter->setFont(Design::font(Design::TextStyle::Body));
             QProxyStyle::drawControl(element, &tabOption, painter, widget);
             painter->restore();
             return;
@@ -1037,7 +1037,7 @@ void DesignStyle::drawControl(const ControlElement element, const QStyleOption *
                     item->icon.paint(painter, iconRect, Qt::AlignCenter, (enabled ? QIcon::Normal : QIcon::Disabled));
             }
 
-            painter->setFont((item->menuItemType == QStyleOptionMenuItem::DefaultItem) ? Design::font(Design::TextStyle::BodyMedium) : item->font);
+            painter->setFont((item->menuItemType == QStyleOptionMenuItem::DefaultItem) ? Design::font(Design::TextStyle::Body) : item->font);
             QString text = item->text;
             QString shortcut;
             if (const qsizetype tab = text.indexOf(u'\t'); tab >= 0)
@@ -1268,7 +1268,7 @@ void DesignStyle::drawComplexControl(const ComplexControl control, const QStyleO
             if (button->features.testFlag(QStyleOptionToolButton::HasMenu) && !button->features.testFlag(QStyleOptionToolButton::MenuButtonPopup))
                 label.features &= ~QStyleOptionToolButton::HasMenu;
             label.rect = subControlRect(control, option, SC_ToolButton, widget).adjusted(4, 0, -4, 0);
-            label.font = Design::font(Design::TextStyle::BodyMedium);
+            label.font = Design::font(Design::TextStyle::Body);
             QProxyStyle::drawControl(CE_ToolButtonLabel, &label, painter, widget);
             if (button->features.testFlag(QStyleOptionToolButton::MenuButtonPopup))
                 drawChevron(painter, subControlRect(control, option, SC_ToolButtonMenu, widget), u"chevron-down"_s, enabled);
@@ -1411,7 +1411,7 @@ QSize DesignStyle::sizeFromContents(const ContentsType type, const QStyleOption 
     case CT_PushButton:
         if (const auto *button = qstyleoption_cast<const QStyleOptionButton *>(option))
         {
-            const QFontMetrics metrics {Design::font(Design::TextStyle::BodyMedium)};
+            const QFontMetrics metrics {Design::font(Design::TextStyle::Body)};
             int width = 0;
             if (!button->text.isEmpty())
                 width += metrics.size(Qt::TextShowMnemonic, button->text).width() + 1;

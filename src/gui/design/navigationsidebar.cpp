@@ -91,7 +91,7 @@ void SidebarButton::setHighlightedWhenChecked(const bool value)
 
 QSize SidebarButton::sizeHint() const
 {
-    const int textWidth = QFontMetrics(Design::font(TextStyle::BodyMedium)).horizontalAdvance(text());
+    const int textWidth = QFontMetrics(Design::font(TextStyle::Body)).horizontalAdvance(text());
     return {(textWidth + Design::Size::ICON_SIDEBAR + (3 * PADDING)), qMax(Design::Size::CONTROL, (fontMetrics().height() + 8))};
 }
 

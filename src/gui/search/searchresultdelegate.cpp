@@ -160,10 +160,10 @@ void SearchResultDelegate::paintName(QPainter *painter, const QStyleOptionViewIt
     }
 
     const int flags = static_cast<int>(QStyle::visualAlignment(option.direction, Qt::AlignLeft) | Qt::AlignVCenter) | Qt::TextSingleLine;
-    const QFontMetrics nameMetrics {Design::font(TextStyle::BodyMedium)};
+    const QFontMetrics nameMetrics {Design::font(TextStyle::Body)};
     const QFontMetrics errorMetrics {Design::font(TextStyle::Caption)};
     const int top = rect.center().y() - ((nameMetrics.height() + errorMetrics.height()) / 2) + 1;
-    painter->setFont(Design::font(TextStyle::BodyMedium));
+    painter->setFont(Design::font(TextStyle::Body));
     painter->drawText(QRect(rect.left(), top, rect.width(), nameMetrics.height()), flags
             , nameMetrics.elidedText(name.simplified(), Qt::ElideRight, rect.width()));
 

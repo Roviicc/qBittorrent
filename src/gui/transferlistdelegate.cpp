@@ -102,7 +102,7 @@ QSize TransferListDelegate::sizeHint(const QStyleOptionViewItem &option, const Q
         break;
     case TransferListModel::TR_STATUS:
     {
-        const QFontMetrics titleMetrics {Design::font(TextStyle::BodyMedium)};
+        const QFontMetrics titleMetrics {Design::font(TextStyle::Body)};
         const QFontMetrics reasonMetrics {Design::font(TextStyle::Caption)};
         const QString reason = index.data(TransferListModel::StatusReasonRole).toString();
         const int textWidth = qMax(titleMetrics.horizontalAdvance(index.data().toString())
@@ -186,7 +186,7 @@ void TransferListDelegate::paintName(QPainter *painter, const QStyleOptionViewIt
         return;
     }
 
-    painter->setFont(Design::font(TextStyle::BodyMedium));
+    painter->setFont(Design::font(TextStyle::Body));
     painter->setPen(Design::color(Token::TextPrimary));
     painter->drawText(rect, textFlags(option.direction, Qt::AlignLeft)
             , painter->fontMetrics().elidedText(name.simplified(), Qt::ElideRight, rect.width()));
@@ -194,7 +194,7 @@ void TransferListDelegate::paintName(QPainter *painter, const QStyleOptionViewIt
 
 void TransferListDelegate::paintWrappedName(QPainter *painter, const QRect &rect, const QString &text, const Qt::LayoutDirection direction)
 {
-    const QFont font = Design::font(TextStyle::BodyMedium);
+    const QFont font = Design::font(TextStyle::Body);
     const QFontMetrics metrics {font};
     painter->setFont(font);
 
@@ -263,7 +263,7 @@ void TransferListDelegate::paintStatus(QPainter *painter, const QStyleOptionView
         return;
 
     const int flags = textFlags(option.direction, Qt::AlignLeft);
-    const QFontMetrics titleMetrics {Design::font(TextStyle::BodyMedium)};
+    const QFontMetrics titleMetrics {Design::font(TextStyle::Body)};
     const QString title = titleMetrics.elidedText(index.data().toString(), Qt::ElideRight, textRect.width());
     const QString reason = m_isCompact ? QString() : index.data(TransferListModel::StatusReasonRole).toString();
 
@@ -279,7 +279,7 @@ void TransferListDelegate::paintStatus(QPainter *painter, const QStyleOptionView
         textRect = {textRect.left(), top, textRect.width(), titleMetrics.height()};
     }
 
-    painter->setFont(Design::font(TextStyle::BodyMedium));
+    painter->setFont(Design::font(TextStyle::Body));
     painter->setPen(color);
     painter->drawText(place(textRect), flags, title);
 }

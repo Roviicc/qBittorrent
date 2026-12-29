@@ -268,7 +268,7 @@ Toast::Toast(QWidget *window, const Type type, const QString &text, const QStrin
     , m_type {type}
 {
     auto *label = new QLabel(text, this);
-    label->setFont(Design::font(TextStyle::BodyMedium));
+    label->setFont(Design::font(TextStyle::Body));
     label->setTextFormat(Qt::PlainText);
 
     auto *layout = new QHBoxLayout(this);

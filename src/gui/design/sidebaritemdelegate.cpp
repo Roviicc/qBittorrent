@@ -128,7 +128,7 @@ void SidebarItemDelegate::paintRow(QPainter *painter, const QRect &rect, const Q
 
     const int textLeft = iconRect.right() + 1 + SPACING;
     const QRect textRect {textLeft, content.top(), qMax(0, (right - textLeft)), content.height()};
-    painter->setFont(Design::font(Design::TextStyle::BodyMedium));
+    painter->setFont(Design::font(Design::TextStyle::Body));
     painter->setPen(Design::color(Token::TextPrimary));
     const QString elidedText = painter->fontMetrics().elidedText(text, Qt::ElideRight, textRect.width());
     painter->drawText(place(textRect), static_cast<int>(QStyle::visualAlignment(direction, Qt::AlignLeft) | Qt::AlignVCenter), elidedText);

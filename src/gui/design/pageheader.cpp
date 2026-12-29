@@ -98,7 +98,7 @@ namespace
 
         QSize sizeHint() const override
         {
-            return {(QFontMetrics(Design::font(TextStyle::BodyMedium)).horizontalAdvance(text()) + Design::Size::ICON + 24), Design::Size::CONTROL};
+            return {(QFontMetrics(Design::font(TextStyle::Body)).horizontalAdvance(text()) + Design::Size::ICON + 24), Design::Size::CONTROL};
         }
 
     private:
@@ -114,7 +114,7 @@ namespace
             }
 
             const QRect content = rect().adjusted(8, 0, -8, 0);
-            painter.setFont(Design::font(TextStyle::BodyMedium));
+            painter.setFont(Design::font(TextStyle::Body));
             painter.setPen(Design::color(Token::TextPrimary));
             painter.drawText(content, static_cast<int>(QStyle::visualAlignment(layoutDirection(), Qt::AlignLeft) | Qt::AlignVCenter), text());
             if (m_action->isChecked())

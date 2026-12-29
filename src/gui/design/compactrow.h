@@ -53,7 +53,7 @@ namespace Design
         };
 
         QString title {};
-        TextStyle titleStyle = TextStyle::BodyMedium;
+        TextStyle titleStyle = TextStyle::Body;
         bool isTitleWrapped = false;
         QList<Line> lines {};
         QStringList sideLines {};

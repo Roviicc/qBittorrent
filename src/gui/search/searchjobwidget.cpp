@@ -122,7 +122,7 @@ SearchJobWidget::SearchJobWidget(const QString &id, IGUIApplication *app, QWidge
 {
     m_ui->setupUi(this);
 
-    m_ui->resultsLbl->setFont(Design::font(Design::TextStyle::BodyMedium));
+    m_ui->resultsLbl->setFont(Design::font(Design::TextStyle::Body));
 
     m_lineEditSearchResultsFilter = new LineEdit(this);
     m_lineEditSearchResultsFilter->setProperty("search", true);
